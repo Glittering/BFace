@@ -99,3 +99,13 @@
 - 本机安装：release script 的 install_app 成功，/Applications BFace v3.5.1、9223 pid 88934；
   已恢复 human tab http://192.168.1.1/unicom.html；e2e shipped_ws PASS=22。
 - 最终 git HEAD 9064a43 = v3.5.1（此条 docs commit 之后 main 会再前进一步）。
+
+## 2026-12-20 03:47（更新提示与小修）
+
+- 修复发布后 update 提示与 UI 不一致：版本号现在在右上角「更多」→「检测更新」，
+  主进程自动提示改为指向该路径；手动发现新版本提示为“再次点击「检测更新」前往下载”。
+  版本号 tooltip 的“点击前往下载”改为“点击本项前往下载”。
+- 同步修正 docs/release-notes/3.3.0.md 中“工具条最右侧显示当前版本”的历史说明，注明后来移入菜单。
+- tests/test_tab_bar_ui.js TB-31 增加断言；按设计未改 update_checker 的缓存 ok 语义（无消费者，避免过度重构）。
+- 验证：相关 update/tabbar 测试 73 通过；全量 155 files / 2600 tests 全绿（/tmp/bface-vitest-notice.log）。
+- 这是 v3.5.1 标签之后的源码修复，尚未再次 bump 版本/发包。

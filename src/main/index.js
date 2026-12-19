@@ -1961,7 +1961,7 @@ function createWindow() {
         if (tabBarView && !tabBarView.webContents.isDestroyed()) {
           tabBarView.webContents.send('update:state', { version: VERSION, update: snap });
           if (snap && snap.update_available && snap.latest) {
-            tabBarView.webContents.send('tabbar:notice', `发现新版本 v${snap.latest}，点击右侧版本号查看`);
+            tabBarView.webContents.send('tabbar:notice', `发现新版本 v${snap.latest}，打开右上角「更多」→「检测更新」`);
           }
         }
       } catch (_) { /* 更新提示失败不影响主流程 */ }
