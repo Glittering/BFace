@@ -216,7 +216,10 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
           runtime: runtimeIdentity,
         };
       }
-      const mismatches = runtimeIdentityUtil.compareRuntimeIdentity(params.runtime_expectation, runtimeIdentity);
+      // Gate on the wire contract only. A same-protocol browser from another
+      // installed build (app vs npm, or an edited checkout) is still the user's
+      // one shared browser; refusing it is what made agents start their own.
+      const mismatches = runtimeIdentityUtil.compareRuntimeCompatibility(params.runtime_expectation, runtimeIdentity);
       if (mismatches.length) {
         runtimeIdentityError = 'runtime_mismatch';
         return {
@@ -1612,6 +1615,18 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
             break;
           }
           case 'ui.quit': {
+            // The browser is a shared, long-lived service. An attached agent
+            // session must not end it for every other session (or the human in
+            // the window). `bface stop` uses the un-hello'd debug path and works
+            // against both old and new servers; tests/e2e use the same path.
+            if (isAgentConn) {
+              send({ jsonrpc: '2.0', id, error: {
+                code: -32003,
+                message: 'shared browser lifecycle is operator-only; close your own tabs instead (or run `bface stop` from a terminal)',
+                data: { reason: 'shared-browser-lifecycle' },
+              } });
+              break;
+            }
             send({ jsonrpc: '2.0', id, result: { ok: true } });
             // Defer so the response actually flushes before the WS closes.
             if (onQuit) setTimeout(() => { try { onQuit(); } catch (e) {} }, 200);

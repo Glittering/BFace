@@ -96,12 +96,32 @@ function appBundleFromBinary(bin) {
   return bin.slice(0, i + 4);
 }
 
+/**
+ * The MCP server can also run from inside the installed app (`app.asar`), via
+ * Electron's built-in Node mode. In that context the `electron` npm package is
+ * deliberately not packaged, so resolving it can never work — the installed
+ * app binary itself is the launcher. Spawn it with no app-path argument.
+ */
+function packagedSelfLaunch({
+  root = ROOT,
+  env = process.env,
+  versions = process.versions,
+  execPath = process.execPath,
+} = {}) {
+  if (String(env.AI_BROWSER_ELECTRON_BIN || '').trim()) return null;
+  if (!versions || !versions.electron) return null;
+  if (!/(^|[\\/])app\.asar$/i.test(path.resolve(root))) return null;
+  return { bin: execPath, args: [], cwd: null };
+}
+
 /** 用 LaunchServices 启动（macOS）。返回是否成功把进程扔出去（不代表端口会开）。 */
 function launchViaOpen(bundle, root, log) {
   try {
     // -g：不激活 App。agent 拉起浏览器不该把用户正在做的事顶下去（同理见
     // install_app.cjs）。配合 AI_BROWSER_LAUNCHED_BY_AGENT=1，窗口出现但不夺焦点。
-  const child = spawn('open', ['-g', '-n', '-a', bundle, '--args', root], {
+    const args = ['-g', '-n', '-a', bundle];
+    if (root) args.push('--args', root);
+    const child = spawn('open', args, {
       stdio: 'ignore',
       detached: true,
     });
@@ -135,8 +155,15 @@ async function ensureRunning(opts = {}) {
   // AI_BROWSER_ELECTRON_BIN：显式指定二进制（打包版、自定义构建、e2e 用假路径）。
   // 没设就交给共享解析器（它会在二进制缺失时自己跑一遍 electron 的安装脚本）。
   let bin;
+  const packaged = packagedSelfLaunch();
+  let launchArgs = [ROOT];
+  let launchCwd = ROOT;
   const override = process.env.AI_BROWSER_ELECTRON_BIN;
-  if (override) {
+  if (packaged) {
+    bin = packaged.bin;
+    launchArgs = packaged.args;
+    launchCwd = packaged.cwd;
+  } else if (override) {
     bin = override;
   } else {
     const { resolveElectronBinary } = require('./electron_resolve.cjs');
@@ -159,11 +186,13 @@ async function ensureRunning(opts = {}) {
   let child = null;
   const errFd = openStderrFd();
   try {
-    child = spawn(bin, [ROOT], {
-      cwd: ROOT, detached: true,
+    const spawnOpts = {
+      detached: true,
       stdio: errFd ? ['ignore', 'ignore', errFd] : 'ignore',   // 坑 ②：stderr 落盘
       env,
-    });
+    };
+    if (launchCwd) spawnOpts.cwd = launchCwd;
+    child = spawn(bin, launchArgs, spawnOpts);
     if (errFd) { try { fs.closeSync(errFd); } catch {} }   // 子进程已持有副本
     child.unref();
     child.on('exit', (code, signal) => { earlyExit = { code, signal }; });
@@ -184,7 +213,7 @@ async function ensureRunning(opts = {}) {
     if (bundle) {
       lsTried = true;
       log(`[ensure] direct spawn did not come up (${describeExit(earlyExit)}) — retrying via LaunchServices`);
-      if (launchViaOpen(bundle, ROOT, log)) {
+      if (launchViaOpen(bundle, packaged ? null : ROOT, log)) {
         ok = await waitForPort(port, 20000);
         if (ok) return { running: true, started: true, via: 'launchservices', port };
       }
@@ -221,6 +250,7 @@ module.exports = {
   checkPort,
   waitForPort,
   appBundleFromBinary,
+  packagedSelfLaunch,
   DEFAULT_PORT,
   DEFAULT_TIMEOUT,
   APP_ROOT: ROOT,

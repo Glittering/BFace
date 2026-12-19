@@ -47,6 +47,11 @@ const TARGETS = [
   { id: 'claude', label: 'Claude Code', dir: path.join(os.homedir(), '.claude', 'skills') },
   { id: 'codex', label: 'Codex', dir: path.join(os.homedir(), '.codex', 'skills') },
   { id: 'trae', label: 'Trae CN', dir: path.join(os.homedir(), '.trae-cn', 'skills') },
+  // DeepSeek Harness (and other Agent Skills clients) scan ~/.agents/skills.
+  // Without this target the copy DSH actually uses is never refreshed — the
+  // user keeps seeing an old ai-browser skill telling agents to run a CLI that
+  // is not installed. removeOrphans() also clears that legacy managed copy.
+  { id: 'agents', label: 'DSH / Agent Skills', dir: path.join(os.homedir(), '.agents', 'skills') },
 ];
 
 function listSkills() {

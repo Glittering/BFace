@@ -1,0 +1,12 @@
+You are participating in a BFace multi-agent shared-browser test.
+
+Use ONLY the BFace MCP browser tools from the MCP server named "bface" (tools named browse_navigate, browse_get_tree, browse_fill, browse_act, browse_tabs, ...). Do NOT use bash/curl/wget/Python/Playwright or any other browser, computer-use, or file tool. Do not read or modify any files.
+
+Your agent name is "opencode". Complete this task in your own BFace tab:
+1. Call browse_navigate with url http://127.0.0.1:8765/task?agent=opencode
+2. Call browse_get_tree (subset "interactive") to read the page. Find the Access code and the form controls.
+3. Fill the field labelled "Access code" with the code using browse_fill, then click the "Submit access code" button with browse_act (use a target id from the tree).
+4. Read the resulting page and verify it says ACCEPTED.
+5. Leave your tab open and do not close the browser; another checker will inspect the tabs.
+6. Reply with a final line exactly: RESULT opencode ACCEPTED <your tab id>
+If a BFace tool is unavailable or the task cannot be completed, say that plainly and stop.

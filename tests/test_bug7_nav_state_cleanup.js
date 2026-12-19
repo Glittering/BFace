@@ -15,17 +15,26 @@ const ROOT = process.cwd();
 const idxSrc = readFileSync(join(ROOT, 'src/main/index.js'), 'utf8');
 
 describe('Bug 7 — 地址栏跟随必须走可测的模块，不在入口里重写一遍', () => {
-  it('BUG7-1: index.js 必须用 shared/nav_follow.cjs 的 createNavFollower', () => {
+  it('BUG7-1: index.js 必须把地址栏跟随接到 shared/nav_follow.cjs 的 createNavFollower', () => {
     expect(idxSrc, [
       'BUG7-RED: index.js 没有引入 nav_follow —— 幂等挂载逻辑又回到闭包里，',
       '只能靠 grep 源码判对错（历史上就是这样让"监听累加到 3"跑绿的）。',
     ].join('\n')).toMatch(/createNavFollower/);
+    expect(idxSrc, 'createNavFollower 必须接到 pushNavState（否则只是引了模块没用）')
+      .toMatch(/createNavFollower\(\{\s*push:\s*pushNavState\s*\}\)/);
   });
 
-  it('BUG7-2: index.js 不得自己再逐个 wc.on 挂导航事件（重复实现 = 重复挂载风险）', () => {
+  it('BUG7-2: index.js 不得绕过 nav_follow 挂导航跟随；tab 栏 chrome 刷新是已登记例外', () => {
+    // 08c06896 加的加载圈 / 音频标记刷新需要监听 did-start/stop-loading，但它是
+    // 另一个副作用（refreshTabChrome），不推地址栏状态、不经过 navFollower。
+    // 把它按 handler 名从源码里剔除后，nav 事件仍必须只由 nav_follow 挂。
+    const withoutChromeRefresh = idxSrc
+      .split('\n')
+      .filter((line) => !(/\bwc\.on\(/.test(line) && /\brefreshTabChrome\b/.test(line)))
+      .join('\n');
     for (const ev of NAV_EVENTS) {
       const re = new RegExp(`wc\\.on\\(\\s*['"]${ev}['"]`);
-      expect(idxSrc, `BUG7-RED: index.js 里还在自己挂 "${ev}"，应交给 nav_follow。`).not.toMatch(re);
+      expect(withoutChromeRefresh, `BUG7-RED: index.js 里还在自己挂 "${ev}"，应交给 nav_follow。`).not.toMatch(re);
     }
   });
 

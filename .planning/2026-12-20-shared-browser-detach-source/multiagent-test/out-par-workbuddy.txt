@@ -1,0 +1,3 @@
+Submitted `WB-3C5V` in tab 9; the page now shows heading "ACCEPTED" and "Agent workbuddy submitted the access code." Tab left open.
+
+RESULT workbuddy ACCEPTED 9

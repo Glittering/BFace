@@ -1,0 +1,9 @@
+[
+  {"id": 1, "title": "资源续订 - 费用与成本", "url": "https://billing-cost.console.aliyun.com/renew/manual?accounttraceid=7b1744e880344f25a065ffb43fd4f54csmnx"},
+  {"id": 7, "title": "云服务器管理控制台", "url": "https://ecs.console.aliyun.com/server/i-2zedzsdg0a2qjt8alxng/detail?regionId=cn-beijing"},
+  {"id": 10, "title": "新标签页", "url": "about:blank"},
+  {"id": 11, "title": "新标签页", "url": "about:blank"},
+  {"id": 14, "title": "云服务器管理控制台", "url": "https://ecs.console.aliyun.com/home#/"},
+  {"id": 15, "title": "192.168.1.1/cu.html", "url": "http://192.168.1.1/cu.html", "active": true},
+  {"id": 20, "title": "CDN控制台", "url": "https://cdn.console.aliyun.com/overview"}
+]

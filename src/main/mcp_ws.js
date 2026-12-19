@@ -106,7 +106,7 @@ export function createWsClient({
         error.data = result;
         throw error;
       }
-      const mismatches = runtimeIdentityUtil.compareRuntimeIdentity(expected, result.runtime);
+      const mismatches = runtimeIdentityUtil.compareRuntimeCompatibility(expected, result.runtime);
       if (mismatches.length) {
         const error = new Error('runtime_mismatch');
         error.code = 'runtime_mismatch';

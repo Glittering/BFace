@@ -196,7 +196,7 @@ describe('CLI runtime identity', () => {
       return String(js);
     };
     const actual = runtimeIdentity.getRuntimeIdentity();
-    const wrongRuntime = { ...actual, version: '2.9.5' };
+    const wrongRuntime = { ...actual, protocol_version: actual.protocol_version + 1 };
     const wrongServer = startWSServer(badPm, 0, null, { runtimeIdentity: wrongRuntime });
     await wrongServer.ready;
     try {
@@ -215,7 +215,8 @@ describe('CLI runtime identity', () => {
 
 describe('CLI ensure runtime identity', () => {
   it('ensure verifies the listening runtime instead of trusting an open port', async () => {
-    const wrongRuntime = { ...runtimeIdentity.getRuntimeIdentity(), version: '2.9.5' };
+    const baseRuntime = runtimeIdentity.getRuntimeIdentity();
+    const wrongRuntime = { ...baseRuntime, protocol_version: baseRuntime.protocol_version + 1 };
     const wrongServer = startWSServer(makePageManager(), 0, null, { runtimeIdentity: wrongRuntime });
     await wrongServer.ready;
     try {

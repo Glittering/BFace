@@ -1,0 +1,86 @@
+{
+  "log": [
+    {
+      "t": 1797706878142,
+      "method": "GET",
+      "path": "/task",
+      "agent": "hermes"
+    },
+    {
+      "t": 1797706882917,
+      "method": "GET",
+      "path": "/finish",
+      "agent": "hermes"
+    },
+    {
+      "t": 1797706947371,
+      "method": "GET",
+      "path": "/task",
+      "agent": "pi"
+    },
+    {
+      "t": 1797706957836,
+      "method": "GET",
+      "path": "/task",
+      "agent": "opencode"
+    },
+    {
+      "t": 1797706957885,
+      "method": "GET",
+      "path": "/task",
+      "agent": "workbuddy"
+    },
+    {
+      "t": 1797706994346,
+      "method": "GET",
+      "path": "/finish",
+      "agent": "pi"
+    },
+    {
+      "t": 1797707006673,
+      "method": "GET",
+      "path": "/finish",
+      "agent": "opencode"
+    },
+    {
+      "t": 1797707013128,
+      "method": "GET",
+      "path": "/finish",
+      "agent": "workbuddy"
+    },
+    {
+      "t": 1797707035327,
+      "method": "GET",
+      "path": "/status",
+      "agent": null
+    },
+    {
+      "t": 1797707038670,
+      "method": "GET",
+      "path": "/status",
+      "agent": null
+    }
+  ],
+  "results": {
+    "hermes": {
+      "ok": true,
+      "got": "HER-6T8R",
+      "at": 1797706882917
+    },
+    "pi": {
+      "ok": true,
+      "got": "PI-9Q2M",
+      "at": 1797706994346
+    },
+    "opencode": {
+      "ok": true,
+      "got": "OPN-4F7K",
+      "at": 1797707006673
+    },
+    "workbuddy": {
+      "ok": true,
+      "got": "WB-3C5V",
+      "at": 1797707013128
+    }
+  }
+}

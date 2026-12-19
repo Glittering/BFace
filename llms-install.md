@@ -121,15 +121,13 @@ Cline, etc.):
 From-source alternative: `"command": "node"` with the absolute path to
 `src/main/mcp_server.js`.
 
-> **Match the version, or nothing lines up.** The skill shipped in this package documents the
-> tool surface of the *same* version. Before pasting `npx` above, compare
-> `npm view @glittering0717/bface version` with this repo's `package.json`. If they differ
-> (they have: npm 1.3.1 vs repo 2.0.0), use the from-source form with the source path — a 1.x
-> server behind a 2.x skill means every tool name and parameter in the skill is wrong, and a
-> small model cannot tell that apart from "the MCP server is down". A concrete field report:
-> a 35B local model spent a long session concluding "the skill is installed but the MCP server
-> is not mounted", correctly diagnosing a missing config entry while the real trap was that
-> nothing had been registered at all — see the `bface` entry in the client's `mcp.json`.
+> **Keep the MCP server and skill on the same installed version.** The skill shipped in this
+> package documents that package's tool surface. After installing or upgrading the app or npm
+> package, run `bface skill install` (or `npx -y @glittering0717/bface skill install`) so the
+> client copies — including DeepSeek Harness's `~/.agents/skills` — match it. Do not work around
+> version drift by pointing a client at a source checkout: install the matching package/App
+> instead. The browser itself accepts same-protocol clients from different builds, but a stale
+> skill can still describe tools the connected server does not have.
 >
 > **Emergency only (MCP still must be registered):** the CLI speaks the same JSON-RPC without registration:
 > `bface status`, `bface call ui.navigate '{"url":"..."}'`. Installing the package
@@ -143,7 +141,7 @@ call can take longer if the engine download hasn't happened yet — the progress
 A long-lived shared window is also fine — run the `start` command manually; a second launch only
 focuses the existing window (single instance lock).
 
-## The 18 tools
+## The 17 tools
 
 - `browse_navigate` — load a URL in your tab or the given tab.
 - `browse_get_tree` — semantic tree + context (modals, toasts, required-field
@@ -203,8 +201,6 @@ focuses the existing window (single instance lock).
   export/download; downloads are asynchronous).
 - `browse_tabs` — tab management: `{op: "list" | "new" | "close" | "switch" | "window"}`.
   `switch` = default; add `show:true`; `new` never steals the view unless `show:true`.
-- `browse_quit` — shut the whole browser down and release the process.
-
 **Which door should you use?** Register MCP first and use the `browse_*` tools — that is the
 supported path for every agent. The CLI hits the same `page_manager` and is an emergency
 fallback when the MCP tools are genuinely unavailable, not a reason to skip registration.
@@ -234,8 +230,9 @@ notifications. Use `browse_network` for pull-based inspection.
 3. `browse_act { action, target }`
 4. `browse_diff { operation: "diff", snapshot }` → confirm `verdict: "changed"`
 5. `browse_wait` when the page must transition
-6. `browse_quit` only when the whole task is finished — never while a human is
-   working in the window (it tears down the window and loses half-done state).
+6. Close only **your own** tabs when the task is finished. Leave the shared browser
+   running: one browser serves every agent and the human's window. There is no
+   `browse_quit` MCP tool; a human operator can use `bface stop` from a terminal.
 
 ## Human hand-off
 
@@ -246,8 +243,7 @@ it in the visible browser window and reply "done", wait for that reply, then
 re-read with `browse_get_tree` and continue. Never fabricate credentials or retry
 clicks that cannot succeed. Logins persist in the `persist:ai-browser` session
 partition (on disk under `~/.ai-browser`), so intervention is usually needed once
-per site. While the user is typing or scanning, do **not** call `browse_quit` —
-it closes the window and takes any half-finished work with it.
+per site. While the user is typing or scanning, leave the window and the shared browser alone.
 
 ## Troubleshooting (common cases)
 

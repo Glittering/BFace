@@ -31,7 +31,7 @@ bface call ui.get_tree   # 连不上会自动 ensure 再重试一次
 
 MCP 工具名去掉 `browse_`，换成 `ui.`，就是 CLI 方法名。
 
-| 一一对应 | get_tree · act · navigate · evaluate · scroll · wait · screenshot · errors · capabilities · downloads · quit · auth_state · repaint |
+| 一一对应 | get_tree · act · navigate · evaluate · scroll · wait · screenshot · errors · capabilities · downloads · auth_state · repaint |
 |---|---|
 | `browse_tabs` | `ui.list_tabs` / `ui.new_tab` / `ui.close_tab` / `ui.set_active_tab` |
 | `browse_network` | `ui.network_list` / `ui.network_get`（两个，不是一个） |

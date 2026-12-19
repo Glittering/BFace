@@ -167,7 +167,7 @@ async function main() {
     }
 
     // 注意：这里故意不调 ui.quit —— 登录态存在 persist: 分区里，窗口留着下次还能接着用。
-    console.log('\n窗口保持打开。要释放资源就调 ui.quit（MCP 里是 browse_quit），会关掉整个窗口和进程。');
+    console.log('\n窗口保持打开（共享浏览器）。agent 只关自己的标签页；整机停止只由人在终端执行 `bface stop`。');
   } catch (err) {
     if (err.message === 'STDIN_CLOSED') {
       console.error('\n✗ 读不到键盘输入（stdin 已关闭 / 非交互式终端）。');

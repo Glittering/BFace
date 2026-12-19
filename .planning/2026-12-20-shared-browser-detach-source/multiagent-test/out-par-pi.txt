@@ -1,0 +1,9 @@
+Task complete:
+
+1. ✅ Navigated to `http://127.0.0.1:8765/task?agent=pi` in my BFace tab (tab **7**, group "Agent 6")
+2. ✅ Read the interactive tree — found the "Access code" field (`code-input`) and "Submit access code" button (`e:button-7`); access code shown on page: `PI-9Q2M`
+3. ✅ Filled "Access code" via `browse_fill` (matched: true, readback confirmed `PI-9Q2M`), clicked submit via `browse_act` (effect_state: `committed`, page changed)
+4. ✅ Result page verified: title "Accepted - pi", body says **ACCEPTED** — "Agent pi submitted the access code."
+5. ✅ Tab 7 left open; browser not closed
+
+RESULT pi ACCEPTED 7

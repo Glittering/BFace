@@ -1,0 +1,30 @@
+[0m
+> build · qwen4-35b-a3b
+[0m⚙ [0mexecute {"code":"const res = await tools.bface ? await tools.bface.search({}) : null;\nreturn JSON.stringify(res);"} 
+> build · qwen4-35b-a3b
+[0m⚙ [0mexecute {"code":"const res = await search({ query: \"browse_navigate\", namespace: \"bface\" });\nreturn JSON.stringify(res);"} 
+> build · qwen4-35b-a3b
+[0m⚙ [0mexecute {"code":"const nav = await tools.bface.browse_navigate({ url: \"http://127.0.0.1:8765/task?agent=opencode\" });\nreturn JSON.stringify(nav);"} 
+> build · qwen4-35b-a3b
+[0m⚙ [0mexecute {"code":"const tree = await tools.bface.browse_get_tree({ subset: \"interactive\", tab: 8 });\nreturn JSON.stringify(tree);"} 
+> build · qwen4-35b-a3b
+The page has the form but the access code text is truncated. Let me read the full text with the AX tree.
+[0m⚙ [0mexecute {"code":"const tree = await tools.bface.browse_get_tree({ ax: true, tab: 8 });\nreturn JSON.stringify(tree.tree ?? tree);"} 
+> build · qwen4-35b-a3b
+Found the access code: **OPN-4F7K**. Now filling the field and submitting.
+[0m⚙ [0mexecute {"code":"const fill = await tools.bface.browse_fill({ field: \"Access code\", value: \"OPN-4F7K\", tab: 8 });\nreturn JSON.stringify(fill);"} 
+> build · qwen4-35b-a3b
+[0m⚙ [0mexecute {"code":"const act = await tools.bface.browse_act({ action: \"click\", target: \"e:button-7\", based_on: \"obs-0e5ff9d673f7a6eaa1cb49527bfd911e\", tab: 8 });\nreturn JSON.stringify(act);"} 
+> build · qwen4-35b-a3b
+Click dispatched and the page changed. Verifying the result now.
+[0m⚙ [0mexecute {"code":"const tree = await tools.bface.browse_get_tree({ ax: true, tab: 8 });\nreturn JSON.stringify(tree);"} 
+> build · qwen4-35b-a3b
+Verified — the page now shows the heading **ACCEPTED** and the text "Agent opencode submitted the access code." My tab (id 8) remains open; the browser was not closed.
+
+Steps completed:
+1. Navigated to `http://127.0.0.1:8765/task?agent=opencode` in my own BFace tab (tab 8, group "Agent 7").
+2. Read the page via `browse_get_tree` and found the Access code `OPN-4F7K`, the "Access code" field (`code-input`), and the "Submit access code" button (`e:button-7`).
+3. Filled the field with `browse_fill` (readback confirmed) and clicked the button with `browse_act`.
+4. Confirmed the resulting page says ACCEPTED.
+
+RESULT opencode ACCEPTED 8

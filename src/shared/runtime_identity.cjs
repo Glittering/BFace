@@ -6,6 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const APP_ROOT = path.resolve(__dirname, '../..');
+// ui.hello wire contract. Bump when an RPC change is incompatible with an
+// older server/client; same protocol + same user-data is enough to share.
 const WS_PROTOCOL_VERSION = 1;
 
 // Application-owned package roots from package.json's files field. Hash every
@@ -117,13 +119,22 @@ function getRuntimeIdentity(options = {}) {
   });
 }
 
+/**
+ * What a client asks the running browser to prove before the first business
+ * RPC. This is the attach contract, not a copy of the browser's full identity:
+ * version/build_id answer "is this literally the same packaged build?" and are
+ * diagnostics only. Touching a script, changing package.json, or running the
+ * same protocol from an installed app vs an npm package changes that hash.
+ *
+ * The browser is a long-lived shared service; clients attach if they speak the
+ * same wire protocol to the same user-data instance. Incompatible wire changes
+ * bump WS_PROTOCOL_VERSION.
+ */
 function makeRuntimeExpectation(identity, options = {}) {
   if (!identity || typeof identity !== 'object') {
     throw new TypeError('runtime identity is required');
   }
   const expected = {
-    version: identity.version,
-    build_id: identity.build_id,
     protocol_version: identity.protocol_version,
     user_data_id: identity.user_data_id,
   };
@@ -132,12 +143,12 @@ function makeRuntimeExpectation(identity, options = {}) {
   return Object.freeze(expected);
 }
 
-function compareRuntimeIdentity(expected, actual) {
+function compareRuntimeCompatibility(expected, actual) {
   if (!expected || typeof expected !== 'object' || !actual || typeof actual !== 'object') {
     return [{ field: 'runtime_identity', expected: 'object', actual: actual == null ? null : typeof actual }];
   }
 
-  const fields = ['version', 'build_id', 'protocol_version', 'user_data_id'];
+  const fields = ['protocol_version', 'user_data_id'];
   if (expected.app_root_id !== undefined) fields.push('app_root_id');
   const mismatches = [];
 
@@ -157,7 +168,7 @@ module.exports = {
   WS_PROTOCOL_VERSION,
   buildId,
   collectBuildFiles,
-  compareRuntimeIdentity,
+  compareRuntimeCompatibility,
   getRuntimeIdentity,
   makeRuntimeExpectation,
 };

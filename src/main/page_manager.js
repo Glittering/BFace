@@ -6175,6 +6175,11 @@ class PageManager {
       try { raise(this.window, this._backdrop); } catch (_) { /* 已销毁 */ }
     }
     try { raise(this.window, view); } catch (_) { /* 已销毁 */ }
+    // 页面被置顶后，浮层（组面板/侧栏/通知/圆钮）必须按统一顺序压回去；
+    // 否则它们会掉到页面下面，只能从卡片外的缝隙里漏出一截。
+    if (typeof this.onAfterRaise === 'function') {
+      try { this.onAfterRaise(view); } catch (_) { /* 浮层回调失败不影响切页 */ }
+    }
   }
 
   /** 「人眼前还是启动页」这个判断只对**没被动过**的启动页成立（见 shouldShowNewTab）。 */

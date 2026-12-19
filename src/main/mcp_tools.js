@@ -408,12 +408,5 @@ export const MCP_TOOLS = [
         kind: { type: 'string', description: 'Filter by kind: uncaught_exception / unhandled_rejection / render_process_gone / child_process_gone / nav_fail / ws_error.' },
       },
     },
-  },
-  {
-    name: 'browse_quit',
-    title: 'Quit browser',
-    description: 'Gracefully shut down BFace (releases resources).',
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    inputSchema: { type: 'object', properties: {} }
   }
 ];

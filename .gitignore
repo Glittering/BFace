@@ -1,6 +1,7 @@
 # Match node_modules directories and symlinks (the isolated worktree may link to shared deps).
 node_modules
 dist/
+dist-submission/
 .env
 *.log
 .DS_Store
