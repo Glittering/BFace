@@ -42,8 +42,8 @@ Phase 5
 
 ### Phase 5: 交付
 - [x] 复查 diff、更新记录
-- [ ] 提交并推送
-- **Status:** in_progress
+- [x] 提交并推送（e9a0117，origin/main）
+- **Status:** complete
 
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？

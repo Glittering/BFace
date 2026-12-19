@@ -22,3 +22,8 @@
   全量 156 files / 2613 tests 全绿（/tmp/bface-ai-agent-final-tests.log）。
 - 真实 E2E：已有豆包会话（cookie 写回隔离实例）下，读页→打开第二页→读页→final 全部成功，
   详见 e2e-2026-12-20.md。新建无会话 profile 发不出去（退到 from_logout），已记入 findings。
+
+### 交付
+- commit `e9a0117 feat(ai): add opt-in Doubao browser agent` 已推送 `origin/main`。
+- 临时隔离实例、fixture server、测试 tabs 与原会话的 inspector 均已关闭；
+  原浏览器仍为 tab 1、tab 3，active 恢复为 tab 3。
