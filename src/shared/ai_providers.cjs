@@ -25,8 +25,8 @@ const PROVIDERS = [
     chatUrl: 'https://www.doubao.com/chat/',
     inputSelectors: ['[contenteditable="true"].ProseMirror', 'textarea[placeholder*="发消息"]', 'textarea'],
     sendSelectors: ['#flow-end-msg-send', '[data-testid="chat_input_send_button"]', 'button[aria-label="发送"]'],
-    // 豆包未登录时页面仍有输入框，但顶部有「登录」按钮，发送只会得到失败回复。
-    // 识别到登录入口就点开扫码登录弹窗并立即返回 login_required，不再填内容/点发送。
+    // 普通地址栏 AI 仍把可见登录入口当作登录提示：点开扫码窗并返回 login_required。
+    // 显式 agent 流程传 skipLoginCheck：已有访客/登录会话时，不再被「登录」按钮文本拦下。
     loginSelectors: ['button[class*="login-btn-header"]'],
     loginTexts: ['登录', '立即登录'],
     // 首次进聊天页会弹出「下载电脑版 新用户领 30 天订阅权益」全屏弹窗，
@@ -35,13 +35,22 @@ const PROVIDERS = [
     // 登录态 cookie：主进程在发送前先查一次，未登录时不等发送失败，直接引导扫码登录
     authCookies: ['sessionid', 'sessionid_ss', 'sid_tt'],
     loginTip: '豆包需要先登录：已打开登录窗口，请扫码登录后再点一次 AI 按钮发送',
+    // 仅用于显式启动的 Web AI agent；主进程用它识别“新回复”和“生成完成”。
+    agentReply: {
+      message: '[data-testid="receive_message"][data-message-role="assistant"]',
+      text: '[data-testid="message_text_content"]',
+      id: '[data-message-id]',
+      streaming: '[data-streaming="true"]',
+    },
   },
 ];
 
 const BY_ID = new Map(PROVIDERS.map((p) => [p.id, p]));
 
 function listAiProviders() {
-  return PROVIDERS.map((p) => ({ id: p.id, name: p.name, color: p.color, icon: p.icon }));
+  return PROVIDERS.map((p) => ({
+    id: p.id, name: p.name, color: p.color, icon: p.icon, agent: !!p.agentReply,
+  }));
 }
 
 function getAiProvider(id) {
@@ -70,6 +79,7 @@ function buildAutoSendScript(providerId, text, options) {
     loginTexts: provider.loginTexts || [],
     promoDialogTexts: provider.promoDialogTexts || [],
     loginOnly: !!(options && options.loginOnly),
+    skipLoginCheck: !!(options && options.skipLoginCheck),
   });
   return `(function(){
   try {
@@ -146,14 +156,16 @@ function buildAutoSendScript(providerId, text, options) {
     // 第一次打开豆包会弹“下载电脑版 新用户领 30 天订阅权益”的全屏弹窗。
     // 它挡着输入区，先关闭；下一轮再继续登录检查或填内容。
     if (dismissPromoDialog()) return 'dismissed';
-    // 未登录检测放在最前：页面可能仍有可用输入框，填完点发送只会得到失败回复。
-    if (loginDialogVisible()) return 'login_required';
-    var loginEntry = findLoginEntry();
-    if (loginEntry) {
-      try { loginEntry.click(); } catch (e) {}
-      // 确认扫码框真的弹出来了才算处理完；页面还没挂载完时交给主进程下一轮再试
+    // 未登录检测放在最前。Agent 显式传 skipLoginCheck 时跳过：豆包游客实测可直接对话。
+    if (!cfg.skipLoginCheck) {
       if (loginDialogVisible()) return 'login_required';
-      return cfg.loginOnly ? 'login_clicked' : 'login_required';
+      var loginEntry = findLoginEntry();
+      if (loginEntry) {
+        try { loginEntry.click(); } catch (e) {}
+        // 确认扫码框真的弹出来了才算处理完；页面还没挂载完时交给主进程下一轮再试
+        if (loginDialogVisible()) return 'login_required';
+        return cfg.loginOnly ? 'login_clicked' : 'login_required';
+      }
     }
     // 主进程在明确未登录时会单独轮询登录入口，只负责等登录按钮出现并点开，不填内容
     if (cfg.loginOnly) return 'waiting';

@@ -117,6 +117,79 @@ async function waitForLoginEntry(options) {
 }
 
 /**
+ * 在已经打开的 AI 聊天页里填入并发送一条消息。
+ * 只处理页面状态；登录体检与提示由调用方决定。
+ */
+export async function sendAiPrompt(options) {
+  const {
+    pageManager,
+    provider,
+    text,
+    tabId,
+    deadline = Date.now() + DEFAULT_TIMEOUT_MS,
+    pollMs = DEFAULT_POLL_MS,
+    wait = sleep,
+    shouldContinue = () => true,
+    skipLoginCheck = false,
+  } = options || {};
+  if (!pageManager || !provider || !provider.chatUrl) return { ok: false, error: 'bad_args' };
+  const prompt = String(text == null ? '' : text).trim();
+  const initialWc = liveWebContents(pageManager, tabId);
+  if (initialWc && typeof initialWc.focus === 'function') {
+    try { initialWc.focus(); } catch (_) { /* 焦点切换失败不影响后续轮询 */ }
+  }
+  const wantHost = hostOf(provider.chatUrl);
+  let sawProviderPage = false;
+  let typedAttempts = 0;
+  while (Date.now() < deadline) {
+    if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
+    const wc = liveWebContents(pageManager, tabId);
+    if (!wc) return { ok: false, error: 'tab_closed' };
+    const host = hostOf(wc.getURL ? wc.getURL() : '');
+    if (host && host === wantHost) sawProviderPage = true;
+    else if (sawProviderPage && host && host !== wantHost) return { ok: false, error: 'navigated_away' };
+    if (host !== wantHost) {
+      await wait(Math.min(pollMs, 100));
+      continue;
+    }
+    let status = '';
+    try {
+      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt, {
+        skipLoginCheck,
+      }));
+    } catch (_) {
+      await wait(pollMs);
+      continue;
+    }
+    if (typeof status === 'string' && status.startsWith('click:')) {
+      const pos = status.slice(6).split(',');
+      const x = Number(pos[0]);
+      const y = Number(pos[1]);
+      if (Number.isFinite(x) && Number.isFinite(y)) await clickAt(wc, x, y);
+      return { ok: true, sent: true, via: 'button' };
+    }
+    if (status === 'need_type') {
+      // 富文本编辑器（ProseMirror 等）对 JS 改 DOM 不认：用 Electron 的可信文本输入送入
+      if (typedAttempts < 3 && typeof wc.insertText === 'function') {
+        typedAttempts++;
+        try { wc.insertText(prompt); } catch (_) { /* 下一轮再看页面状态 */ }
+      }
+      await wait(pollMs);
+      continue;
+    }
+    if (status === 'press_enter') {
+      await pressEnter(wc);
+      return { ok: true, sent: true, via: 'enter' };
+    }
+    if (status === 'login_required') {
+      return { ok: false, error: 'login_required' };
+    }
+    await wait(pollMs);
+  }
+  return { ok: false, error: 'timeout' };
+}
+
+/**
  * 在当前标签页打开对应 AI 聊天页；有内容时自动填入并发送。
  * 页面需要登录或迟迟没有输入框时通过 notify 告知用户，不往别的页面乱填。
  */
@@ -143,14 +216,9 @@ export async function askAi(options) {
   }
   if (!prompt) return { ok: true };
 
-  // 点击 AI 按钮发生在标签栏里，先把焦点交给页面，保证后续可信输入/回车送到页面
-  const initialWc = liveWebContents(pageManager, targetTab);
-  if (initialWc && typeof initialWc.focus === 'function') {
-    try { initialWc.focus(); } catch (_) { /* 焦点切换失败不影响后续轮询 */ }
-  }
-  const wantHost = hostOf(provider.chatUrl);
   const deadline = Date.now() + Math.max(0, timeoutMs);
-  // 未登录预检：豆包未登录时页面仍有输入框，先填内容再点发送只会得到失败回复。
+  // 普通地址栏 AI 仍按原来的登录流程；显式 agent 调 sendAiPrompt 时可直接跳过。
+  const initialWc = liveWebContents(pageManager, targetTab);
   const authState = await authCookieState(initialWc, provider);
   if (authState === 'missing') {
     const loginResult = await waitForLoginEntry({
@@ -167,52 +235,20 @@ export async function askAi(options) {
     notify(provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送'));
     return { ok: false, error: 'login_required' };
   }
-  let sawProviderPage = false;
-  let typedAttempts = 0;
-  while (Date.now() < deadline) {
-    if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
-    const wc = liveWebContents(pageManager, targetTab);
-    if (!wc) return { ok: false, error: 'tab_closed' };
-    const host = hostOf(wc.getURL ? wc.getURL() : '');
-    if (host && host === wantHost) sawProviderPage = true;
-    else if (sawProviderPage && host && host !== wantHost) return { ok: false, error: 'navigated_away' };
-    if (host !== wantHost) {
-      await wait(Math.min(pollMs, 100));
-      continue;
-    }
-    let status = '';
-    try {
-      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt));
-    } catch (_) {
-      await wait(pollMs);
-      continue;
-    }
-    if (typeof status === 'string' && status.startsWith('click:')) {
-      const pos = status.slice(6).split(',');
-      const x = Number(pos[0]);
-      const y = Number(pos[1]);
-      if (Number.isFinite(x) && Number.isFinite(y)) await clickAt(wc, x, y);
-      return { ok: true, sent: true, via: 'button' };
-    }
-    if (status === 'need_type') {
-      // 富文本编辑器（ProseMirror 等）对 JS 改 DOM 不认：用 Electron 的可信文本输入送入
-      if (typedAttempts < 3 && typeof wc.insertText === 'function') {
-        typedAttempts++;
-        try { wc.insertText(prompt); } catch (_) { /* 下一轮再看页面状态 */ }
-      }
-      await wait(pollMs);
-      continue;
-    }
-    if (status === 'press_enter') {
-      await pressEnter(wc);
-      return { ok: true, sent: true, via: 'enter' };
-    }
-    if (status === 'login_required') {
-      notify(provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送'));
-      return { ok: false, error: 'login_required' };
-    }
-    await wait(pollMs);
+  const result = await sendAiPrompt({
+    pageManager,
+    provider,
+    tabId: targetTab,
+    text: prompt,
+    deadline,
+    pollMs,
+    wait,
+    shouldContinue,
+  });
+  if (result.error === 'login_required') {
+    notify(provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送'));
+  } else if (result.error === 'timeout') {
+    notify(provider.name + ' 页面没有找到输入框，消息未发送');
   }
-  notify(provider.name + ' 页面没有找到输入框，消息未发送');
-  return { ok: false, error: 'timeout' };
+  return result;
 }

@@ -1,0 +1,24 @@
+# Progress
+
+## 2026-12-20
+- 已建立隔离计划目录；旧根目录审计计划与本任务无关。
+- 下一步：对比豆包与 DeepSeek 的回复读取和协议遵循。
+
+### Phase 1 对比结果
+- 原 BFace 的已有豆包会话可发；实测 400 字单段协议提示词 → `{"tool":"read_page","args":{}}`；
+  发回假 `read_page` 结果 → `{"tool":"final","args":{"text":"Example Domain"}}`。
+- 豆包能读到回复流：`data-streaming=true` → `false`；消息列表会裁剪旧消息，
+  判断新回复要看最后一条 `data-message-id`，不能看条数。
+- DeepSeek 当前所有身份都在 `/sign_in`，无游客入口，不能做聊天测试。
+- 选择：**豆包**作为第一阶段平台。
+
+### Phase 2–4 完成
+- 收敛工具：`read_page` / `open_url` / `final`；每轮只准一个 JSON。
+- 新增 `src/main/ai_agent.js`（循环、解析、回复/流式读取、步数/时间/取消、页面截断）。
+- `src/main/ai_ask.js` 抽出 `sendAiPrompt` 复用填发送；新增 `skipLoginCheck` 给 agent 使用。
+- `src/main/index.js` 的 `ai:ask` 有显式 agent 分支：只在该分支动态 `import('./ai_agent.js')`。
+- `src/renderer/tab_bar.html` AI 浮层增加「用豆包操作浏览器 · 实验」；不会切换默认平台。
+- 测试：AI agent 7 条；AI provider 25 条；tabbar 55 条全通过；
+  全量 156 files / 2613 tests 全绿（/tmp/bface-ai-agent-final-tests.log）。
+- 真实 E2E：已有豆包会话（cookie 写回隔离实例）下，读页→打开第二页→读页→final 全部成功，
+  详见 e2e-2026-12-20.md。新建无会话 profile 发不出去（退到 from_logout），已记入 findings。

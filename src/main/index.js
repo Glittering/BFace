@@ -2355,10 +2355,44 @@ function createWindow() {
   });
   ipcMain.on('ai:ask', (event, payload) => {
     if (!isTabBarSender(event) || !pageManager || !aiStore) return;
+    const isObject = payload && typeof payload === 'object';
+    const text = isObject ? payload.text : payload;
+    const run = ++aiAskRun;
+    const shouldContinue = () => run === aiAskRun;
+    if (isObject && payload.agent) {
+      const provider = aiProviders.getAiProvider(payload.providerId || aiStore.getDefault());
+      const goal = String(text == null ? '' : text).trim();
+      if (!goal) {
+        notifyTabBar('', '请先在地址栏输入要让 AI 完成的目标');
+        return;
+      }
+      if (!provider || !provider.agentReply) {
+        notifyTabBar('', '当前平台暂不支持 AI 操作浏览器');
+        return;
+      }
+      const targetTab = pageManager.activeTab;
+      if (targetTab === null || targetTab === undefined) {
+        notifyTabBar('', '没有可操作的标签页');
+        return;
+      }
+      import('./ai_agent.js').then(({ runBrowserAgent }) => runBrowserAgent({
+        pageManager,
+        provider,
+        goal,
+        targetTab,
+        shouldContinue,
+        notify: (msg) => {
+          notifyTabBar('', msg);
+          showToast({ title: 'AI 操作浏览器', desc: msg });
+        },
+      })).catch((e) => {
+        try { console.error('[index] ai agent failed:', (e && e.message) || e); } catch (_) { /* 日志失败不影响主流程 */ }
+        try { notifyTabBar('', 'AI 操作浏览器执行出错：' + String((e && e.message) || e)); } catch (_) { /* 提示失败不影响主流程 */ }
+      });
+      return;
+    }
     const provider = aiProviders.getAiProvider(aiStore.getDefault());
     if (!provider) return;
-    const text = payload && typeof payload === 'object' ? payload.text : payload;
-    const run = ++aiAskRun;
     askAi({
       pageManager,
       provider,
@@ -2368,7 +2402,7 @@ function createWindow() {
         notifyTabBar('', msg);
         showToast({ title: 'AI 搜索', desc: msg });
       },
-      shouldContinue: () => run === aiAskRun,
+      shouldContinue,
     }).catch((e) => {
       try { console.error('[index] ai ask failed:', (e && e.message) || e); } catch (_) { /* 日志失败不影响主流程 */ }
     });

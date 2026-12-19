@@ -365,6 +365,8 @@
   }
   .ai-opt:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
   .ai-opt.is-on { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font-weight: 600; }
+  .ai-sep { height: 1px; margin: 3px 2px; background: var(--line); }
+  .ai-opt .ai-exp { margin-left: auto; color: var(--ink-3); font-size: 10px; font-weight: 400; }
   .actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
   /* 全屏专属：收起顶部两行头部（macOS 原生全屏）。收起后头部视图隐藏，恢复靠右上角独立圆钮 */
   .chrome-hide { display: none; }
@@ -1607,9 +1609,24 @@ function renderAi() {
       b.innerHTML = aiLogoHtml(p) + '<span>' + p.name + '</span>';
       aiCardEl.appendChild(b);
     });
+    const agent = list.find((p) => p.agent);
+    if (agent) {
+      const sep = document.createElement('div');
+      sep.className = 'ai-sep';
+      sep.setAttribute('role', 'separator');
+      aiCardEl.appendChild(sep);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ai-opt';
+      b.dataset.agent = agent.id;
+      b.title = '实验：在新标签页让' + agent.name + '读取当前页并按目标继续操作';
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = '<span>用' + agent.name + '操作浏览器</span><span class="ai-exp">实验</span>';
+      aiCardEl.appendChild(b);
+    }
     aiCardEl.dataset.built = '1';
   }
-  Array.prototype.forEach.call(aiCardEl.children, (b) => {
+  Array.prototype.forEach.call(aiCardEl.querySelectorAll('.ai-opt[data-ai]'), (b) => {
     const on = b.dataset.ai === cur.id;
     b.classList.toggle('is-on', on);
     b.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -1623,20 +1640,26 @@ function applyAiState(st) {
 if (aiBtnEl && aiCardEl) {
   // 按住按钮/选项时不让地址栏失焦：否则 blur 会先把用户刚输入的草稿重置成当前页地址。
   aiBtnEl.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault(); });
-  aiBtnEl.addEventListener('click', () => {
+  const submitAi = (extra) => {
     // addrDirty 只在用户真正输入后为真；否则地址栏里显示的是当前页 URL，
     // 不能把 URL 当问题发给 AI。
     const text = addrDirty && addrEl ? addrEl.value.trim() : '';
     leaveAddressEdit();
     setAiOpen(false);
-    send('ai:ask', { text });
-  });
+    send('ai:ask', Object.assign({ text }, extra || {}));
+  };
+  aiBtnEl.addEventListener('click', () => submitAi());
   aiCardEl.addEventListener('mousedown', (e) => {
     if (e.button === 0 && e.target && e.target.closest && e.target.closest('.ai-opt')) e.preventDefault();
   });
   aiCardEl.addEventListener('click', (e) => {
     const opt = e.target && e.target.closest ? e.target.closest('.ai-opt') : null;
-    if (!opt || !opt.dataset.ai) return;
+    if (!opt) return;
+    if (opt.dataset.agent) {
+      submitAi({ agent: true, providerId: opt.dataset.agent });
+      return;
+    }
+    if (!opt.dataset.ai) return;
     const id = AiProviders ? AiProviders.normalizeAiId(opt.dataset.ai) : opt.dataset.ai;
     if (id === aiState.default) return;
     aiState.default = id;
