@@ -275,6 +275,86 @@ describe('页面注入脚本', () => {
     window.__aiBrowserAsk[key].filledAt = Date.now() - 2000;
     expect(window.eval(script)).toBe('press_enter');
   });
+
+  it('AI-21 豆包首次打开：先关闭下载权益弹窗，下一轮继续填内容发送', () => {
+    const dom = new JSDOM(
+      '<div role="dialog" data-slot="dialog-content">' +
+        '<button type="button" aria-label="关闭"><svg></svg></button>' +
+        '<div>下载电脑版 新用户领 30 天订阅权益</div>' +
+        '<button type="button">立即下载</button>' +
+      '</div>' +
+      '<textarea placeholder="发消息..."></textarea>' +
+      '<button id="flow-end-msg-send">发送</button>',
+      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const document = window.document;
+    const dialog = document.querySelector('[role="dialog"]');
+    const close = dialog.querySelector('button[aria-label="关闭"]');
+    const download = [...dialog.querySelectorAll('button')].find((b) => b.textContent === '立即下载');
+    const ta = document.querySelector('textarea');
+    const send = document.querySelector('#flow-end-msg-send');
+    [dialog, close, download, ta, send].forEach((el) => patchRect(el));
+    let closed = 0;
+    let downloaded = 0;
+    close.addEventListener('click', () => { closed++; dialog.remove(); });
+    download.addEventListener('click', () => { downloaded++; });
+    const script = ai.buildAutoSendScript('doubao', '你好');
+
+    expect(window.eval(script)).toBe('dismissed');
+    expect(closed).toBe(1);
+    expect(downloaded).toBe(0);
+    expect(ta.value).toBe('');
+
+    expect(window.eval(script)).toBe('filled');
+    expect(ta.value).toBe('你好');
+    window.__aiBrowserAsk['doubao\u0000你好'].armedAt = Date.now() - 500;
+    expect(window.eval(script)).toBe('click:50,15');
+  });
+
+  it('AI-22 豆包未登录预检也先关下载弹窗，再点登录入口', () => {
+    const dom = new JSDOM(
+      '<div role="dialog">下载电脑版 新用户领 30 天订阅权益<button aria-label="关闭"></button></div>' +
+      '<textarea placeholder="发消息..."></textarea>' +
+      '<button class="login-btn-header-X">登录</button>',
+      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const document = window.document;
+    const dialog = document.querySelector('[role="dialog"]');
+    const close = dialog.querySelector('button');
+    const login = document.querySelector('.login-btn-header-X');
+    [dialog, close, login].forEach((el) => patchRect(el));
+    close.addEventListener('click', () => dialog.remove());
+    let loginClicks = 0;
+    login.addEventListener('click', () => { loginClicks++; });
+    const script = ai.buildAutoSendScript('doubao', '你好', { loginOnly: true });
+
+    expect(window.eval(script)).toBe('dismissed');
+    expect(loginClicks).toBe(0);
+    expect(window.eval(script)).toBe('login_clicked');
+    expect(loginClicks).toBe(1);
+  });
+
+  it('AI-23 不误关原本的扫码登录弹窗', () => {
+    const dom = new JSDOM(
+      '<div role="dialog">扫码登录<div class="qrcode-X"></div><button aria-label="关闭"></button></div>' +
+      '<textarea placeholder="发消息..."></textarea>',
+      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const dialog = window.document.querySelector('[role="dialog"]');
+    const close = dialog.querySelector('button');
+    const qr = dialog.querySelector('.qrcode-X');
+    patchRect(dialog);
+    patchRect(close);
+    patchRect(qr);
+    let closed = 0;
+    close.addEventListener('click', () => { closed++; });
+
+    expect(window.eval(ai.buildAutoSendScript('doubao', '你好'))).toBe('login_required');
+    expect(closed).toBe(0);
+  });
 });
 
 describe('自动发送编排（askAi）', () => {
@@ -425,6 +505,23 @@ describe('自动发送编排（askAi）', () => {
     expect(r).toEqual({ ok: true, sent: true, via: 'button' });
     expect(calls.eval.some((js) => js.includes('"loginOnly":true'))).toBe(false);
     expect(calls.input.some((e) => e.type === 'mouseDown')).toBe(true);
+  });
+
+  it('AI-24 遇到关闭下载权益弹窗的状态后继续等待，不把 dismissed 当发送成功', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://www.doubao.com/chat/',
+      statuses: ['dismissed', 'filled', 'click:50,60'],
+      cookies: [{ name: 'sessionid', value: 'abc' }],
+    });
+    const r = await askAi({
+      pageManager,
+      provider: mkProvider('doubao'),
+      text: '你好',
+      wait: async () => {},
+    });
+    expect(r).toEqual({ ok: true, sent: true, via: 'button' });
+    expect(calls.eval.length).toBe(3);
+    expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 50 && e.y === 60)).toBe(true);
   });
 
   it('AI-13 导航失败时告知用户；超时后报错不静默', async () => {

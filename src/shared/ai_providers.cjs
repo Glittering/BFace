@@ -29,6 +29,9 @@ const PROVIDERS = [
     // 识别到登录入口就点开扫码登录弹窗并立即返回 login_required，不再填内容/点发送。
     loginSelectors: ['button[class*="login-btn-header"]'],
     loginTexts: ['登录', '立即登录'],
+    // 首次进聊天页会弹出「下载电脑版 新用户领 30 天订阅权益」全屏弹窗，
+    // 挡住输入区与发送按钮。只点弹窗自己的「关闭」，绝不点「立即下载」。
+    promoDialogTexts: ['下载电脑版', '权益'],
     // 登录态 cookie：主进程在发送前先查一次，未登录时不等发送失败，直接引导扫码登录
     authCookies: ['sessionid', 'sessionid_ss', 'sid_tt'],
     loginTip: '豆包需要先登录：已打开登录窗口，请扫码登录后再点一次 AI 按钮发送',
@@ -53,7 +56,7 @@ function normalizeAiId(id) {
 /**
  * 生成在 AI 聊天页里执行的自动发送脚本。
  * 幂等：同一页面上下文里只填一次；填完等发送按钮可用后点击，找不到按钮则让主进程按回车。
- * 返回值：'waiting' | 'login_required' | 'need_type' | 'filled' | 'click:<x>,<y>' | 'press_enter' | 'error'
+ * 返回值：'waiting' | 'dismissed' | 'login_required' | 'need_type' | 'filled' | 'click:<x>,<y>' | 'press_enter' | 'error'
  * 'click:<x>,<y>' 交给主进程用可信鼠标事件点击发送按钮（页面内 element.click() 无用户手势，部分站点不认）。
  */
 function buildAutoSendScript(providerId, text, options) {
@@ -65,6 +68,7 @@ function buildAutoSendScript(providerId, text, options) {
     sendSelectors: provider.sendSelectors || [],
     loginSelectors: provider.loginSelectors || [],
     loginTexts: provider.loginTexts || [],
+    promoDialogTexts: provider.promoDialogTexts || [],
     loginOnly: !!(options && options.loginOnly),
   });
   return `(function(){
@@ -88,6 +92,35 @@ function buildAutoSendScript(providerId, text, options) {
       }
       return null;
     }
+    function dismissPromoDialog() {
+      var markers = cfg.promoDialogTexts || [];
+      if (!markers.length) return false;
+      var dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      for (var d = 0; d < dialogs.length; d++) {
+        var dialog = dialogs[d];
+        if (!visible(dialog)) continue;
+        var text = String(dialog.innerText || dialog.textContent || '');
+        var matched = true;
+        for (var m = 0; m < markers.length; m++) {
+          if (text.indexOf(markers[m]) === -1) { matched = false; break; }
+        }
+        if (!matched) continue;
+        var close = dialog.querySelector('button[aria-label="关闭"], [role="button"][aria-label="关闭"]');
+        if (close && !visible(close)) close = null;
+        if (!close) {
+          var buttons = dialog.querySelectorAll('button, [role="button"]');
+          for (var b = 0; b < buttons.length; b++) {
+            if (!visible(buttons[b])) continue;
+            var label = String(buttons[b].getAttribute('aria-label') || buttons[b].getAttribute('title') || buttons[b].innerText || buttons[b].textContent || '').trim();
+            if (/^(关闭|Close|暂不需要|以后再说)$/i.test(label)) { close = buttons[b]; break; }
+          }
+        }
+        if (close) {
+          try { close.click(); return true; } catch (e) {}
+        }
+      }
+      return false;
+    }
     function findLoginEntry() {
       if (!cfg.loginSelectors || !cfg.loginSelectors.length) return null;
       var entry = pick(cfg.loginSelectors);
@@ -110,6 +143,9 @@ function buildAutoSendScript(providerId, text, options) {
       }
       return false;
     }
+    // 第一次打开豆包会弹“下载电脑版 新用户领 30 天订阅权益”的全屏弹窗。
+    // 它挡着输入区，先关闭；下一轮再继续登录检查或填内容。
+    if (dismissPromoDialog()) return 'dismissed';
     // 未登录检测放在最前：页面可能仍有可用输入框，填完点发送只会得到失败回复。
     if (loginDialogVisible()) return 'login_required';
     var loginEntry = findLoginEntry();

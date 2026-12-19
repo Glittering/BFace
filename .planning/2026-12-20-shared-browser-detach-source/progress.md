@@ -109,3 +109,19 @@
 - tests/test_tab_bar_ui.js TB-31 增加断言；按设计未改 update_checker 的缓存 ok 语义（无消费者，避免过度重构）。
 - 验证：相关 update/tabbar 测试 73 通过；全量 155 files / 2600 tests 全绿（/tmp/bface-vitest-notice.log）。
 - 这是 v3.5.1 标签之后的源码修复，尚未再次 bump 版本/发包。
+
+## 2026-12-20 03:56（豆包首次打开权益弹窗）
+
+- 复现：无痕新开 `https://www.doubao.com/chat/`，出现 `role=dialog` 的
+  `下载电脑版 新用户领 30 天订阅权益` 全屏弹窗，挡住输入区；弹窗内有关闭按钮
+  `aria-label=关闭` 和「立即下载」按钮。
+- `src/shared/ai_providers.cjs`：豆包配置新增 `promoDialogTexts: ['下载电脑版', '权益']`；
+  注入脚本在任何登录/输入判断前先匹配完整的可见弹窗文案并点其关闭按钮，返回 `dismissed`，
+  下一轮轮询继续。只关闭同时含两个文案的弹窗，不碰扫码登录弹窗，也绝不点「立即下载」。
+- 测试：新增 AI-21（关弹窗后继续填充与发送）、AI-22（未登录 loginOnly 先关弹窗）、
+  AI-23（不误关扫码登录弹窗）、AI-24（askAi 把 dismissed 当待继续状态）。
+- 真实验证：新开无痕页（tab 6）弹窗出现；分块注入新脚本后第一次返回 `dismissed`，
+  弹窗消失，第二次返回 `login_required`（正常进入未登录扫码登录流程）。
+  测试 tabs（4/5/6）已关闭，active 恢复为原来的 tab 3。
+- 验证：`tests/test_ai_providers.js` 24 通过；全量 155 files / 2604 tests 全绿
+  （/tmp/bface-ai-promo-tests.log）。未 bump 版本或重新发包。
