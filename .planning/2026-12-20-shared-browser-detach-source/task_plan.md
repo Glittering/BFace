@@ -34,7 +34,7 @@
 | P6 | 清理测试实例、更新文档/决策、记录证据 | complete |
 | P7 | 跟进：修 install_app 的换包竞态（同卷 staging，再 rename） | complete |
 | P8 | 跟进：判定 DSH 是否需要独立只读模式 | complete（结论：不新增，见 findings） |
-| P9 | 发布：提交全部改动 → 版本 bump → 全平台打包 → npm / MCP registry / GitHub Release → 本机安装验收 | in_progress |
+| P9 | 发布：提交全部改动 → 版本 bump → 全平台打包 → npm / MCP registry / GitHub Release → 本机安装验收 | complete |
 
 ## 验收标准
 

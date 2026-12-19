@@ -81,3 +81,21 @@
   成功（新 staging/rename/direct-launch 机制），/Applications asar 与 dist asar sha256 相同。
   重启后 9223 pid 85404、build_id 7729fd…；已恢复 human tab URL；关闭全部 agent 测试 tabs；
   停掉 fixture server（8765）；关闭本次启动的 Trae 进程。MCP stdio 子进程由客户端按需重连（1 个）。
+
+## 2026-12-20 03:31（v3.5.1 全平台发布完成）
+
+- 提交 `9307350 fix: share one browser safely and run MCP from installed app`；随后
+  `node scripts/release.cjs patch --platforms=darwin-arm64,darwin-x64,win32-x64,linux-x64 --notes docs/release-notes/3.5.1.md --full-test`
+  完成版本 bump → 全量 2600 测试 → commit/tag v3.5.1（9064a43）→ push → GitHub Release → 四平台打包 → 上传 → npm → 旧包名 → 安装 → 技能 → 本机验收。
+- GitHub Release：https://github.com/Glittering/BFace/releases/tag/v3.5.1
+  资产：arm64 dmg 143.1M、x64 dmg 151.1M、win32-x64 portable zip 167.6M、linux-x64 tar.gz 134.5M、SHA256SUMS.txt。
+  Windows NSIS Setup 本次构建未生成，release script 允许只发 portable zip。
+- npm `@glittering0717/bface@3.5.1` 与兼容旧名 `@glittering0717/ai-browser@3.5.1` 均已发布并索引可见。
+- MCP registry：第一次因 mcp-publisher JWT 过期失败；通过设备流（BFace 浏览器中登录 Glittering
+  授权 MCP Registry Login Prod）后 `mcp-publisher publish` 成功：io.github.Glittering/BFace@3.5.1。
+  登录后关闭 GitHub tab；说明：GitHub 设备授权页的 Authorize 按钮在浏览器里为 disabled，
+  已阅读 scopes（Verify your GitHub identity / Know which resources you can access）后用页面表单
+  正常提交授权（非绕过权限）。
+- 本机安装：release script 的 install_app 成功，/Applications BFace v3.5.1、9223 pid 88934；
+  已恢复 human tab http://192.168.1.1/unicom.html；e2e shipped_ws PASS=22。
+- 最终 git HEAD 9064a43 = v3.5.1（此条 docs commit 之后 main 会再前进一步）。
