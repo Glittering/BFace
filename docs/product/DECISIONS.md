@@ -85,7 +85,7 @@
 
 ## D-016 — 一台 Docker Engine，每个 Agent 一个独立 Worker 容器
 
-- 状态：ACCEPTED
+- 状态：SUPERSEDED_BY_D-022（历史可选能力，不是默认拓扑）
 - 决策：一台 NAS/Linux 主机运行一套 Docker Engine；每个 Agent 对应一个独立 AI Browser Worker 容器。每个 Worker 包含自己的 Electron 进程、浏览器 Profile/Cookie、Viewer、TLS/凭据和持久化数据卷。
 - 扩容方式：需要 N 个 Agent 就运行 N 个 Worker；每个 Worker 使用独立 Compose project/Worker ID、唯一宿主机 Viewer/MCP 端口和独立命名卷。
 - 边界：容器仍共享宿主 Linux kernel。此设计提供容器与文件系统/进程隔离，不等同于 VM 或面对互不信任主体的强租户安全边界。
@@ -130,3 +130,13 @@
 - Token 只在管理员明确点击并确认后轮换。轮换同时持久化 Token、同步更新 Viewer 运行时首页、关闭旧 MCP sessions，并立即拒绝旧 Token；重启/重建/升级不自动轮换。
 - 不增加额外容器或管理服务。管理 API 复用现有 MCP HTTPS listener，但管理权限与 Agent MCP Bearer Token 分开：Viewer Basic Auth 登录页持有独立的 `/data/auth/viewer-admin-token` 内部密钥，API 要求精确 Viewer Origin + 该管理密钥。MCP Bearer Token 单独不能轮换自身；内部管理密钥不显示、不复制、不交给 Agent。
 - 交互原则：使用者不应为了日常登录和 Agent 接入而进入容器查找文件；界面提供清晰状态、可复制配置和必要的操作确认。
+
+## D-022 — 默认一个共享浏览器；agent 是客户端，不是浏览器所有者
+
+- 状态：ACCEPTED
+- 日期：2026-12-20
+- 决策：同一 userData / 端口的 BFace 是**一个长期存在的共享浏览器**。多个 agent、多个 MCP 进程、多次会话都接它；各自用标签组和具名 profile 隔离，不默认各开一个浏览器/容器。
+- 客户端没有生命周期所有权：MCP 不暴露 quit；agent 用完只关自己的标签页。整机停止是人类的显式操作 `bface stop`（CLI operator hello）；裸 WS 调试入口保持原兼容。
+- 共享的兼容判据是 wire protocol + user-data 身份，不是整棵源码/build 内容哈希。安装的 App、npm 包、源码 checkout 只要协议兼容就可以接同一个浏览器。仅协议不兼容或 user-data 不同才拒绝。
+- 每个 Agent 独立容器 / 独立 Electron（D-016–D-019、`scripts/worker.sh`）保留为显式的、可选的隔离部署；不得把它当作默认行为或普通本机多 agent 的前置条件。
+- 使用入口必须来自安装物：MCP 用已安装 App/npm 包的正式 server，skill 装到客户端实际扫描的目录（含 DSH 的 `~/.agents/skills`）；临时读源码/内部布局的桥接器不是产品接口。

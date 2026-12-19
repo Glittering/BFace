@@ -28,6 +28,7 @@ Usage:
                               (starts the browser first if it is not running)
   bface ensure           Start the browser if needed, then exit (idempotent)
   bface status           Is the browser running? pid / port / tabs
+  bface stop             Operator-only: gracefully stop the shared browser
   bface --version        Print version
   bface --help           Show this help
 
@@ -90,6 +91,13 @@ async function main() {
       // **显式**的启动动作，脚本/CI 里想先起再调时用它（幂等，已在跑就是 no-op）。
       const { runEnsure } = require('../scripts/cli_call.cjs');
       process.exit(await runEnsure(argv.slice(1)));
+      break;
+    }
+    case 'stop': {
+      // Explicit operator action. Agents share the browser and must not tear it
+      // down for each other (browse_quit is intentionally not an MCP tool).
+      const { runStop } = require('../scripts/cli_call.cjs');
+      process.exit(await runStop(argv.slice(1)));
       break;
     }
     case '--version':

@@ -879,6 +879,12 @@ export function createGroupPanel(deps) {
     } catch { return false; }
   }
 
+  /** 浮层被页面视图抢占 z 序后，按 page → preview 的顺序重新压回最上层。 */
+  function reassertTop() {
+    if (page.visible) { try { page.surface.raiseTop(); } catch (_) {} }
+    if (preview.visible) { try { preview.surface.raiseTop(); } catch (_) {} }
+  }
+
   function visibleBoundsOf(surface) {
     try {
       const v = surface.getView();
@@ -895,6 +901,7 @@ export function createGroupPanel(deps) {
     hidePage,
     refresh,
     relayoutPage,
+    reassertTop,
     inspect,
     check,
     applyMeasure,

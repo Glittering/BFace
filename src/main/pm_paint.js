@@ -55,12 +55,24 @@ class PaintMethods {
         const v = this._getView(tid);
         if (!v || !v.webContents || v.webContents.isDestroyed()) return;
         const b = v.getBounds();
-        const raw = await withDeadline(this.evaluate('(function(){return String(window.innerWidth);})()', tid), 1500, 'geom_iw');
-        const iw = Number((raw && typeof raw === 'object' && 'value' in raw) ? raw.value : raw) || 0;
-        if (iw > 0 && b.width > 0 && Math.abs(iw - b.width) > 2) {
+        const raw = await withDeadline(
+          this.evaluate('(function(){return JSON.stringify([window.innerWidth, window.innerHeight]);})()', tid),
+          1500, 'geom_iw'
+        );
+        const s = (raw && typeof raw === 'object' && 'value' in raw) ? raw.value : raw;
+        let iw = 0, ih = 0;
+        try {
+          const parsed = typeof s === 'string' ? JSON.parse(s) : null;
+          if (Array.isArray(parsed)) { iw = Number(parsed[0]) || 0; ih = Number(parsed[1]) || 0; }
+        } catch (_) { /* 解析失败按未知处理 */ }
+        // 宽和高都要对上：隐藏/恢复头部只改高度与 y，只查宽度永远发现不了高度脱节。
+        const wBad = iw > 0 && b.width > 0 && Math.abs(iw - b.width) > 2;
+        const hBad = ih > 0 && b.height > 0 && Math.abs(ih - b.height) > 2;
+        if (wBad || hBad) {
           recordError('layout_mismatch', {
             tab: tid, phase: 'after-resize',
-            expected: { width: b.width }, actual: { innerWidth: iw },
+            expected: { width: b.width, height: b.height },
+            actual: { innerWidth: iw, innerHeight: ih },
           });
           this._forceRepaint(v, { hard: true });
         }
@@ -254,31 +266,37 @@ class PaintMethods {
     let zoom = null;
     try { zoom = typeof wc.getZoomFactor === 'function' ? wc.getZoomFactor() : null; } catch (_) {}
     let iw = Number(dom && dom.iw) || 0;
-    let mismatched = bounds && bounds.width > 0 && iw > 0 && Math.abs(iw - bounds.width) > 2
-      && (zoom === null || Math.abs(zoom - 1) < 0.01);
+    let ih = Number(dom && dom.ih) || 0;
+    const zoomable = zoom === null || Math.abs(zoom - 1) < 0.01;
+    const sizeBad = (w, h) => !!bounds && zoomable && (
+      (bounds.width > 0 && w > 0 && Math.abs(w - bounds.width) > 2)
+      || (bounds.height > 0 && h > 0 && Math.abs(h - bounds.height) > 2)
+    );
+    let mismatched = sizeBad(iw, ih);
     if (mismatched) {
-      // 刚 resize 完的那一两帧里 innerWidth 会短暂滞后（布局还没跟上新尺寸），
+      // 刚 resize 完的那一两帧里 innerWidth/innerHeight 会短暂滞后（布局还没跟上新尺寸），
       // 直接判 scale-mismatch 就会误触发 hard 重绘 —— 而 hard 会重排两次，
       // 用户看到的就是"大一下小一下"（2026-10-25 真机就这么抖的）。
       // 所以等 120ms 再读一次：还是不一致才算 surface 真的脱节。
       await new Promise((r) => { const t = setTimeout(r, 120); if (t.unref) t.unref(); });
-      let iw2 = 0;
+      let iw2 = 0, ih2 = 0;
       try {
         const raw2 = await withDeadline(this.evaluate(PAINT_DOM_JS, tid), 2000, 'paint_dom2');
         const s2 = (raw2 && typeof raw2 === 'object' && 'value' in raw2) ? raw2.value : raw2;
         const parsed2 = typeof s2 === 'string' ? JSON.parse(s2) : null;
         iw2 = Number(parsed2 && parsed2.iw) || 0;
+        ih2 = Number(parsed2 && parsed2.ih) || 0;
       } catch (_) { /* 读不到就按原判断 */ }
-      if (iw2 > 0) {
-        if (Math.abs(iw2 - bounds.width) <= 2) mismatched = false;
-        else iw = iw2;
+      if (iw2 > 0 || ih2 > 0) {
+        if (!sizeBad(iw2 || iw, ih2 || ih)) mismatched = false;
+        else { if (iw2 > 0) iw = iw2; if (ih2 > 0) ih = ih2; }
       }
     }
     if (mismatched) {
       cls = {
         verdict: 'scale-mismatch',
         blank: cls.blank,
-        reason: `page lays out at ${iw}px but the view is ${bounds.width}px wide (zoom=${zoom})`
+        reason: `page lays out at ${iw}x${ih}px but the view is ${bounds.width}x${bounds.height}px (zoom=${zoom})`
           + ' — the compositor is drawing a stale surface',
       };
     }

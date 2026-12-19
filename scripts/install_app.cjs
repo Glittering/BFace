@@ -20,7 +20,7 @@
 //   node scripts/install_app.cjs --dry      # 只打印会做什么
 'use strict';
 
-const { spawnSync, execFileSync } = require('node:child_process');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -117,19 +117,49 @@ if (fs.existsSync(TARGET)) {
 }
 
 // ---- 替换 ----------------------------------------------------------------
-if (fs.existsSync(TARGET)) {
-  // ⚠️ 备份必须以 .bak 结尾，不能留成 .app。
-  //    .app 是一个 bundle，它的 Info.plist 里写着和 /Applications 那份**同一个
-  //    bundle id**（com.glittering.ai-browser）。每装一次就往 /tmp 里多一份同 id
-  //    的 bundle，LaunchServices 会把它们全登记下来；之后 Dock / Finder 解析这个
-  //    id 时可能拿到备份那份 —— 它的图标是旧版的，于是"图标一会大一会小"。
-  //    .bak 不是可执行 bundle，LS 不登记。回滚就是把它改回 .app 再拷回去。
-  const backup = path.join(os.tmpdir(), `${APP_NAME}-${plistVersion(TARGET) || 'old'}-${Date.now()}.app.bak`);
-  fs.renameSync(TARGET, backup);
-  console.log(`旧包已移到 ${backup}（可回滚，未被删除；改回 .app 结尾即可）`);
+// ⚠️ 不要 ditto 到活的 TARGET：MCP 客户端会在退出后重连，从 TARGET 路径重生
+// 一个 BFace 子进程，复制到一半就会得到 "Operation not permitted" 和半截 .app。
+// 先把新包完整复制到 /Applications 同卷的隐藏 staging（不是 .app 名，不会
+// 被 LaunchServices 当作一个可启动 bundle），成功后才两次 rename 完成切换。
+// 失败时旧包还在，或者从备份恢复；不会留下半截安装。
+let backupPath = null;
+const stageDir = fs.mkdtempSync(path.join(path.dirname(TARGET), `.${APP_NAME}-install-`));
+const stageApp = path.join(stageDir, `${APP_NAME}.app`);
+let installError = null;
+try {
+  const r = spawnSync('ditto', [srcApp, stageApp], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`ditto 失败：${(r.stderr || '').trim()}`);
+  if (fs.existsSync(TARGET)) {
+    // 备份必须以 .bak 结尾，不能留成 .app。原因见原注释：同 bundle id 的备份
+    // 会被 LaunchServices 登记，Dock / Finder 可能解析到旧图标那份。
+    backupPath = path.join(os.tmpdir(), `${APP_NAME}-${plistVersion(TARGET) || 'old'}-${Date.now()}.app.bak`);
+    fs.renameSync(TARGET, backupPath);
+  }
+  try {
+    fs.renameSync(stageApp, TARGET);
+  } catch (e) {
+    if (backupPath && fs.existsSync(backupPath)) {
+      try {
+        fs.renameSync(backupPath, TARGET);
+        backupPath = null;
+      } catch (restoreError) {
+        e = new Error(`${e.message}; 恢复旧包也失败: ${restoreError.message}`);
+      }
+    }
+    throw e;
+  }
+  if (backupPath) console.log(`旧包已移到 ${backupPath}（可回滚，未被删除；改回 .app 结尾即可）`);
+} catch (e) {
+  installError = e;
+} finally {
+  try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch { /* 临时目录可留待系统清理 */ }
 }
-const r = spawnSync('ditto', [srcApp, TARGET], { encoding: 'utf8' });
-if (r.status !== 0) fail(`ditto 失败：${(r.stderr || '').trim()}`);
+if (installError) {
+  const oldState = backupPath && !fs.existsSync(TARGET)
+    ? `旧包备份在 ${backupPath}`
+    : '旧包未改动或已恢复';
+  fail(`安装失败（${oldState}）：${installError.message}`);
+}
 if (mountedDir) cleanupMount();
 ok(`已安装 ${srcVer} → ${TARGET}`);
 
@@ -148,9 +178,17 @@ spawnSync('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 
 // ---- 启动 ----------------------------------------------------------------
 if (!process.argv.includes('--no-open')) {
-  // -g：启动但**不激活**。装完自动把 App 顶到前台、抢走键盘焦点，对正在
-  // 用电脑的人来说就是一次打扰（2026-10-28 用户反馈"测试的时候还抢前台"）。
-  // 窗口照常出现，只是不是它抢在最前面 —— 想看的时候点一下就是了。
-  spawnSync('open', ['-g', TARGET], { encoding: 'utf8' });
+  // 不用 `open -g TARGET`：DSH/Hermes 刚从同一路径重生的 MCP 子进程会让
+  // LaunchServices 认为 App 已在运行，open 直接返回却不启动 GUI。
+  // 直接 spawn App 二进制，带 agent 标志让窗口 showInactive（不抢焦点）。
+  // 环境里的 ELECTRON_RUN_AS_NODE 必须清掉，否则又变成 Node 而不是 GUI。
+  const env = { ...process.env, AI_BROWSER_LAUNCHED_BY_AGENT: '1' };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(path.join(TARGET, 'Contents', 'MacOS', APP_NAME), [], {
+    detached: true,
+    stdio: 'ignore',
+    env,
+  });
+  child.unref();
   ok('已启动（不抢前台：要切过去点一下 Dock 图标）');
 }

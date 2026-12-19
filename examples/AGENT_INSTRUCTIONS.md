@@ -44,7 +44,7 @@ browse_network 看请求；怀疑掉登录 → browse_auth_state；都不是 →
 收到"好了"再 browse_get_tree 确认。没有 chat / message / ask_user 这类工具，别去调宿主的
 临时对话能力。别编造凭据，别重试注定失败的点击。窗口是真的，人随时能抢鼠标。
 
-收尾：browse_quit 关窗口和进程（人正在操作时别调）。
+收尾：只关自己的标签页，别关共享浏览器。
 ```
 
 ---

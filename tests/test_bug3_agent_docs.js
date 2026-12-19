@@ -119,11 +119,12 @@ describe('安装文档必须声明 MCP 是必配项（2026-11-29）', () => {
     expect(llms, 'llms-install 没说新会话').toMatch(/new session/i);
   });
 
-  it('DOC-MCP-4: 三份文档的工具数都同步到 18', () => {
+  it('DOC-MCP-4: 三份文档的工具数都同步到 17', () => {
     for (const f of ['README.md', 'llms-install.md']) {
-      expect(read(f), `${f} 仍写 17 个工具`).not.toMatch(/17 (browse_\*|tools)|The 17 tools|There are 17/);
+      expect(read(f), `${f} 没同步到 17 个工具`).toMatch(/17 (browse_\*|tools)|The 17 tools|There are 17|17 tools in total/);
+      expect(read(f), `${f} 仍写 18 个工具`).not.toMatch(/18 (browse_\*|tools)|The 18 tools|There are 18|18 tools in total/);
     }
-    expect(read('README-CN.md'), '中文 README 工具数没同步').toContain('18 个 MCP 工具');
+    expect(read('README-CN.md'), '中文 README 工具数没同步').toContain('17 个 MCP 工具');
   });
 });
 

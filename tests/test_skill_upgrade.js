@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -169,6 +169,25 @@ describe('技能安装：版本漂移与幂等', () => {
       expect(removed).toEqual(['removed-skill']);
       expect(existsSync(gone), '包里没有的旧技能必须删掉').toBe(false);
       expect(existsSync(mine), '没有 marker 的是用户的，绝不能删').toBe(true);
+    } finally {
+      rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it('U-8: 知道 DSH 的 ~/.agents/skills，并能清掉旧 ai-browser 托管副本', () => {
+    const rows = skill.detectTargets();
+    expect(rows.some((r) => r.id === 'agents' && r.dir === join(homedir(), '.agents', 'skills'))).toBe(true);
+
+    const target = freshTarget();
+    try {
+      const legacy = join(target, 'ai-browser');
+      mkdirSync(legacy, { recursive: true });
+      writeFileSync(join(legacy, 'SKILL.md'), '---\nname: ai-browser\n---\n旧的 2.9.5 说明', 'utf8');
+      writeFileSync(join(legacy, '.ai-browser-skill'), 'ai-browser 2.9.5 aaaaaaaa\n', 'utf8');
+
+      const removed = skill.removeOrphans(target);
+      expect(removed).toContain('ai-browser');
+      expect(existsSync(legacy)).toBe(false);
     } finally {
       rmSync(target, { recursive: true, force: true });
     }

@@ -52,7 +52,11 @@ describe('MCP tool list (token-cost guard)', () => {
     //     它必须独立成工具（而非 act 的新 action）：act 的回执契约是
     //     effect_state，fill 的契约是 matched —— 混在一起就丢掉"回读即真相"。
     //     同类工具描述已压缩，单工具/总字节闸门都没动。
-    expect(MCP_TOOLS).toHaveLength(18);
+    // 18 → 17（2026-12-20，有意变更）：
+    //   - browse_quit：浏览器是所有 agent/人共用的守护实例，普通客户端没有
+    //     生命周期所有权。一个 agent 退出就关整个浏览器＝下一个 agent 又得
+    //     起一个新的，还会打断别人。停止只走人类显式命令 `bface stop`。
+    expect(MCP_TOOLS).toHaveLength(17);
   });
 
   it('新增的两个工具都保持精简描述（护栏：描述长度是每轮都要付的成本）', () => {
@@ -156,9 +160,8 @@ describe('MCP tool list (token-cost guard)', () => {
     expect(names).not.toContain('browse_read_article');
   });
 
-  it('keeps runtime-exclusive network tools + lifecycle + tab mgmt', () => {
+  it('keeps runtime-exclusive network tools + tab mgmt, not shared-browser lifecycle', () => {
     for (const kept of [
-      'browse_quit',
       'browse_tabs',
       'browse_scroll'
     ]) {
@@ -168,6 +171,7 @@ describe('MCP tool list (token-cost guard)', () => {
     for (const gone of ['browse_list_tabs', 'browse_new_tab', 'browse_close_tab', 'browse_set_active_tab']) {
       expect(names).not.toContain(gone);
     }
+    expect(names).not.toContain('browse_quit');
   });
 
   it('browse_tabs 的 op 覆盖五种标签页/窗口操作', () => {
@@ -218,11 +222,11 @@ describe('MCP tool list (token-cost guard)', () => {
     expect(readOnly).not.toContain('browse_tabs');
   });
 
-  it('只有 quit 标 destructive（close 合并进 browse_tabs 后不再单独标）', () => {
+  it('不暴露共享浏览器的生命周期（没有 destructive quit 工具）', () => {
     const destructive = MCP_TOOLS.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
     // 合并的语义代价：browse_tabs 里 close 是破坏性的，但同一个工具也做 list，
     // 只能整体标 false，把破坏性写在 description 里。代价记在这里，别忘。
-    expect(destructive.sort()).toEqual(['browse_quit']);
+    expect(destructive).toEqual([]);
   });
 
   it('触达远程页面的工具标 openWorld，纯本地生命周期/标签管理不标', () => {
@@ -230,7 +234,6 @@ describe('MCP tool list (token-cost guard)', () => {
     expect(open.has('browse_navigate')).toBe(true);
     expect(open.has('browse_act')).toBe(true);
     expect(open.has('browse_evaluate')).toBe(true);
-    expect(open.has('browse_quit')).toBe(false);
     expect(open.has('browse_tabs')).toBe(false);
   });
 });

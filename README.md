@@ -115,6 +115,16 @@ To open the visible browser window directly:
 npx -y @glittering0717/bface start
 ```
 
+Install the bundled Agent Skills too (the same package, no checkout needed):
+
+```bash
+npx -y @glittering0717/bface skill install
+```
+
+It updates the skill directories of installed clients — WorkBuddy, Claude Code, Codex,
+Trae CN, and the `~/.agents/skills` directory used by DeepSeek Harness — and removes
+superseded managed copies such as the old `ai-browser` skill.
+
 Requires **Node ≥ 18** and a desktop session (this is a GUI app). If a launch needs its own
 engine, the first run prepares it (~100 MB, downloaded once). npm ≥ 11 blocks dependency install
 scripts by default — the launcher detects that and runs Electron's own downloader itself, so
@@ -218,6 +228,7 @@ this is not a Trae-specific step, and installing the app or the skill does not d
 | Codex | `~/.codex/config.toml` `[mcp_servers]` table |
 | Cline / Roo | Extension settings → MCP Servers → Add (paste the JSON above) |
 | Trae CN | Settings → MCP → + Add MCP Server → Manual config |
+| DeepSeek Harness | Its MCP settings / profile patch, using the same stdio server |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` |
 | Gemini CLI | `~/.gemini/settings.json` `mcpServers` |
 | Roo Code / Kilo Code | Extension settings → MCP Servers → Add |
@@ -234,7 +245,7 @@ Two gotchas that account for most "I configured it but the agent ignores it" rep
   `"command": "/opt/homebrew/bin/npx"` is the reliable form; find yours with `which npx`.
 
 **30-second check:** in a fresh session, ask the agent to list its browser tools. You should see
-`browse_navigate`, `browse_get_tree`, `browse_act`, and `browse_fill` (18 tools in total). If you
+`browse_navigate`, `browse_get_tree`, `browse_act`, and `browse_fill` (17 tools in total). If you
 only see a generic computer-use / screenshot tool, the MCP server is not connected to *this*
 agent — re-check the config and open a new session. If your client has a per-agent tool toggle,
 make sure `bface` is enabled for that agent too.
@@ -246,6 +257,11 @@ rather keep one long-lived window shared by every client, launch the **BFace** a
 in Option A (or run `npx -y @glittering0717/bface start`, or `npm start` from source) — a second
 launch just focuses the existing window.
 
+There is **one shared browser** per user-data directory / port. Every agent, MCP process and
+window attaches to that same browser and gets its own tab group (and optional named profile);
+clients are not given separate browsers. A client never shuts the browser down — only an explicit
+operator action does that. Regard an agent session's tabs as yours and the browser process as shared.
+
 `examples/AGENT_INSTRUCTIONS.md` has a copy-paste prompt you can drop into a `CLAUDE.md`, Cursor Rule,
 or any system prompt; it teaches the tool loop, the token-saving params, and when to ask a human.
 Agents installing this themselves (Cline, etc.) can read the short machine-oriented
@@ -255,7 +271,7 @@ Agents installing this themselves (Cline, etc.) can read the short machine-orien
 
 ## The MCP tools
 
-Source of truth: [`src/main/mcp_tools.js`](src/main/mcp_tools.js). There are 18 — a deliberately
+Source of truth: [`src/main/mcp_tools.js`](src/main/mcp_tools.js). There are 17 — a deliberately
 small surface, since every tool schema is injected into your agent's context on every turn.
 
 | Tool | One line |
@@ -277,7 +293,6 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_auth_state` | Login-state self-check for a tab: are we logged in, or bounced to a login wall. Cheap — no tree is built. |
 | `browse_screenshot` | Diagnostic viewport/element capture (`png`/`jpeg`/`webp`, `clip`, `fullPage`, `source: auto`/`surface`/`cdp`). Not the read path — use it when the tree and the screen disagree. The receipt says which tier answered. |
 | `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
-| `browse_quit` | Shut the whole browser down and release the process. |
 
 ### Reading receipts honestly: sources, wait, auth, coverage
 
@@ -636,8 +651,9 @@ prompt and waits for Enter over `readline`. The browser has no idea any of that 
 
 Two practical consequences for the agent:
 
-- **Never call `browse_quit` while a human is working in the window.** It tears down the window and
-  exits the process — anything half-solved is lost. Quit when the task is finished, not before.
+- **Leave the shared browser open.** Closing it would end every other agent's session and the
+  human's window; the MCP surface deliberately has no quit tool. Close only your own tabs
+  (`browse_tabs {op:"close"}`). A human operator can stop the whole browser with `bface stop`.
 - **Login state persists.** Tabs live in the `persist:ai-browser` session partition, so cookies and
   sessions survive a restart; usually a human only has to step in once per site per machine.
 
@@ -733,7 +749,7 @@ WebSocket, and this CLI. None of them is a separate code path.
 | `ui.get_focused` | The focused element subtree | — |
 | `ui.peek` | Hover a folded/hover-only affordance and return what appeared/disappeared (`revealed` / `hidden`), without committing. Ids are real `data-ai-id`s you can hand straight to `ui.act`; `revertMs: 0` keeps the mouse there so you can click what it found | — |
 | `ui.network_body` | Response body by URL substring (`url_pattern`) | — (superseded by `browse_network`) |
-| `ui.quit` | Graceful shutdown | `browse_quit` |
+| `ui.quit` | Operator-only graceful shutdown (`operator:true` hello) | — (use `bface stop`) |
 
 Note two differences from the MCP spelling, both visible in the switch above: it is `focusedOnly`
 (camelCase), not `focused_only`; and `ui.act` nests its per-action arguments under `params.params`.
@@ -775,7 +791,7 @@ Error codes follow JSON-RPC: `-32700` parse error, `-32601` unknown method, `-32
 ## How it works
 
 ```
-   agent ── MCP stdio (18 browse_*) ──┐
+   agent ── MCP stdio (17 browse_*) ──┐
    agent ── WS JSON-RPC :9223 (ui.*) ─┤
                                       ▼
  ┌──────────────────────────────────────────────────┐

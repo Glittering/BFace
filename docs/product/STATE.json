@@ -39,9 +39,9 @@
     },
     "nas_upgrade_status": "pending_dsm_import_and_existing_project_update; current container and /data volume untouched"
   },
-  "implementation_authorization": "AUTHORIZED_FOR_PER_AGENT_DOCKER_WORKERS_AND_SECURE_REMOTE_MCP",
+  "implementation_authorization": "SHARED_SINGLE_BROWSER_BY_DEFAULT; PER_AGENT_DOCKER_WORKERS_ARE_OPTIONAL_LEGACY_NOT_DEFAULT",
   "scope_frozen": true,
-  "goal": "Run N independent AI Browser Worker containers on one NAS/Linux Docker Engine, one per Agent, each with its own browser profile, persistent volume, HTTPS Viewer and authenticated HTTPS MCP endpoint.",
+  "goal": "One shared BFace browser per userData/port is the default: every agent attaches as a client with its own tab group/profile. Independent per-Agent Worker containers remain an explicit optional deployment, not the default (D-022).",
   "deployment": {
     "containers": "N (one independent Worker container per Agent)",
     "electron_runtimes": "N (one per Worker)",

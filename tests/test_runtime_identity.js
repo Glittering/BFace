@@ -22,7 +22,7 @@ describe('runtime identity handshake', () => {
     rawServer = null;
   });
 
-  it('rejects a wrong-version runtime before any business RPC or agent-group creation', async () => {
+  it('rejects an incompatible protocol/user-data runtime before any business RPC or agent-group creation', async () => {
     let evaluateCalls = 0;
     let ensureGroupCalls = 0;
     const pageManager = makePageManager({
@@ -50,7 +50,7 @@ describe('runtime identity handshake', () => {
         runtime_expectation: {
           version: '2.9.5',
           build_id: 'not-the-running-build',
-          protocol_version: 1,
+          protocol_version: 999,
           user_data_id: 'not-the-running-user-data',
         },
       },
@@ -60,6 +60,42 @@ describe('runtime identity handshake', () => {
       .rejects.toMatchObject({ code: 'runtime_mismatch' });
     expect(evaluateCalls).toBe(0);
     expect(ensureGroupCalls).toBe(0);
+  });
+
+  it('accepts the same protocol + user-data across different versions and builds', async () => {
+    let evaluateCalls = 0;
+    const pageManager = makePageManager({
+      ensureGroup: () => ({ id: 'g1', label: 'Agent 1' }),
+      evaluate: async () => {
+        evaluateCalls += 1;
+        return { value: 'shared-ok' };
+      },
+    });
+
+    server = startWSServer(pageManager, 0);
+    await server.ready;
+    const actual = runtimeIdentity.getRuntimeIdentity();
+    const compatible = {
+      ...runtimeIdentity.makeRuntimeExpectation(actual),
+      // Installed app vs npm package / an edited checkout: different content
+      // fingerprint, same wire contract and same user-data directory.
+      version: '0.0.1-other-install',
+      build_id: 'different-build-content',
+    };
+    client = createWsClient({
+      url: `ws://127.0.0.1:${server.port}`,
+      timeout: 500,
+      reconnectTimeout: 1000,
+      hello: {
+        label: 'identity-cross-build',
+        key: 'identity-cross-build',
+        scope: 'identity-cross-build',
+        runtime_expectation: compatible,
+      },
+    });
+
+    await expect(client.call('ui.evaluate', { js: '1' })).resolves.toMatchObject({ value: { value: 'shared-ok' } });
+    expect(evaluateCalls).toBe(1);
   });
 });
 
@@ -77,14 +113,32 @@ describe('runtime identity fields', () => {
     expect(a.instance_id).toBe('7:11');
   });
 
-  it('requires version, build, protocol and user-data identity; app root is enforced when pinned', () => {
+  it('builds the attach expectation from protocol + user-data only; app root is enforced when pinned', () => {
+    const actual = runtimeIdentity.getRuntimeIdentity({ userDataDir: '/tmp/a' });
+    const expected = runtimeIdentity.makeRuntimeExpectation(actual);
+    expect(Object.keys(expected).sort()).toEqual(['protocol_version', 'user_data_id']);
+    expect(runtimeIdentity.compareRuntimeCompatibility(expected, actual)).toEqual([]);
+
+    const pinned = runtimeIdentity.makeRuntimeExpectation(actual, { expectedAppRoot: runtimeIdentity.APP_ROOT });
+    expect(pinned.app_root_id).toBe(actual.app_root_id);
+    expect(runtimeIdentity.compareRuntimeCompatibility(pinned, actual)).toEqual([]);
+  });
+
+  it('compares only the attach contract; version/build changes and extra fields do not break it', () => {
     const actual = runtimeIdentity.getRuntimeIdentity({ userDataDir: '/tmp/a' });
     const expected = runtimeIdentity.makeRuntimeExpectation(actual, { expectedAppRoot: runtimeIdentity.APP_ROOT });
-    expect(runtimeIdentity.compareRuntimeIdentity(expected, actual)).toEqual([]);
-    expect(runtimeIdentity.compareRuntimeIdentity({ version: '2.9.5' }, actual).map((x) => x.field))
-      .toEqual(['version', 'build_id', 'protocol_version', 'user_data_id']);
-    expect(runtimeIdentity.compareRuntimeIdentity({ ...expected, user_data_id: 'wrong' }, actual)
+    const differentBuild = { ...expected, version: '2.9.5', build_id: 'another-build' };
+
+    expect(runtimeIdentity.compareRuntimeCompatibility(expected, actual)).toEqual([]);
+    expect(runtimeIdentity.compareRuntimeCompatibility(differentBuild, actual)).toEqual([]);
+    expect(runtimeIdentity.compareRuntimeCompatibility({ ...expected, protocol_version: 999 }, actual)
+      .map((x) => x.field)).toEqual(['protocol_version']);
+    expect(runtimeIdentity.compareRuntimeCompatibility({ ...expected, user_data_id: 'wrong' }, actual)
       .map((x) => x.field)).toEqual(['user_data_id']);
+    expect(runtimeIdentity.compareRuntimeCompatibility({ ...expected, app_root_id: 'wrong' }, actual)
+      .map((x) => x.field)).toEqual(['app_root_id']);
+    expect(runtimeIdentity.compareRuntimeCompatibility({}, actual).map((x) => x.field))
+      .toEqual(['protocol_version', 'user_data_id']);
   });
 });
 
@@ -103,7 +157,7 @@ describe('MCP client runtime handshake', () => {
     rawServer = null;
   });
 
-  it('accepts the exact build and only then sends the first business RPC', async () => {
+  it('accepts a matching runtime contract and only then sends the first business RPC', async () => {
     let evaluateCalls = 0;
     let groupCalls = 0;
     const pageManager = makePageManager({

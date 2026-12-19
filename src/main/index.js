@@ -310,6 +310,7 @@ function ensureTabBarAlive(force = false) {
     // 新视图的 renderer 会自己拉一次 nav:state；这里再手动补一帧布局，避免它暂时
     // 用了默认 1280 宽而窗口其实更宽/更窄。
     layoutWithBanner();
+    syncOverlayStack();
     return tabBarView;
   } catch (e) {
     tabBarView = null;
@@ -349,6 +350,45 @@ function applyPageBox(b, panels) {
   try { pageManager._layoutAllViews(b); } catch (_) {}
 }
 
+// 视图显隐的唯一写法：显示 = 先摆矩形再可见；隐藏 = 不可见 + 归零。
+// 只调 setVisible(false) 在 Electron 45/macOS 上可能仍把最后一帧留在屏幕上
+// （尤其是被别的视图盖住、只从缝隙里露出一条时）；归零后就没有任何面积可漏。
+function hideViewFully(view) {
+  if (!isAlive(view)) return;
+  try { view.setVisible(false); } catch (_) {}
+  try { view.setBounds({ x: 0, y: 0, width: 0, height: 0 }); } catch (_) {}
+}
+
+function showViewAt(view, bounds) {
+  if (!isAlive(view)) return;
+  try { view.setBounds(bounds); } catch (_) {}
+  try { view.setVisible(true); } catch (_) {}
+}
+
+// 浮层 z 序的唯一真相（自下而上）：标签栏（仅展开菜单/浮层态需要越过页面）
+// → 组面板 page→preview → 侧栏 → 通知 → 错误横幅 → 全屏恢复圆钮。
+// 页面视图每次被置顶（_raiseView）或定时刷新后都按这一份顺序压回去，
+// 不再由各功能各自 raise —— 那会让某个浮层偶尔掉到页面下面，只从卡片缝里漏出来。
+function syncOverlayStack() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (isAlive(tabBarView) && (tabBarMenuHeight > 0 || isChromeOverlay())) {
+    try { raise(mainWindow, tabBarView); } catch (_) {}
+  }
+  if (groupPanel) { try { groupPanel.reassertTop(); } catch (_) {} }
+  if (sidebarVisible() && isAlive(sidebarView)) {
+    try { raise(mainWindow, sidebarView); } catch (_) {}
+  }
+  if (isAlive(noticesView) && noticesHeight) {
+    try { raise(mainWindow, noticesView); } catch (_) {}
+  }
+  if (isAlive(errorBannerView)) {
+    try { raise(mainWindow, errorBannerView); } catch (_) {}
+  }
+  if (nativeChromeHidden() && isAlive(fsHandleView)) {
+    try { raise(mainWindow, fsHandleView); } catch (_) {}
+  }
+}
+
 // 布局集中在一处算：横幅要占掉底部 34px，页面视图必须相应让出来，
 // 否则横幅会被页面盖住（或反过来压住页面最后一行）。
 function layoutWithBanner() {
@@ -380,26 +420,18 @@ function layoutWithBanner() {
   if (isAlive(tabBarView)) {
     if (fsActive) {
       if (fsHeaderShown) {
-        try { tabBarView.setVisible(true); } catch (_) {}
-        try { tabBarView.setBounds(fsHeaderBounds(b)); } catch (_) {}
+        showViewAt(tabBarView, fsHeaderBounds(b));
       } else if (!fsHideTimer) {
-        try { tabBarView.setVisible(false); } catch (_) {}
+        hideViewFully(tabBarView);
       } else {
         // 滑出动画正在进行：视图还得可见，但只占标签栏高度（菜单气泡不能留在全屏里）
         try { tabBarView.setBounds(fsHeaderBounds(b)); } catch (_) {}
       }
     } else if (hideNative) {
-      // macOS 原生全屏头部收起：视图隐藏，页面卡片顶到上边缝；恢复圆钮另行置顶。
-      try { tabBarView.setVisible(false); } catch (_) {}
-      try {
-        tabBarView.setBounds({
-          x: 0, y: 0, width: b.width,
-          height: Math.min(b.height, TAB_BAR_HEIGHT),
-        });
-      } catch (_) {}
+      // macOS 原生全屏头部收起：隐藏 + 归零（只 setVisible 会留一条残帧在顶缝里）。
+      hideViewFully(tabBarView);
     } else {
-      try { tabBarView.setVisible(true); } catch (_) {}
-      tabBarView.setBounds({
+      showViewAt(tabBarView, {
         x: 0, y: 0, width: b.width,
         height: Math.min(b.height, TAB_BAR_HEIGHT + (tabBarMenuHeight || 0)),
       });
@@ -419,8 +451,7 @@ function layoutWithBanner() {
   if (keepPage && groupPanel) {
     try { groupPanel.relayoutPage(); } catch (_) { /* 面板正在销毁 */ }
     // page 形态在内容区置顶，但侧栏浮层 / 右上角通知仍应压在它之上。
-    if (isAlive(sidebarView) && sidebarVisible()) { try { raise(mainWindow, sidebarView); } catch (_) {} }
-    if (isAlive(noticesView) && noticesHeight) { try { raise(mainWindow, noticesView); } catch (_) {} }
+    syncOverlayStack();
   }
   layoutChromeHandle();
 }
@@ -477,7 +508,7 @@ function layoutChromeHandle() {
   const show = nativeChromeHidden() && !isChromeOverlay()
     && mainWindow && !mainWindow.isDestroyed();
   if (!show) {
-    if (isAlive(fsHandleView)) { try { fsHandleView.setVisible(false); } catch {} }
+    hideViewFully(fsHandleView);
     return;
   }
   let b;
@@ -550,11 +581,8 @@ function showFsHeader() {
   let b;
   try { b = innerContentBounds(); } catch { return; }
   const view = ensureTabBarAlive(false);
-  if (isAlive(view)) {
-    try { view.setVisible(true); } catch (_) {}
-    try { view.setBounds(fsHeaderBounds(b)); } catch (_) {}
-    try { raise(mainWindow, view); } catch (_) {}
-  }
+  if (isAlive(view)) showViewAt(view, fsHeaderBounds(b));
+  syncOverlayStack();
   sendChromeFullscreenState();
 }
 
@@ -566,9 +594,7 @@ function hideFsHeader() {
   fsHideTimer = setTimeout(() => {
     fsHideTimer = null;
     if (!isChromeOverlay() || fsHeaderShown) return;
-    if (isAlive(tabBarView)) {
-      try { tabBarView.setVisible(false); } catch (_) {}
-    }
+    hideViewFully(tabBarView);
   }, HTML_FS_SLIDE_MS);
   if (fsHideTimer && typeof fsHideTimer.unref === 'function') fsHideTimer.unref();
 }
@@ -651,23 +677,19 @@ function enterFsOverlay() {
   let b;
   try { b = innerContentBounds(); } catch { return; }
   // 先把页面铺满整个窗口，再把头部放到最上层做滑出动画。
-  if (isAlive(tabBarView)) {
-    try { tabBarView.setVisible(true); } catch (_) {}
-    try { tabBarView.setBounds(fsHeaderBounds(b)); } catch (_) {}
-  }
+  showViewAt(tabBarView, fsHeaderBounds(b));
   const panels = currentPanels(b); // isChromeOverlay() 已为 true → 浮层几何
   layoutSidebar(panels.sidebar);
   applyPageBox(b, panels);
   try { pageManager.afterGeometryChange(); } catch (_) {}
-  if (isAlive(tabBarView)) { try { raise(mainWindow, tabBarView); } catch (_) {} }
-  if (sidebarVisible() && isAlive(sidebarView)) { try { raise(mainWindow, sidebarView); } catch (_) {} }
+  syncOverlayStack();
   layoutChromeHandle();
   sendChromeFullscreenState();
   // 滑出动画结束后隐藏视图，鼠标事件重新落回全屏页面
   fsHideTimer = setTimeout(() => {
     fsHideTimer = null;
     if (!isChromeOverlay() || fsHeaderShown) return;
-    if (isAlive(tabBarView)) { try { tabBarView.setVisible(false); } catch (_) {} }
+    hideViewFully(tabBarView);
   }, HTML_FS_SLIDE_MS);
   if (fsHideTimer && typeof fsHideTimer.unref === 'function') fsHideTimer.unref();
 }
@@ -677,15 +699,11 @@ function leaveFsOverlay() {
   fsHeaderShown = false;
   fsRevealArmed = false;
   if (fsHideTimer) { clearTimeout(fsHideTimer); fsHideTimer = null; }
-  if (isAlive(tabBarView)) {
-    try { tabBarView.setVisible(!nativeChromeHidden()); } catch (_) {}
-  }
   sendChromeFullscreenState();
+  // 显隐与几何统一交给 layoutWithBanner（唯一入口），这里不再单独改可见性。
   layoutWithBanner();
   try { if (pageManager) pageManager.afterGeometryChange(); } catch (_) {}
-  if (sidebarVisible() && isAlive(sidebarView)) {
-    try { raise(mainWindow, sidebarView); } catch (_) {}
-  }
+  syncOverlayStack();
 }
 
 function enterHtmlFullscreen(tabId) {
@@ -853,7 +871,7 @@ function prepareSidebar() {
   const view = ensureSidebarView();
   if (!view || !mainWindow || mainWindow.isDestroyed()) return view;
   try { attach(mainWindow, view); } catch {}
-  try { view.setVisible(false); } catch {}
+  hideViewFully(view);
   scheduleSidebarReclaim();
   return view;
 }
@@ -897,8 +915,8 @@ function setSidebarState(next = {}) {
   if (visible) {
     if (isAlive(sidebarView)) {
       try { sidebarView.setVisible(true); } catch {}
-      try { raise(mainWindow, sidebarView); } catch {}
     }
+    syncOverlayStack();
     notifySidebarView({ tabs: sidebarPeek && !wasPeek });
   } else if (wasVisible) {
     notifySidebarView();
@@ -907,7 +925,7 @@ function setSidebarState(next = {}) {
       sidebarHideTimer = setTimeout(() => {
         sidebarHideTimer = null;
         if (sidebarVisible() || !isAlive(sidebarView)) return;
-        try { sidebarView.setVisible(false); } catch {}
+        hideViewFully(sidebarView);
         scheduleSidebarReclaim();
       }, SIDEBAR_SLIDE_MS);
       if (typeof sidebarHideTimer.unref === 'function') sidebarHideTimer.unref();
@@ -942,14 +960,13 @@ function formatDownloadNotice(dl, dir) {
 function layoutNotices() {
   if (!isAlive(noticesView) || !mainWindow || mainWindow.isDestroyed()) return;
   if (!noticesHeight) {
-    try { noticesView.setVisible(false); } catch {}
+    hideViewFully(noticesView);
     return;
   }
   let b;
   try { b = innerContentBounds(); } catch { return; }
   const w = Math.max(0, Math.min(300, b.width - 28));
-  noticesView.setBounds({ x: b.width - 14 - w, y: 88, width: w, height: noticesHeight });
-  try { noticesView.setVisible(true); } catch {}
+  showViewAt(noticesView, { x: b.width - 14 - w, y: 88, width: w, height: noticesHeight });
 }
 
 function ensureNoticesView() {
@@ -1081,9 +1098,42 @@ function pageSurfaceColor() {
 function applyWindowBackdrop() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try { mainWindow.setBackgroundColor(chromeBgColor()); } catch (_) {}
+  syncChromeBaseColor();
   if (pageManager && typeof pageManager.setBackdropBackground === 'function') {
     try { pageManager.setBackdropBackground(pageSurfaceColor()); } catch (_) {}
   }
+}
+
+// ---- 窗口底（最底层，用窗口自己的 webContents 画）----
+// 为什么不能只靠 BrowserWindow.backgroundColor：视图树里凡是“没有视图覆盖的像素”
+// （卡片圆角外 8px 缝、头部收起后的顶缝）都只是原生窗口背景这一块“洞”。Electron 45
+// 在 macOS 全屏 + 多层 WebContentsView 下，视图隐藏/缩小时合成器可能保留上一帧的
+// 残留像素：隐藏头部后缝里漏出标签栏顶部，恢复头部后缝里漏出页面旧帧，并随页面
+// 持续出帧而闪烁。和页面背板同一原理：窗口自己的 webContents 永远垫在所有子视图
+// 之下，让它画满 chrome 底色，任何露出来的像素都来自这张稳定、不移动的底。
+let chromeBaseColor = '';
+
+function chromeBaseDataUrl(color) {
+  return 'data:text/html,<html><body style="margin:0;background:' + encodeURIComponent(color) + '"></body></html>';
+}
+
+function ensureChromeBase() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const wc = mainWindow.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const color = chromeBgColor();
+  chromeBaseColor = color;
+  try { wc.loadURL(chromeBaseDataUrl(color)).catch(() => {}); } catch (_) {}
+}
+
+function syncChromeBaseColor() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const wc = mainWindow.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const color = chromeBgColor();
+  if (color === chromeBaseColor) return;
+  chromeBaseColor = color;
+  try { wc.loadURL(chromeBaseDataUrl(color)).catch(() => {}); } catch (_) {}
 }
 
 function pushThemeState() {
@@ -1611,12 +1661,18 @@ function createWindow() {
   setContentRoot(mainWindow, contentRoot);
   try { mainWindow.contentView.addChildView(contentRoot); } catch (_) {}
 
+  // 窗口底：让窗口自己的 webContents 画满底色（永远垫在所有子视图下面），
+  // 卡片缝隙、头部收起后的顶缝都不再依赖原生窗口背景的“洞”。
+  ensureChromeBase();
+
   // Tab bar — needs nodeIntegration for ipcRenderer
   tabBarView = createTabBarView();
   applyFrameLayout();
 
   // Init PageManager
   pageManager = PageManager.getInstance(mainWindow);
+  // 页面视图每次被置顶（切页/新开/关页）后，把浮层按唯一顺序重新压回页面上方。
+  pageManager.onAfterRaise = () => { try { syncOverlayStack(); } catch (_) {} };
   applyFrameLayout();
   // 先把卡片布局算好推给 PageManager，再创建首个标签页，避免首帧按默认几何（整窗）绘制。
   layoutWithBanner();
@@ -2321,6 +2377,11 @@ function createWindow() {
     if (!isTabBarSender(event) || !mainWindow || mainWindow.isDestroyed()) return;
     const open = !!(payload && payload.open);
     tabBarMenuHeight = open ? Math.max(0, Math.min(360, Number(payload && payload.height) || 230)) : 0;
+    // 头部已收起：渲染层迟到的菜单消息不能把已隐藏的标签栏视图重新撑出面积。
+    if (nativeChromeHidden() && !isChromeOverlay()) {
+      hideViewFully(tabBarView);
+      return;
+    }
     let b;
     try { b = innerContentBounds(); } catch { return; }
     if (isAlive(tabBarView)) {
@@ -3096,13 +3157,8 @@ function pushNavState() {
   // 可能已被销毁，但窗口标题仍应反映真实页面）。
   updateWindowTitle();
   pushBookmarksState(false);
-  // 页面切导航时页面视图会被重新置顶；侧栏/全屏恢复圆钮开着时要保持压在最上面。
-  if (sidebarVisible() && !tabBarMenuHeight && isAlive(sidebarView) && mainWindow && !mainWindow.isDestroyed()) {
-    try { raise(mainWindow, sidebarView); } catch (_) {}
-  }
-  if (nativeChromeHidden() && isAlive(fsHandleView) && mainWindow && !mainWindow.isDestroyed()) {
-    try { raise(mainWindow, fsHandleView); } catch (_) {}
-  }
+  // 页面切导航时页面视图会被重新置顶；浮层按唯一顺序重新压回最上面。
+  syncOverlayStack();
   // ⚠️ 这里曾经裸写 `tabBarView.webContents.isDestroyed()`：tabBarView 悬空时
   // （webContents 变 undefined）就抛异常，而本函数被 setInterval 每 1.5s 无条件
   // 调用 —— 于是每 1.5s 崩一次，累计 22 次 uncaught_exception（2026-10-30 白屏事故）。

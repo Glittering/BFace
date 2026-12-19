@@ -80,11 +80,18 @@ function parsePayload(text) {
 /**
  * 发一条 JSON-RPC 并等回包。**不在这里做重试/重连** —— CLI 是同步语义：
  * 一条命令一个结果，失败就把原因原样报出来，别替调用方猜。
+ *
+ * skipHello 只给 `bface stop`：故意走裸 ui.quit（不先握手），这样也能停止
+ * 旧版那种会被新客户端 build 校验拒绝的浏览器。服务端只允许未 hello 的
+ * legacy/debug 连接走 quit；agent 连接会被拒。
  */
-function rpcCall({ port, timeout, method, params }) {
+function rpcCall({ port, timeout, method, params, skipHello = false }) {
   // require 放在函数里：只有真的要连的时候才需要 ws（--help 之类不该加载它）。
   const WebSocket = require('ws');
-  const runtimeExpectation = runtimeIdentityUtil.makeRuntimeExpectation(runtimeIdentityUtil.getRuntimeIdentity());
+  const runtimeExpectation = skipHello
+    ? null
+    : runtimeIdentityUtil.makeRuntimeExpectation(runtimeIdentityUtil.getRuntimeIdentity());
+  const businessId = skipHello ? 1 : 2;
   return new Promise((resolve, reject) => {
     let settled = false;
     let timer = null;
@@ -101,8 +108,16 @@ function rpcCall({ port, timeout, method, params }) {
     }, timeout);
 
     ws.on('open', () => {
+      if (skipHello) {
+        try {
+          ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+        } catch (e) {
+          done(reject, Object.assign(new Error(e.message), { code: 'connect_failed' }));
+        }
+        return;
+      }
       // Establish the CLI identity first. Never send a business method until
-      // the connected browser proves it is the expected build and profile.
+      // the connected browser proves the expected protocol and user-data.
       const hello = {
         label: 'Terminal',
         auto_workspace: false,
@@ -120,7 +135,7 @@ function rpcCall({ port, timeout, method, params }) {
     ws.on('message', (data) => {
       let msg;
       try { msg = JSON.parse(String(data)); } catch (_) { return; }
-      if (msg.id === 1) {
+      if (msg.id === 1 && !skipHello) {
         if (msg.error) {
           const why = msg.error.message || 'runtime handshake failed';
           done(reject, Object.assign(new Error(why + ' (ui.hello)'), {
@@ -142,7 +157,7 @@ function rpcCall({ port, timeout, method, params }) {
           }));
           return;
         }
-        const mismatches = runtimeIdentityUtil.compareRuntimeIdentity(runtimeExpectation, result.runtime);
+        const mismatches = runtimeIdentityUtil.compareRuntimeCompatibility(runtimeExpectation, result.runtime);
         if (mismatches.length) {
           done(reject, Object.assign(new Error('runtime_mismatch'), {
             code: 'runtime_mismatch',
@@ -151,14 +166,14 @@ function rpcCall({ port, timeout, method, params }) {
           return;
         }
         try {
-          ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method, params }));
+          ws.send(JSON.stringify({ jsonrpc: '2.0', id: businessId, method, params }));
         } catch (e) {
           done(reject, Object.assign(new Error(e.message), { code: 'connect_failed' }));
         }
         return;
       }
 
-      if (msg.id !== 2) return;
+      if (msg.id !== businessId) return;
       if (msg.error) {
         const why = msg.error.message || 'rpc error';
         done(reject, Object.assign(new Error(why + ' (' + method + ')'), { code: 'rpc_error', rpc: msg.error }));
@@ -283,6 +298,29 @@ async function runStatus(argv) {
   }
 }
 
+/** `bface stop` — the explicit operator action that ends the shared browser. */
+async function runStop(argv) {
+  const opt = parseArgs(argv);
+  try {
+    await rpcCall({
+      port: opt.port,
+      timeout: Math.min(opt.timeout, 5000),
+      method: 'ui.quit',
+      params: {},
+      skipHello: true,
+    });
+    printResult({ stopped: true, port: opt.port }, opt.pretty);
+    return 0;
+  } catch (e) {
+    if (e.code === 'connect_failed') {
+      printResult({ stopped: false, port: opt.port, running: false, reason: e.message }, opt.pretty);
+      return 0;
+    }
+    process.stderr.write(`[bface] ${e.message}\n`);
+    return 1;
+  }
+}
+
 // stdin 读成字符串（供 `... | bface call ui.navigate -` 用）
 function readStdin() {
   try {
@@ -292,4 +330,4 @@ function readStdin() {
   }
 }
 
-module.exports = { runCall, runStatus, runEnsure, parsePayload, parseArgs, rpcCall, WS_PORT_DEFAULT };
+module.exports = { runCall, runStatus, runEnsure, runStop, parsePayload, parseArgs, rpcCall, WS_PORT_DEFAULT };
