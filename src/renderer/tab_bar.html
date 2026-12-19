@@ -1468,7 +1468,7 @@ function applyVersionState(st) {
   if (up && up.update_available && up.latest) {
     versionEl.textContent = 'v' + version + ' → v' + up.latest;
     versionEl.classList.add('has-update');
-    versionEl.title = '发现新版本 v' + up.latest + '（当前 v' + version + '）\n点击前往下载';
+    versionEl.title = '发现新版本 v' + up.latest + '（当前 v' + version + '）\n点击本项前往下载';
   } else {
     versionEl.textContent = 'v' + version;
     versionEl.classList.remove('has-update');
@@ -1500,7 +1500,7 @@ if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', async () => {
   if (r.ok === false || r.status === 'unknown') {
     showNotice('检查更新失败' + (r.error ? '：' + r.error : ''), 3500);
   } else if (r.update_available) {
-    showNotice('发现新版本 v' + r.latest + '，点击版本号前往下载', 3500);
+    showNotice('发现新版本 v' + r.latest + '，再次点击「检测更新」前往下载', 3500);
   } else {
     showNotice('当前已是最新版本 v' + r.current, 3500);
   }

@@ -1194,6 +1194,7 @@ describe('版本号与在线更新提示（2026-12-17）', () => {
     expect(v.textContent).toBe('v3.2.0 → v3.4.0');
     expect(v.classList.contains('has-update')).toBe(true);
     expect(h2.doc.getElementById('status').textContent).toContain('发现新版本 v3.4.0');
+    expect(h2.doc.getElementById('status').textContent).toContain('检测更新');
 
     h2.sent.length = 0;
     click(h2, v);
