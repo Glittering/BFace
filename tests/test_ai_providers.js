@@ -62,6 +62,8 @@ describe('AI 搜索平台定义', () => {
     const db = ai.getAiProvider('doubao');
     expect(db.name).toBe('豆包');
     expect(db.chatUrl).toBe('https://www.doubao.com/chat/');
+    expect(list.find((p) => p.id === 'doubao').agent).toBe(true);
+    expect(list.find((p) => p.id === 'deepseek').agent).toBe(false);
     expect(db.icon).toContain('<img');
     expect(db.icon).toContain('assets/ai-doubao.png');
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -354,6 +356,29 @@ describe('页面注入脚本', () => {
 
     expect(window.eval(ai.buildAutoSendScript('doubao', '你好'))).toBe('login_required');
     expect(closed).toBe(0);
+  });
+
+  it('AI-25 agent 显式 skipLoginCheck：豆包游客页直接填内容，不去点登录入口', () => {
+    const dom = new JSDOM(
+      '<textarea placeholder="发消息..."></textarea>' +
+      '<button class="login-btn-header-X">登录</button>' +
+      '<button id="flow-end-msg-send">发送</button>',
+      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const document = window.document;
+    const ta = document.querySelector('textarea');
+    const login = document.querySelector('.login-btn-header-X');
+    const send = document.querySelector('#flow-end-msg-send');
+    [ta, login, send].forEach((el) => patchRect(el));
+    let loginClicks = 0;
+    login.addEventListener('click', () => { loginClicks++; });
+
+    expect(window.eval(ai.buildAutoSendScript('doubao', '游客你好', { skipLoginCheck: true }))).toBe('filled');
+    expect(ta.value).toBe('游客你好');
+    expect(loginClicks).toBe(0);
+    expect(window.eval(ai.buildAutoSendScript('doubao', '游客你好'))).toBe('login_required');
+    expect(loginClicks).toBe(1);
   });
 });
 
