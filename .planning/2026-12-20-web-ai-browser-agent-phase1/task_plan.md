@@ -10,7 +10,7 @@ Phase 8 起按用户直接要求改为**豆包页内常驻会话**：页内按�
 直到用户停止或关页。
 
 ## Current Phase
-Phase 12
+Phase 13
 
 ## Constraints
 - 第一版只做低风险浏览器阶段：先导航、读页面；不做任意 JS、点击/填写、桌面控制。
@@ -107,6 +107,14 @@ Phase 12
 - [x] 标题栏锚点优先用顶部侧栏开关，新建按钮只做兜底；保留 non-closed-ShadowRoot
 - [x] 加 AI-2b `/chat`、A-12 从 /chat 启动、UI-5 空页无新建按钮测试
 - [x] 全量测试、构建安装、安装版 /chat 页面截图确认
+- **Status:** complete
+
+### Phase 13: 无痕 1 会话的 open_url 未执行（用户反馈）
+- [x] 读原消息：前导中文说明 + 末行 JSON，streaming=false
+- [x] 修解析器：容忍前导说明/末尾 fence，仍拒绝正文中间示例
+- [x] 补 readReplies 在途时开始导航的竞态保护
+- [x] A-18/A-19 复核无目标无痕组 open_url；A-2 加解析变体
+- [x] 全量测试、构建安装并用原消息验证解析 → open_url
 - **Status:** complete
 
 ## Key Questions

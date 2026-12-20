@@ -123,6 +123,38 @@ export function normalizeAgentTabId(value) {
   return null;
 }
 
+function trailingJsonObject(text) {
+  const source = String(text == null ? '' : text).trimEnd();
+  if (!source.endsWith('}')) return null;
+  // Find a JSON object that consumes the whole tail. This lets a model say one
+  // sentence and then emit its tool call on the last line, while leaving
+  // examples embedded in the middle of a normal reply untouched.
+  for (let start = source.indexOf('{'); start >= 0; start = source.indexOf('{', start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < source.length; i++) {
+      const ch = source[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          if (i !== source.length - 1) break;
+          try { return JSON.parse(source.slice(start, i + 1)); } catch (_) { break; }
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function parseAgentAction(text) {
   const obj = extractJsonObject(text);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'invalid_json' };
@@ -168,7 +200,16 @@ export function parseListenableReply(text) {
   let candidate = source;
   const fence = source.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fence) candidate = fence[1].trim();
-  else if (!(candidate.startsWith('{') && candidate.endsWith('}'))) return { kind: 'chat' };
+  else if (!(candidate.startsWith('{') && candidate.endsWith('}'))) {
+    const fenced = Array.from(source.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi));
+    if (fenced.length) {
+      candidate = fenced[fenced.length - 1][1].trim();
+    } else {
+      const trailing = trailingJsonObject(source);
+      if (!trailing) return { kind: 'chat' };
+      candidate = JSON.stringify(trailing);
+    }
+  }
   const parsed = parseAgentAction(candidate);
   if (!parsed.ok) return { kind: 'invalid', error: parsed.error };
   if (parsed.action.type === 'final') return { kind: 'final', action: parsed.action };
@@ -768,6 +809,15 @@ export function createAiAgentRuntime(options = {}) {
         }
         let replies;
         try { replies = await readReplies(s.tabId, s.provider); } catch (_) { replies = null; }
+        if (!currentEpoch(s, epoch)) break;
+        // A navigation can start while readReplies is in flight. Never consume
+        // the old document's result after that happened (same race as the
+        // loading guard at the top of the loop).
+        if (typeof wc.isLoading === 'function' && wc.isLoading()) {
+          await wait(pollMs);
+          continue;
+        }
+        await handleSpaConversationChange(s, epoch, wc);
         if (!currentEpoch(s, epoch)) break;
         if (!Array.isArray(replies)) {
           await wait(pollMs);

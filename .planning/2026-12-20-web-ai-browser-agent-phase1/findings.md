@@ -169,3 +169,24 @@
   `#__bface_agent_ui__` 在标题栏左组后的 x=336,y=8 172×32；截图确认
   “B BFace 双面 • 未监听 ▾”可见，虽然顶部没有新建按钮。全量
   157 files / 2635 tests 通过（/tmp/bface-agent-phase12-full-1.log）。
+
+## 2026-12-20 Phase 13：无痕 1 会话没有执行 open_url
+
+- 现场（无痕 1，tab 5，URL `/chat/38461238121288706`）：组里只有这一个豆包 tab，
+  页内控件存在；最后一条 assistant 正文是
+  `我先帮你开第一个脑洞向的站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}`，
+  `streaming=false`。这是模型输出了**前导说明 + 末行 JSON**，不是纯 JSON。
+- 根因：`parseListenableReply` 的严格判定只接受“整条等于 JSON / 整条是 json
+  fence”，否则归为 chat；这条因此被当成普通聊天，不执行 open_url。无目标页不是
+  根因：open_url 走 newTabInGroup，本来就允许在空的无痕组里开第一个目标页。
+- 修复：容忍前导说明。解析顺序：整条 JSON → 整条 fence → 最后一个 fence →
+  **以 `}` 结尾的尾部完整 JSON**（通过括号深度扫描找匹配起点）；仍拒绝夹在正文
+  中间的示例 JSON。JSON 解析仍校验 tool/args/url，所有动作权限不变。
+- 顺带补强 A-13 暴露的同一类旧 DOM 竞态：`readReplies` 在途时若导航已开始
+  （`wc.isLoading()` true），读完再次丢弃本轮结果，不拿旧文档回复去执行；并在
+  consume 前再走一次 `handleSpaConversationChange`。修前 A-13 超时/可能错执行，
+  修后通过。
+- 测试：A-18（前导说明+末行 open_url 执行）、A-19（无痕组没有初始目标页时用
+  open_url 同组开新页且不切 activeTab），A-2 加前导说明/fence 变体和“中间示例
+  仍不执行”。全量 157 files / 2637 tests 通过
+  （/tmp/bface-agent-phase13-full-1.log）。

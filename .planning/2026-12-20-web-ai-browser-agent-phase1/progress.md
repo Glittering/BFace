@@ -187,3 +187,17 @@
 - 全量 157 files / 2635 tests 通过（/tmp/bface-agent-phase12-full-1.log）；
   构建安装后打开 `/chat`，DOM host 存在于标题栏 x336,y8，截图显示按钮可见。
   当前安装版 9223 留下并激活了 `/chat` 新对话页，便于用户直接确认。
+
+### Phase 13：无痕 1 对话的 open_url 未执行
+- 现场读回原对话（无痕:1 tab5）：助手正文“我先帮你开第一个脑洞向的站点。\n
+  {"tool":"open_url","args":{"url":"https://absurd.website/"}}”，非 streaming。
+  原因不是无目标页（open_url 本来会自己同组开新页），而是旧解析器要求整条回复
+  就是 JSON，带一句中文说明就归为 chat 不执行。
+- 修复 parseListenableReply：允许前导说明，取最后一个 fence 或以 `}` 结尾的尾部
+  完整 JSON；不再误执行夹在正文中间的示例。A-2/A-18 覆盖。
+- 补 A-13 读回复在途的新导航竞态：readReplies 回来后若 wc.isLoading 则丢弃重读；
+  再走 handleSpaConversationChange。A-19 覆盖“无痕组无初始目标，前导说明+open_url
+  仍在本组开新页、不切 activeTab”。
+- 全量 157 files / 2637 tests 通过（/tmp/bface-agent-phase13-full-1.log）；
+  构建安装（3.5.1）并用原消息文本验证 parseListenableReply 得到 tool=open_url；
+  当前窗口已用同账号打开该对话（human 组）并显示页内控件。
