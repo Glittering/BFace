@@ -201,3 +201,9 @@
 - 全量 157 files / 2637 tests 通过（/tmp/bface-agent-phase13-full-1.log）；
   构建安装（3.5.1）并用原消息文本验证 parseListenableReply 得到 tool=open_url；
   当前窗口已用同账号打开该对话（human 组）并显示页内控件。
+
+- 安装版再次实测（重装重启后同账号打开该对话，当前组在 human）：重新注入后，模型本轮
+  输出“我继续打开第二个：无限缩放艺术 ZoomQuilt。\n{"tool":"open_url",...}” → 解析器识别 → 真实新建
+  Zoomquilt 标签（title=Zoomquilt - The infinitely zooming image, target id=2,
+  state steps=1/toolCalls=1），证明前导说明不再吞掉命令。旧的 absurd.website 消息
+  按基线设计没有自动补跑；随后已 listen_off。重启会销毁临时无痕组，这是无痕设计。

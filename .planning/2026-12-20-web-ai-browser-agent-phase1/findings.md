@@ -190,3 +190,8 @@
   open_url 同组开新页且不切 activeTab），A-2 加前导说明/fence 变体和“中间示例
   仍不执行”。全量 157 files / 2637 tests 通过
   （/tmp/bface-agent-phase13-full-1.log）。
+
+- 安装版 live 复验：重装重启后用同账号打开该对话（human 组，无初始目标），页内注入后
+  模型给出 “我继续打开第二个…ZoomQuilt。\n{open_url zoomquilt.org}” → 页面/状态
+  确认新建同组 tab 2、title=Zoomquilt - The infinitely zooming image、steps=1/toolCalls=1；
+  旧 absurd.website 消息因基线不自动补跑。随后 listen_off。
