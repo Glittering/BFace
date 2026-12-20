@@ -82,6 +82,7 @@ describe('AI 搜索平台定义', () => {
   it('AI-2b 只有带回复协议的豆包聊天页可获得页内 agent 控件', () => {
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/38461267546740482')?.id).toBe('doubao');
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/')?.id).toBe('doubao');
+    expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat')?.id).toBe('doubao');
     expect(ai.getAgentProviderForUrl('https://chat.deepseek.com/')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://example.com/chat/')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/')).toBeNull();

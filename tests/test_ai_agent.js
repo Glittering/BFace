@@ -403,8 +403,9 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-12 豆包把 local_… 临时 URL 规范化成正式会话 id 不算切换；旧消息锚点消失才重置', async () => {
+  it('A-12 /chat（无尾斜杠）可开始监听，local_… 规范化不算切换；旧消息锚点消失才重置', async () => {
     const h = makeHarness();
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat');
     h.runtime.startListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
 
