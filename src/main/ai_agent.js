@@ -2,6 +2,13 @@ import { sendAiPrompt } from './ai_ask.js';
 import aiProviders from '../shared/ai_providers.cjs';
 import { MAX_SHELL_COMMAND_LENGTH } from '../shared/shell_limits.js';
 import { runShell } from './system_shell.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  MAX_CUA_TIMEOUT_MS,
+  createComputerUseSession,
+} from './computer_use.js';
 
 const DEFAULT_POLL_MS = 300;
 const DEFAULT_SEND_TIMEOUT_MS = 30000;
@@ -12,6 +19,8 @@ const MAX_TREE_NODES = 160;
 const MAX_TREE_QUERY = 120;
 const MAX_JS_LENGTH = 5000;
 const MAX_TOOL_RESULT_TEXT = 18000;
+const MAX_COMPUTER_CODE_LENGTH = 20000;
+const MAX_COMPUTER_IMAGES = 4;
 const ACT_ACTION_NAMES = new Set([
   'click', 'type', 'setContent', 'clear', 'paste', 'select', 'focus', 'hover',
   'scroll_to', 'submit', 'toggle', 'upload', 'get_value', 'press', 'wheel', 'drag', 'stroke',
@@ -58,6 +67,8 @@ export function buildAgentPrompt(provider, goal) {
     'fill 按可见字段名填写并回读，不提交：{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}；',
     'js 执行页面 JS 表达式（≤5000 字符）：{"tool":"js","args":{"js":"document.title"}}；只有 get_tree/act/fill 做不到时才用；',
     'shell 是在用户这台电脑上通过 BFace 执行的一条本机命令（用户权限；不是网页；cwd 默认主目录，timeout_ms 默认 30000）：{"tool":"shell","args":{"command":"..."}}；用户说要“用 shell”或执行本机命令时就是调用这个 BFace 工具，直接用上面的 JSON 协议，不要改用其他执行环境或云端沙箱；若用户未在本会话面板开启「本机命令」，BFace 会返回 system_disabled；',
+    'computer_reference() 获取 cua 电脑操作 API 参考；第一次用电脑操作前先调用它；',
+    'computer 用 TypeScript 程序操作桌面应用：{"tool":"computer","args":{"code":"...","description":"..."}}（timeout_ms 可选，默认 120000、最大 600000）；截图会附在工具结果消息里；computer_reset() 重置电脑操作状态；以上仅在用户在本会话面板开启「电脑操作」后可用，否则返回 computer_disabled；',
     'open_url(url) 在同组新开一个后台标签页并设为当前工作页，原页面保留；',
     'navigate(url) 在当前工作页跳转（会替换当前页，只有确定要替换时才用）；',
     'switch_tab(tab_id) 切换 BFace 的当前工作页，只改工作游标，不改变用户眼前的标签；',
@@ -88,6 +99,37 @@ function buildToolResultMessage(step, name, result) {
 function buildInvalidJsonRetryMessage(detail) {
   const why = detail ? '（' + String(detail).replace(/\s+/g, ' ').slice(0, 180) + '）' : '';
   return '上一条不是合法 JSON' + why + '，BFace 未执行。请只重新输出刚才的 JSON 工具调用，不要解释、不要 Markdown；JSON 字符串里的反斜杠必须转义，shell 的 \\( 要写成 \\\\(。';
+}
+
+const COMPUTER_IMAGE_EXT = new Map([
+  ['image/png', '.png'],
+  ['image/jpeg', '.jpg'],
+  ['image/webp', '.webp'],
+  ['image/gif', '.gif'],
+]);
+
+function stageComputerImages(images) {
+  const selected = images.slice(-MAX_COMPUTER_IMAGES);
+  let dir = '';
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bface-cua-'));
+    const files = [];
+    for (let i = 0; i < selected.length; i++) {
+      const img = selected[i];
+      if (!img || typeof img.data !== 'string' || !img.data) continue;
+      const ext = COMPUTER_IMAGE_EXT.get(img.mimeType) || '.png';
+      const file = path.join(dir, 'shot-' + (i + 1) + ext);
+      fs.writeFileSync(file, Buffer.from(img.data, 'base64'));
+      files.push(file);
+    }
+    return {
+      dir, files, requested: images.length,
+      ...(images.length > selected.length ? { omitted: images.length - selected.length } : {}),
+    };
+  } catch (e) {
+    if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+    return { dir: '', files: [], requested: images.length, error: String((e && e.message) || e).slice(0, 200) };
+  }
 }
 
 export function extractJsonObject(text) {
@@ -220,6 +262,24 @@ export function parseAgentAction(text) {
       nextArgs.timeout_ms = args.timeout_ms;
     }
     return { ok: true, action: { type: 'tool', name: 'shell', args: nextArgs } };
+  }
+  if (obj.tool === 'computer_reference' || obj.tool === 'computer_reset') {
+    return { ok: true, action: { type: 'tool', name: obj.tool, args: {} } };
+  }
+  if (obj.tool === 'computer') {
+    const code = typeof args.code === 'string' ? args.code : '';
+    if (!code.trim()) return { ok: false, error: 'invalid_code' };
+    if (code.length > MAX_COMPUTER_CODE_LENGTH) return { ok: false, error: 'code_too_long' };
+    const description = typeof args.description === 'string' ? args.description.trim() : '';
+    if (!description) return { ok: false, error: 'missing_description' };
+    const nextArgs = { code, description: description.slice(0, 200) };
+    if (args.timeout_ms !== undefined && args.timeout_ms !== null) {
+      if (!Number.isInteger(args.timeout_ms) || args.timeout_ms < 1 || args.timeout_ms > MAX_CUA_TIMEOUT_MS) {
+        return { ok: false, error: 'invalid_timeout' };
+      }
+      nextArgs.timeout_ms = args.timeout_ms;
+    }
+    return { ok: true, action: { type: 'tool', name: 'computer', args: nextArgs } };
   }
   if (obj.tool === 'final') {
     const answer = typeof args.text === 'string' ? args.text.trim() : '';
@@ -521,6 +581,7 @@ export function createAiAgentRuntime(options = {}) {
   const readReplies = options.readReplies || ((tabId, provider) => readAgentReplies(pageManager, tabId, provider));
   const readMessageIds = options.readMessageIds || ((tabId, provider) => readAgentMessageIds(pageManager, tabId, provider));
   const runTool = options.runTool || ((targetTab, action) => executeAgentTool(pageManager, targetTab, action));
+  const createComputer = options.createComputer || ((tabId) => createComputerUseSession({ tabId }));
   const wait = options.wait || sleep;
   const notify = typeof options.notify === 'function' ? options.notify : () => {};
   const onState = typeof options.onState === 'function' ? options.onState : null;
@@ -618,6 +679,7 @@ export function createAiAgentRuntime(options = {}) {
       steps: s ? s.steps : 0,
       toolCalls: s ? s.toolCalls : 0,
       systemEnabled: !!(s && s.systemEnabled),
+      computerEnabled: !!(s && s.computerEnabled),
       status: s ? s.statusText : '未监听',
       target: target ? { id: target.id, title: target.title, url: target.url } : null,
       targetCount: count,
@@ -656,7 +718,9 @@ export function createAiAgentRuntime(options = {}) {
       steps: 0,
       toolCalls: 0,
       systemEnabled: false,
+      computerEnabled: false,
       jsonRetryPending: false,
+      computer: null,
       busy: false,
       epoch: 0,
       loop: null,
@@ -838,6 +902,22 @@ export function createAiAgentRuntime(options = {}) {
       if (!s.systemEnabled) return { ok: false, error: 'system_disabled' };
       return runTool(null, action);
     }
+    if (action.name === 'computer_reference' || action.name === 'computer'
+      || action.name === 'computer_reset') {
+      if (!s.computerEnabled) return { ok: false, error: 'computer_disabled' };
+      try {
+        if (!s.computer) s.computer = createComputer(s.tabId);
+        if (action.name === 'computer_reference') return await s.computer.reference();
+        if (action.name === 'computer_reset') return await s.computer.reset();
+        return await s.computer.run(action.args.code, action.args.description, action.args.timeout_ms);
+      } catch (e) {
+        return {
+          ok: false,
+          error: 'computer_use_unavailable',
+          message: String((e && e.message) || e).slice(0, 500),
+        };
+      }
+    }
     if (action.name === 'read_page' || action.name === 'navigate'
       || action.name === 'get_tree' || action.name === 'act'
       || action.name === 'fill' || action.name === 'evaluate') {
@@ -846,6 +926,38 @@ export function createAiAgentRuntime(options = {}) {
       return runTool(targetTab, action);
     }
     return { ok: false, error: 'unknown_tool' };
+  }
+
+  function closeSessionComputer(s) {
+    const computer = s.computer;
+    s.computer = null;
+    if (!computer || typeof computer.close !== 'function') return;
+    try { Promise.resolve(computer.close()).catch(() => {}); } catch (_) { /* best effort */ }
+  }
+
+  async function uploadComputerImages(s, staged, epoch) {
+    const out = { requested: staged.requested, attached: 0 };
+    if (staged.omitted) out.omitted = staged.omitted;
+    if (staged.error) { out.error = staged.error; return out; }
+    const selector = s.provider && s.provider.agentReply && s.provider.agentReply.attachmentInput;
+    if (!selector) { out.error = 'attachment_unsupported'; return out; }
+    let lastError = '';
+    for (const file of staged.files) {
+      if (!currentEpoch(s, epoch)) return { ...out, error: 'cancelled' };
+      let r;
+      try {
+        r = await pageManager.executeAction('upload', selector, { file }, s.tabId);
+      } catch (e) {
+        r = { success: false, error: String((e && e.message) || e) };
+      }
+      if (r && r.success === true) out.attached += 1;
+      else lastError = String((r && r.error) || 'upload_failed').slice(0, 200);
+    }
+    // Doubao uploads the attachment asynchronously after the file input's
+    // change event. Let its preview settle before the text send presses Enter.
+    if (out.attached > 0) await wait(800);
+    if (lastError) out.error = lastError;
+    return out;
   }
 
   async function handleReply(s, reply, epoch) {
@@ -908,8 +1020,30 @@ export function createAiAgentRuntime(options = {}) {
     if (!currentEpoch(s, epoch)) return;
     s.lastResult = result;
     s.lastTool = parsed.action.name;
-    const text = buildToolResultMessage(s.steps, parsed.action.name, result);
-    const sent = await deliverPrompt(s, epoch, text, '正在回填 ' + parsed.action.name + ' 结果…');
+    let messageResult = result;
+    let staged = null;
+    let sent;
+    try {
+      const images = result && Array.isArray(result.images) ? result.images : [];
+      if (images.length) {
+        messageResult = { ...result };
+        delete messageResult.images;
+        s.statusText = '正在附上 ' + images.length + ' 张桌面截图…';
+        pushState(s.tabId);
+        staged = stageComputerImages(images);
+        const info = await uploadComputerImages(s, staged, epoch);
+        if (!currentEpoch(s, epoch)) return;
+        messageResult.images_attached = info.attached;
+        if (info.omitted) messageResult.images_omitted = info.omitted;
+        if (info.error) messageResult.images_error = info.error;
+      }
+      const text = buildToolResultMessage(s.steps, parsed.action.name, messageResult);
+      sent = await deliverPrompt(s, epoch, text, '正在回填 ' + parsed.action.name + ' 结果…');
+    } finally {
+      if (staged && staged.dir) {
+        try { fs.rmSync(staged.dir, { recursive: true, force: true }); } catch (_) { /* temp only */ }
+      }
+    }
     if (sent.ok) {
       s.statusText = s.listening ? '已回填 ' + parsed.action.name + ' · 等待回复' : '已发送工具结果';
       pushState(s.tabId);
@@ -931,6 +1065,7 @@ export function createAiAgentRuntime(options = {}) {
       s.pendingInject = false;
       s.pendingGoal = '';
       s.jsonRetryPending = false;
+      closeSessionComputer(s);
       s.knownMessageIds = new Set();
       s.statusText = '已切换对话 · 请再次注入提示词';
       pushState(s.tabId);
@@ -960,6 +1095,7 @@ export function createAiAgentRuntime(options = {}) {
     s.pendingInject = false;
     s.pendingGoal = '';
     s.jsonRetryPending = false;
+    closeSessionComputer(s);
     s.knownMessageIds = new Set();
     s.statusText = '已切换对话 · 请再次注入提示词';
     pushState(s.tabId);
@@ -974,6 +1110,7 @@ export function createAiAgentRuntime(options = {}) {
         if (!wc) {
           s.disposed = true;
           s.listening = false;
+          closeSessionComputer(s);
           sessions.delete(s.tabId);
           return;
         }
@@ -1094,6 +1231,7 @@ export function createAiAgentRuntime(options = {}) {
     s.busy = false;
     s.lastError = '';
     s.jsonRetryPending = false;
+    closeSessionComputer(s);
     s.statusText = '已停止监听';
     pushState(tabId);
     return { ok: true };
@@ -1144,6 +1282,16 @@ export function createAiAgentRuntime(options = {}) {
     return { ok: true };
   }
 
+  function setComputerEnabled(tabId, enabled) {
+    const provider = providerForTab(tabId);
+    if (!provider) return { ok: false, error: 'not_agent_chat' };
+    const s = ensureSession(tabId, provider);
+    s.computerEnabled = enabled === true;
+    if (!s.computerEnabled) closeSessionComputer(s);
+    pushState(tabId);
+    return { ok: true };
+  }
+
   function handleUi(tabId, payload) {
     const action = payload && typeof payload === 'object' ? String(payload.action || '') : String(payload || '');
     if (tabId === null || tabId === undefined) return { ok: false, error: 'not_a_tab' };
@@ -1158,6 +1306,8 @@ export function createAiAgentRuntime(options = {}) {
     if (action === 'next_target') return nextTarget(tabId);
     if (action === 'system_on') return setSystemEnabled(tabId, true);
     if (action === 'system_off') return setSystemEnabled(tabId, false);
+    if (action === 'computer_on') return setComputerEnabled(tabId, true);
+    if (action === 'computer_off') return setComputerEnabled(tabId, false);
     return { ok: false, error: 'unknown_action' };
   }
 
@@ -1167,6 +1317,7 @@ export function createAiAgentRuntime(options = {}) {
       s.listening = false;
       s.pendingInject = false;
       s.epoch += 1;
+      closeSessionComputer(s);
     }
     sessions.clear();
   }

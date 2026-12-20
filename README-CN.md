@@ -122,6 +122,22 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 客户端由用户主动配置后即可用。BFace 页内豆包监听会读不可信网页，所以默认没有本机命令权限，
 要在该会话面板里显式打开「本机命令」才可调用。
 
+### 电脑操作（computer-use，页内 Web AI）
+
+在豆包标题栏的 BFace 面板里点「电脑操作：关闭」可给**当前标签会话**开启桌面控制。BFace
+不自己实现鼠标/键盘驱动，而是调用现成的 DSH `cua-mcp`（`dsh --profile cua-mcp`）：
+
+- `computer_reference()` 获取 cua API 参考；第一次写电脑程序前先调用它。
+- `computer` 执行一段 TypeScript 程序（`code`、`description`、可选 `timeout_ms`）操作本机应用。
+  返回的截图会附在当前对话的新消息里，base64 不会塞进文本。
+- `computer_reset()` 重置该会话的 cua 状态。
+
+权限默认关，开关只对当前标签会话有效。BFace 不把桌面工具塞进自己的 MCP 工具表；外部 agent
+可以直接同时连 BFace 和 `dsh --profile cua-mcp`。macOS 会自动从已安装的 DeepSeek Harness 找
+CLI；其它位置用 `AI_BROWSER_CUA_COMMAND` 指定。DSH home 默认在
+`~/.ai-browser/computer-use/dsh-home`（`AI_BROWSER_CUA_HOME` 可覆盖）。首次使用还需在 macOS
+隐私设置里给 DSH Computer Use 授予辅助功能和屏幕录制权限。
+
 **回执要诚实地读（ER-008）** —— 四条契约，防止"读失败"伪装成"页面没内容"，也防反向：
 
 - `context.sources` 是唯一的来源权威：`tree` / `dom_context` / `ax_context` 三个来源各自带
