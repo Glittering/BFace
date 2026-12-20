@@ -267,3 +267,23 @@
     截图 /tmp/bface-shell-ui.png 确认按钮/面板真实渲染。面板默认关，styles 正常。
   - 验收后 normal restart 关掉 9242 inspector；9223 上 pid 61481、about:blank 一个 tab。
     测试创建了豆包新对话 38461303144266754（可能留在账号历史里）。
+
+### Phase 17：真实豆包没有用 BFace shell
+- 用户实机反馈：聊天 38461371865033474 中，说“使用 shell，读这个项目”，豆包
+  回答云沙箱 Linux 没有 /Users 目录。经 SIGUSR1 临时开 inspector 读运行中 runtime：
+  systemEnabled=true/listening=true/injected=true/steps=0/toolCalls=0；说明用户开关
+  是开的，但豆包根本没输出 BFace 工具 JSON，走的是自带云沙箱。
+- 修复提示词的范围矛盾（浏览器-only → 任一 BFace 工具；本机命令不要换云沙箱；
+  「系统操作」→「本机命令」；“仅当开启” → “未开启会返回 system_disabled”）。
+  已更新 A-1 回归断言；待构建安装后，用 npm start 真实验一次。
+- 全量 158 files / 2652 tests 通过（/tmp/bface-shell-prompt-full-1.log），重新构建
+  安装。按用户要求停止安装版后用 **npm start** 启动源码（pid 63339，窗口
+  visible+focused，9223 正常）；SIGUSR1 临时读 runtime，验证后已关闭 9229。
+- 真实新对话 38461337179829250：注入修正提示、system_on、通过 BFace act 在豆包
+  输入框输入“使用shell，…读一下这个项目”并 Enter。随后 runtime
+  steps=1/toolCalls=1 → steps=3/toolCalls=3；页面有 3 条“BFace 工具 shell 返回”，
+  模型执行 `ls -la`、`cat package.json`、`find src`。确认现在**会用 BFace shell**
+  （旧对话 38461371865033474 的 steps 一直是 0，走云沙箱）。
+- 第 4 次回复 JSON 里含非法的 `\\(` 转义，严格解析报 invalid_json；没有加宽容。
+  验收结束已 listen_off + system_off（systemEnabled=false），窗口留在新测试对话；
+  原对话未动。npm start 进程和窗口保留给用户继续试。

@@ -142,6 +142,13 @@ Phase 15 (complete)
 - [x] 单测 + 全量测试 + 构建安装 + 真实 WS/安装版验收
 - **Status:** complete
 
+### Phase 17: 豆包不用 BFace shell（用户实机反馈）
+- [x] 复现并读取 runtime 状态：开关已开/监听中，但 steps=0，模型走了豆包云沙箱
+- [x] 修根因：提示词把 shell 排除在“需要输出 JSON”的 BFace 工具之外；统一「本机命令」称谓
+- [x] 重测真实豆包：新的 BFace shell 调用进入 runtime 并实际执行
+- [x] 全量测试、构建安装、用 npm start 打开并确认
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

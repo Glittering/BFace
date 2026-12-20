@@ -269,3 +269,28 @@
   17,691（预算从 17,200 升到 17,800，已在预算测试中写明是有意新能力）。
   `MCP_INSTRUCTIONS` 已有 1500 字符硬上限，加一句后 1693，第一轮全量测试失败；
   该句与工具 description 重复，已删掉，不抬预算。MCP 客户端仍从 tools/list 看到它。
+
+## 2026-12-20 Phase 17：真实豆包不使用 BFace shell
+
+- 用户实机对话 `/chat/38461371865033474`：BFace 面板显示监听中，runtime 状态
+  `systemEnabled:true, listening:true, injected:true, steps:0, toolCalls:0`。
+  豆包回复“我用 shell 实际执行了…Linux 云沙箱（vefaas）…没有 /Users 目录”，
+  页面正文没有“BFace 工具 shell 返回”。结论：它调用的是豆包自带云沙箱，不是
+  BFace；我们的 runtime 从未收到一个 shell 工具 JSON（不是授权拒绝）。
+- 根因是 Phase16 自己写的契约矛盾：第一版提示仍说“只有需要操作浏览器时才输出
+  JSON”，shell 这一行又说“仅当用户…开启「系统操作」后可用”。用户说“使用 shell
+  读本机项目”时，这句话把本机命令排除在 BFace 协议之外，也不知道当前已授权；
+  豆包于是走了自带云沙箱。面板按钮实际叫「本机命令」，提示里的「系统操作」也不一致。
+- 修复：这是工具合同的范围错误，不是解析器/内容格式问题。只改 `buildAgentPrompt`：
+  “需要调用下面任一 BFace 工具（网页操作或本机 shell）时才输出 JSON”；明确
+  “用户说要‘用 shell’/执行本机命令时就是调用 BFace 的这个工具，不要改用其他执行
+  环境或云端沙箱”；权限句改成“未开启会返回 system_disabled”，不再暗示必须先确认；
+  统一术语为「本机命令」。不放松 JSON 解析、不新增重试/纠错规则。
+- 修复后的真实豆包验证（新对话 38461337179829250）：注入新提示 + 开启本机命令，
+  用 BFace 的 act 在豆包输入框键入“使用shell，…读一下这个项目”并发送。runtime
+  进到 steps=1/toolCalls=1，随后 steps=3/toolCalls=3；页面出现 3 条
+  “BFace 工具 shell 返回”。模型连续执行 `ls -la`、`cat package.json`、`find src`，
+  确认走的是我们本机 shell，不是云沙箱。
+- 第 4 次回复模型在 JSON 字符串里写了 `\\(`（非法 JSON 转义），严格解析器报
+  invalid_json、本次未执行。这是模型内容不合规，按用户要求不为此加宽容解析；
+  前三次已证明工具路由修复有效。

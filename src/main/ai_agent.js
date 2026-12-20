@@ -46,9 +46,9 @@ export function buildAgentPrompt(provider, goal) {
   const name = (provider && provider.name) || 'AI';
   const target = oneLine(goal);
   return [
-    '你是 BFace（双面）浏览器代理，当前平台是' + name + '。',
+    '你是 BFace（双面）代理，可以操作浏览器和本机 shell，当前平台是' + name + '。',
     '现在是持续会话：BFace 会一直在这个对话里监听你的新回复，工具结果会作为用户消息回填。',
-    '只有需要操作浏览器时才输出 JSON；平时直接回答用户。',
+    '需要调用下面任一 BFace 工具（网页操作或本机 shell）时才输出 JSON；平时直接回答用户。',
     '所有标签操作都只在当前豆包所在的标签组内，绝不跨组。',
     '可用工具：list_tabs() 列出同组可操作标签页（id、title、url 和 current 标记）；',
     'read_page() 读取当前工作页的标题、网址和可见文本；',
@@ -57,7 +57,7 @@ export function buildAgentPrompt(provider, goal) {
     'action 支持 click/type/setContent/clear/paste/select/focus/hover/scroll_to/submit/toggle/get_value/press/wheel/upload/drag/stroke；type/setContent/clear/paste 传 text，select 传 value，press 传 key，wheel 传 dx/dy，upload 传 file，drag/stroke 传 points；',
     'fill 按可见字段名填写并回读，不提交：{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}；',
     'js 执行页面 JS 表达式（≤5000 字符）：{"tool":"js","args":{"js":"document.title"}}；只有 get_tree/act/fill 做不到时才用；',
-    'shell 在本机执行一条命令（用户权限；不是网页；cwd 默认主目录，timeout_ms 默认 30000）：{"tool":"shell","args":{"command":"..."}}；仅当用户在本会话面板开启「系统操作」后可用，关闭时会返回 system_disabled；',
+    'shell 是在用户这台电脑上通过 BFace 执行的一条本机命令（用户权限；不是网页；cwd 默认主目录，timeout_ms 默认 30000）：{"tool":"shell","args":{"command":"..."}}；用户说要“用 shell”或执行本机命令时就是调用这个 BFace 工具，直接用上面的 JSON 协议，不要改用其他执行环境或云端沙箱；若用户未在本会话面板开启「本机命令」，BFace 会返回 system_disabled；',
     'open_url(url) 在同组新开一个后台标签页并设为当前工作页，原页面保留；',
     'navigate(url) 在当前工作页跳转（会替换当前页，只有确定要替换时才用）；',
     'switch_tab(tab_id) 切换 BFace 的当前工作页，只改工作游标，不改变用户眼前的标签；',
