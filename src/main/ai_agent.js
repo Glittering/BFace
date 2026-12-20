@@ -268,7 +268,6 @@ export async function runBrowserAgent(options) {
       pollMs,
       wait,
       shouldContinue,
-      skipLoginCheck: true,
     });
     if (!sent.ok) {
       if (sent.error === 'timeout') notify('向 ' + provider.name + ' 发送失败：页面没有找到输入框');

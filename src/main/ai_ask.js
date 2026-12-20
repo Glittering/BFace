@@ -130,7 +130,6 @@ export async function sendAiPrompt(options) {
     pollMs = DEFAULT_POLL_MS,
     wait = sleep,
     shouldContinue = () => true,
-    skipLoginCheck = false,
   } = options || {};
   if (!pageManager || !provider || !provider.chatUrl) return { ok: false, error: 'bad_args' };
   const prompt = String(text == null ? '' : text).trim();
@@ -154,9 +153,7 @@ export async function sendAiPrompt(options) {
     }
     let status = '';
     try {
-      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt, {
-        skipLoginCheck,
-      }));
+      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt));
     } catch (_) {
       await wait(pollMs);
       continue;

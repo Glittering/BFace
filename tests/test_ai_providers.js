@@ -358,28 +358,6 @@ describe('页面注入脚本', () => {
     expect(closed).toBe(0);
   });
 
-  it('AI-25 agent 显式 skipLoginCheck：豆包游客页直接填内容，不去点登录入口', () => {
-    const dom = new JSDOM(
-      '<textarea placeholder="发消息..."></textarea>' +
-      '<button class="login-btn-header-X">登录</button>' +
-      '<button id="flow-end-msg-send">发送</button>',
-      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
-    );
-    const { window } = dom;
-    const document = window.document;
-    const ta = document.querySelector('textarea');
-    const login = document.querySelector('.login-btn-header-X');
-    const send = document.querySelector('#flow-end-msg-send');
-    [ta, login, send].forEach((el) => patchRect(el));
-    let loginClicks = 0;
-    login.addEventListener('click', () => { loginClicks++; });
-
-    expect(window.eval(ai.buildAutoSendScript('doubao', '游客你好', { skipLoginCheck: true }))).toBe('filled');
-    expect(ta.value).toBe('游客你好');
-    expect(loginClicks).toBe(0);
-    expect(window.eval(ai.buildAutoSendScript('doubao', '游客你好'))).toBe('login_required');
-    expect(loginClicks).toBe(1);
-  });
 });
 
 describe('自动发送编排（askAi）', () => {

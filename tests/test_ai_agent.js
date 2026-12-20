@@ -15,7 +15,7 @@ const ai = nodeRequire('../src/shared/ai_providers.cjs');
 const INDEX_SOURCE = fs.readFileSync(new URL('../src/main/index.js', import.meta.url), 'utf8');
 const AGENT_SOURCE = fs.readFileSync(new URL('../src/main/ai_agent.js', import.meta.url), 'utf8');
 
-function makeAgentHarness({ responses = [], pages = {}, streamingSnapshots = 0 } = {}) {
+function makeAgentHarness({ responses = [], pages = {}, streamingSnapshots = 0, loginRequired = false } = {}) {
   const calls = { newTabInGroup: [], setActive: [], navigate: [] };
   const sentTexts = [];
   const queue = responses.slice();
@@ -64,6 +64,7 @@ function makeAgentHarness({ responses = [], pages = {}, streamingSnapshots = 0 }
         const line = js.split('\n').find((x) => x.includes('var cfg = '));
         if (!line) throw new Error('unexpected executeJavaScript');
         const payload = JSON.parse(line.slice(line.indexOf('var cfg = ') + 10).trim().replace(/;$/, ''));
+        if (loginRequired) return 'login_required';
         latestText = payload.text;
         return 'press_enter';
       },
@@ -249,5 +250,21 @@ describe('Web AI agent 循环', () => {
     expect(INDEX_SOURCE).toContain('payload.agent');
     expect(INDEX_SOURCE).toContain('payload.providerId');
     expect(AGENT_SOURCE).not.toContain('setInterval(');
+  });
+
+  it('A-8 豆包未登录时不发送、安静停止，交回与普通 AI 搜索相同的登录提示', async () => {
+    const h = makeAgentHarness({ loginRequired: true });
+    const notes = [];
+    const result = await runBrowserAgent({
+      pageManager: h.pageManager,
+      provider: ai.getAiProvider('doubao'),
+      goal: '读页面',
+      targetTab: 1,
+      wait: async () => {},
+      notify: (m) => notes.push(m),
+    });
+    expect(result).toEqual({ ok: false, error: 'login_required' });
+    expect(h.sentTexts).toEqual([]);
+    expect(notes.join('')).toContain('豆包需要先登录');
   });
 });

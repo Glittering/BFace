@@ -15,7 +15,7 @@
 ### Phase 2–4 完成
 - 收敛工具：`read_page` / `open_url` / `final`；每轮只准一个 JSON。
 - 新增 `src/main/ai_agent.js`（循环、解析、回复/流式读取、步数/时间/取消、页面截断）。
-- `src/main/ai_ask.js` 抽出 `sendAiPrompt` 复用填发送；新增 `skipLoginCheck` 给 agent 使用。
+- `src/main/ai_ask.js` 抽出 `sendAiPrompt` 复用填发送。
 - `src/main/index.js` 的 `ai:ask` 有显式 agent 分支：只在该分支动态 `import('./ai_agent.js')`。
 - `src/renderer/tab_bar.html` AI 浮层增加「用豆包操作浏览器 · 实验」；不会切换默认平台。
 - 测试：AI agent 7 条；AI provider 25 条；tabbar 55 条全通过；
@@ -27,3 +27,11 @@
 - commit `e9a0117 feat(ai): add opt-in Doubao browser agent` 已推送 `origin/main`。
 - 临时隔离实例、fixture server、测试 tabs 与原会话的 inspector 均已关闭；
   原浏览器仍为 tab 1、tab 3，active 恢复为 tab 3。
+
+### 登录提示修正（用户试跑反馈）
+- 第一版 agent 用 `skipLoginCheck` 绕过登录按钮，结果未登录时没有弹出登录窗/提示。
+  已去掉绕过：agent 与普通 AI 搜索复用同一登录检查；点豆包入口后若未登录，先点开
+  登录窗并提示“豆包需要先登录：已打开登录窗口，请扫码登录后再点一次 AI 按钮发送”。
+  不再继续填内容或发送。
+- 新增 A-8 覆盖：agent 收到 `login_required` 时不发送、原样返回错误并提示登录。
+  当前全量 156 files / 2613 tests 通过（/tmp/bface-ai-agent-login-fix-tests.log）。
