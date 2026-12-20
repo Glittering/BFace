@@ -287,3 +287,12 @@
 - 第 4 次回复 JSON 里含非法的 `\\(` 转义，严格解析报 invalid_json；没有加宽容。
   验收结束已 listen_off + system_off（systemEnabled=false），窗口留在新测试对话；
   原对话未动。npm start 进程和窗口保留给用户继续试。
+
+### Phase 18：提示词补 JSON 转义示例
+- 用户建议在提示词里明确指出 `\(` 与 JSON 的 `\\(` 的区别。加了一行 + A-1 断言；
+  全量 2652 tests 通过，重建安装并用 npm start 重新启动（pid 65254）。
+- 真实新对话 38461205889643010 复测：同样先说“使用shell，读项目”。前 3 次 BFace
+  shell 成功，第 4 次仍把单个 `\(` 写进 JSON（position 145 invalid_json）。
+  网络抓包 seq 846 的请求体确认新提示词已原样送达（不是漏提示词）。
+- 结论：该示例准确但不足以保证模型遵守；没有为此放宽解析或继续堆规则。
+  已 listen_off + system_off；9229 关闭；npm start 保留。
