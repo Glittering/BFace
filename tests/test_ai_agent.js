@@ -5,12 +5,18 @@ import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 import {
   buildAgentPrompt,
+  compactTreeNodes,
   createAiAgentRuntime,
+  executeAgentTool,
   extractJsonObject,
   normalizeAgentUrl,
   parseAgentAction,
   parseListenableReply,
+  readAgentTree,
   readAgentReplies,
+  runAgentAct,
+  runAgentEvaluate,
+  runAgentFill,
 } from '../src/main/ai_agent.js';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -152,6 +158,10 @@ function makeHarness() {
       await pageManager.navigate(action.args.url, targetTab);
       return { ok: true, url: action.args.url };
     }
+    if (action.name === 'get_tree') return { ok: true, title: '目标页', url: 'https://target.test/', nodes: [], total: 0 };
+    if (action.name === 'act') return { success: true, clicked_via: 'cdp-click' };
+    if (action.name === 'fill') return { success: true, matched: true };
+    if (action.name === 'evaluate') return { ok: true, value: '目标页标题' };
     return { ok: false, error: 'unknown_tool' };
   }
 
@@ -199,6 +209,10 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('navigate(url)');
     expect(prompt).toContain('switch_tab(tab_id)');
     expect(prompt).toContain('close_tab(tab_id)');
+    expect(prompt).toContain('get_tree(query?)');
+    expect(prompt).toContain('act');
+    expect(prompt).toContain('fill');
+    expect(prompt).toContain('js');
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
@@ -229,6 +243,24 @@ describe('Web AI agent 文本协议', () => {
     });
     expect(parseAgentAction('{"tool":"switch_tab","args":{"tab_id":"x"}}'))
       .toMatchObject({ ok: false, error: 'invalid_tab_id' });
+    expect(parseAgentAction('{"tool":"get_tree","args":{"query":"搜索"}}')).toEqual({
+      ok: true, action: { type: 'tool', name: 'get_tree', args: { query: '搜索' } },
+    });
+    expect(parseAgentAction('{"tool":"act","args":{"action":"click","target":"e:button-2"}}')).toEqual({
+      ok: true,
+      action: { type: 'tool', name: 'act', args: { action: 'click', target: 'e:button-2' } },
+    });
+    expect(parseAgentAction('{"tool":"act","args":{"action":"set_content","target":"e:text-1","text":"hi"}}'))
+      .toMatchObject({ ok: true, action: { name: 'act', args: { action: 'setContent', text: 'hi' } } });
+    expect(parseAgentAction('{"tool":"act","args":{"action":"rm -rf","target":"e:button-2"}}'))
+      .toMatchObject({ ok: false, error: 'invalid_action' });
+    expect(parseAgentAction('{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}')).toEqual({
+      ok: true, action: { type: 'tool', name: 'fill', args: { field: '邮箱', value: 'a@example.com' } },
+    });
+    expect(parseAgentAction('{"tool":"js","args":{"js":"document.title"}}')).toEqual({
+      ok: true, action: { type: 'tool', name: 'evaluate', args: { js: 'document.title' } },
+    });
+    expect(parseAgentAction('{"tool":"js","args":{"js":""}}')).toMatchObject({ ok: false, error: 'empty_js' });
     expect(parseAgentAction('不是 JSON')).toMatchObject({ ok: false, error: 'invalid_json' });
     expect(extractJsonObject('{"x":"a } b","y":1}')).toEqual({ x: 'a } b', y: 1 });
     expect(normalizeAgentUrl('https://example.com/x')).toBe('https://example.com/x');
@@ -273,6 +305,85 @@ describe('Web AI agent 文本协议', () => {
       { id: 'm2', text: '正在想…', streaming: true },
     ]);
   });
+});
+
+describe('网页操作工具（复用 PageManager）', () => {
+  const fixtureTree = {
+    id: 'root', role: 'generic', label: '', states: ['visible'], actions: [],
+    children: [
+      {
+        id: 'e:text-1', role: 'textbox', label: '', states: ['visible'],
+        actions: ['type', 'setContent'], attributes: {},
+        children: [{
+          id: 'e:p-1', role: 'generic', label: '', states: ['visible'], actions: [],
+          attributes: { 'data-placeholder': '搜索内容' }, children: [],
+        }],
+      },
+      {
+        id: 'e:button-2', role: 'button', label: '搜索',
+        states: ['visible', 'disabled'], actions: ['click', 'focus', 'click'], children: [],
+      },
+      { id: 'e:hidden-3', role: 'button', label: '隐藏', states: ['invisible'], actions: ['click'], children: [] },
+      { id: 'e:sr-4', role: 'button', label: '读屏', states: ['visible', 'screen_reader_only'], actions: ['click'], children: [] },
+      {
+        id: 'e:link-5', role: 'link', label: '下一\n页', states: ['visible'],
+        actions: ['click'], value: 'https://next.example/', children: [],
+      },
+    ],
+  };
+
+  it('A-20 compactTreeNodes 只留可见可操作节点，压缩字段、支持 query/limit', () => {
+    const all = compactTreeNodes(fixtureTree);
+    expect(all.total).toBe(3);
+    expect(all.truncated).toBe(false);
+    expect(all.nodes).toEqual([
+      { id: 'e:text-1', role: 'textbox', label: '搜索内容', actions: ['type', 'setContent'] },
+      { id: 'e:button-2', role: 'button', label: '搜索', actions: ['click', 'focus'], states: ['disabled'] },
+      { id: 'e:link-5', role: 'link', label: '下一 页', actions: ['click'], value: 'https://next.example/' },
+    ]);
+    expect(compactTreeNodes(fixtureTree, { query: '搜索' }).nodes.map((n) => n.id))
+      .toEqual(['e:text-1', 'e:button-2']);
+    expect(compactTreeNodes(fixtureTree, { limit: 1 })).toMatchObject({
+      total: 3, truncated: true, nodes: [{ id: 'e:text-1' }],
+    });
+  });
+
+  it('A-21 网页工具直接调用既有 PageManager 能力：getTree/executeAction/fill/evaluate', async () => {
+    const calls = { getTree: [], executeAction: [], fill: [], evaluate: [] };
+    const pageManager = {
+      getTree: async (...args) => {
+        calls.getTree.push(args);
+        return { tree: fixtureTree, context: { title: '测试页', url: 'https://example.com/' } };
+      },
+      executeAction: async (...args) => {
+        calls.executeAction.push(args);
+        return { success: true, clicked_via: 'cdp-click' };
+      },
+      fill: async (...args) => { calls.fill.push(args); return { success: true, matched: true }; },
+      evaluate: async (...args) => { calls.evaluate.push(args); return 'Example'; },
+    };
+
+    const tree = await executeAgentTool(pageManager, 7, { name: 'get_tree', args: { query: '搜索' } });
+    expect(tree).toMatchObject({ ok: true, title: '测试页', url: 'https://example.com/', total: 2 });
+    expect(calls.getTree).toEqual([[false, 7, { subset: 'interactive' }]]);
+
+    await executeAgentTool(pageManager, 7, {
+      name: 'act', args: { action: 'click', target: 'e:button-2', keep_tab: true },
+    });
+    expect(calls.executeAction).toEqual([['click', 'e:button-2', { keep_tab: true }, 7]]);
+    expect((await runAgentAct(pageManager, 7, { action: 'rm -rf', target: 'x' })).error).toBe('invalid_action');
+    expect(calls.executeAction).toHaveLength(1);
+
+    await executeAgentTool(pageManager, 7, { name: 'fill', args: { field: '邮箱', value: 'a@example.com' } });
+    expect(calls.fill).toEqual([['邮箱', 'a@example.com', 7]]);
+
+    const ev = await executeAgentTool(pageManager, 7, { name: 'evaluate', args: { js: 'document.title' } });
+    expect(ev).toEqual({ ok: true, value: 'Example' });
+    expect(calls.evaluate).toEqual([['document.title', 7, {}]]);
+    expect((await runAgentEvaluate(pageManager, 7, { js: 'x'.repeat(5001) })).error).toBe('js_too_long');
+    expect((await runAgentFill(pageManager, 7, { field: '' })).error).toBe('missing_field');
+  });
+
 });
 
 describe('常驻会话状态机', () => {
@@ -582,6 +693,26 @@ describe('常驻会话状态机', () => {
     expect(h.state().target.id).not.toBe(h.target);
     expect(h.groupOf(h.state().target.id)).toBe('private:1');
     expect(h.pageManager.activeTab).toBe(h.chat); // 不抢当前可见标签
+    h.runtime.dispose();
+  });
+
+  it('A-22 get_tree/act/fill/js 都路由到当前工作页，并把结果回填给同一监听器', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, '{"tool":"get_tree","args":{"query":"搜索"}}');
+    h.autoReply(h.chat, '{"tool":"act","args":{"action":"click","target":"e:button-2"}}');
+    h.autoReply(h.chat, '{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}');
+    h.autoReply(h.chat, '{"tool":"js","args":{"js":"document.title"}}');
+    h.autoReply(h.chat, '{"tool":"final","args":{"text":"网页操作完成"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.toolCalls.length === 4, 'all page tools dispatched');
+    await until(() => h.state().status.includes('final'), 'final after page tools');
+    expect(h.toolCalls.map((x) => x.action.name)).toEqual(['get_tree', 'act', 'fill', 'evaluate']);
+    expect(h.toolCalls.every((x) => x.targetTab === h.target)).toBe(true);
+    expect(h.toolCalls[0].action.args).toEqual({ query: '搜索' });
+    expect(h.toolCalls[1].action.args).toMatchObject({ action: 'click', target: 'e:button-2' });
+    expect(h.toolCalls[2].action.args).toEqual({ field: '邮箱', value: 'a@example.com' });
+    expect(h.toolCalls[3].action.args).toEqual({ js: 'document.title' });
+    expect(h.sent.length).toBe(5); // 注入 + 4 次工具结果回填
     h.runtime.dispose();
   });
 
