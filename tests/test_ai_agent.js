@@ -225,6 +225,9 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('本机命令');
     expect(prompt).toContain('不要改用其他执行环境或云端沙箱');
     expect(prompt).not.toContain('只有需要操作浏览器时才输出 JSON');
+    // 真实第 4 次回复把 shell 的 \( 原样写进了 JSON 字符串；明确合法转义示例。
+    expect(prompt).toContain('JSON 字符串里的反斜杠必须转义');
+    expect(prompt).toContain('shell 里的 \\( 在 JSON 里要写成 \\\\(，反斜杠本身写成 \\\\');
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
