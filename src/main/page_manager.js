@@ -1180,8 +1180,8 @@ class PageManager {
    * 组满（agent 组的上限）时明确报错，不走"悄悄淘汰一页"那条路：淘汰是给
    * 站点自己的弹窗用的（它们的脚本在等窗口），人点「+」应该看到一句解释。
    */
-  newTabInGroup(groupId, url = null) {
-    if (!groupId || groupId === tabGroup.HUMAN_GROUP) return this.newTab(url);
+  newTabInGroup(groupId, url = null, opts = {}) {
+    if (!groupId || groupId === tabGroup.HUMAN_GROUP) return this.newTab(url, opts);
     const g = this._groups.get(groupId);
     if (!g) {
       throw new profileUtil.ProfileError('group_not_found', `no such tab group: ${groupId}`);
@@ -1197,12 +1197,13 @@ class PageManager {
     // 组内选中的一页就是落点：新页插在它后面（不是永远塞到组尾）；当前页不在这一组时
     // 维持追加到组尾（组内最后一个位置）。
     const active = this.activeTab;
-    const insertAfterTabId = Number.isInteger(active) &&
-      this.tabs.has(active) &&
-      this.groupOfTab(active) === groupId
-      ? active
-      : undefined;
+    const insertAfterTabId = Number.isInteger(opts.insertAfterTabId)
+      ? opts.insertAfterTabId
+      : (Number.isInteger(active) && this.tabs.has(active) && this.groupOfTab(active) === groupId
+        ? active
+        : undefined);
     return this.newTab(url, {
+      ...opts,
       group: groupId,
       profile: g.profile || undefined,
       ...(insertAfterTabId === undefined ? {} : { insertAfterTabId }),

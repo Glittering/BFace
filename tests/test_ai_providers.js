@@ -409,12 +409,36 @@ describe('自动发送编排（askAi）', () => {
     expect(calls.navigate).toEqual([['https://www.doubao.com/chat/', 1]]);
     expect(calls.eval.length).toBe(2);
     expect(calls.eval[0]).toContain('你好');
-    expect(calls.focus).toBeGreaterThan(0);
+    // 自动回填绝不能调用 webContents.focus()（它会把窗口抢到前台）。
+    expect(calls.focus).toBe(0);
     expect(calls.input.map((e) => [e.type, e.x, e.y])).toEqual([
       ['mouseMove', 50, 60],
       ['mouseDown', 50, 60],
       ['mouseUp', 50, 60],
     ]);
+  });
+
+  it('AI-9b 后台自动发送只用页面焦点仿真，不触碰真实窗口焦点', async () => {
+    const { pageManager, wc, calls } = makeFakePage({
+      url: 'https://chat.deepseek.com/',
+      statuses: ['filled', 'press_enter'],
+    });
+    const commands = [];
+    wc.debugger = {
+      isAttached: () => true,
+      sendCommand: async (method, params) => { commands.push({ method, params }); return {}; },
+    };
+    const r = await askAi({
+      pageManager,
+      provider: mkProvider('deepseek'),
+      text: '后台发送',
+      wait: async () => {},
+    });
+    expect(r).toMatchObject({ ok: true, sent: true });
+    expect(calls.focus).toBe(0); // 不抢用户真实焦点
+    expect(commands.some((c) => c.method === 'Emulation.setFocusEmulationEnabled'
+      && c.params && c.params.enabled === true)).toBe(true);
+    expect(commands.some((c) => c.method === 'Input.dispatchKeyEvent')).toBe(true);
   });
 
   it('AI-14 富文本输入框返回 need_type 时用 webContents.insertText 可信写入并继续发送', async () => {
