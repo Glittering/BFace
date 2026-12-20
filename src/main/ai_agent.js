@@ -24,8 +24,8 @@ function oneLine(value) {
 }
 
 /**
- * 常驻会话的初始提示词。同一段提示词可用于反复注入；其中有 goal 时用于
- * 地址栏的“用豆包操作浏览器”入口，没有 goal 时等待用户在对话里说目标。
+ * 常驻会话的初始提示词。同一段提示词可用于反复注入；goal 可选，用于把
+ * 用户本次目标写进第一次注入，没有 goal 时等待用户在对话里说目标。
  */
 export function buildAgentPrompt(provider, goal) {
   const name = (provider && provider.name) || 'AI';
@@ -774,35 +774,6 @@ export function createAiAgentRuntime(options = {}) {
     return { ok: false, error: 'unknown_action' };
   }
 
-  function startFromAddressBar({ provider, goal, targetTab } = {}) {
-    if (!pageManager || !provider || !provider.agentReply) return { ok: false, error: 'agent_not_supported' };
-    if (!oneLine(goal)) return { ok: false, error: 'empty_goal' };
-    if (targetTab === null || targetTab === undefined || !live(targetTab)) return { ok: false, error: 'target_closed' };
-    let chatTab;
-    try {
-      const group = typeof pageManager.groupOfTab === 'function' ? pageManager.groupOfTab(targetTab) : undefined;
-      chatTab = pageManager.newTabInGroup(group, provider.chatUrl);
-      if (!chatTab) return { ok: false, error: 'new_tab_failed' };
-      if (typeof pageManager.setActive === 'function') pageManager.setActive(chatTab);
-    } catch (e) {
-      notify('无法打开 ' + provider.name + ' 对话页：' + String((e && e.message) || e));
-      return { ok: false, error: 'new_tab_failed' };
-    }
-    const s = ensureSession(chatTab, provider);
-    s.targetTab = targetTab;
-    s.listening = true;
-    s.needsBaseline = true;
-    s.injected = false;
-    s.pendingInject = true;
-    s.pendingGoal = oneLine(goal);
-    s.epoch += 1;
-    s.busy = false;
-    s.statusText = '正在打开豆包并注入提示词…';
-    pushState(chatTab);
-    ensureLoop(s);
-    return { ok: true, tabId: chatTab };
-  }
-
   function noteActiveTab(tabId) {
     if (tabId === null || tabId === undefined) return;
     const at = recentActiveTabs.indexOf(tabId);
@@ -827,7 +798,6 @@ export function createAiAgentRuntime(options = {}) {
     stopListening,
     injectPrompt,
     nextTarget,
-    startFromAddressBar,
     noteActiveTab,
     getState: stateFor,
     pushState,

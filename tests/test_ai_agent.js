@@ -366,22 +366,6 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-10 地址栏入口只开一个新对话、沿用原目标页，并把目标写进首次提示词', async () => {
-    const h = makeHarness();
-    const started = h.runtime.startFromAddressBar({
-      provider: ai.getAiProvider('doubao'),
-      goal: '打开 example.com 并读标题',
-      targetTab: h.target,
-    });
-    expect(started.ok).toBe(true);
-    h.autoReply(started.tabId, '{"tool":"final","args":{"text":"完成了"}}');
-    await until(() => h.sent.length === 1, 'address bar prompt');
-    expect(h.sent[0].text).toContain('本次用户目标：打开 example.com 并读标题');
-    expect(h.state(started.tabId).listening).toBe(true);
-    expect(h.state(started.tabId).target.id).toBe(h.target);
-    h.runtime.dispose();
-  });
-
   it('A-12 豆包把 local_… 临时 URL 规范化成正式会话 id 不算切换；旧消息锚点消失才重置', async () => {
     const h = makeHarness();
     h.runtime.startListening(h.chat);
@@ -458,22 +442,16 @@ describe('常驻会话状态机', () => {
     h2.runtime.dispose();
   });
 
-  it('A-11 空目标不会开标签；主进程 agent 分支不再用全局 aiAskRun 取消会话', () => {
-    const h = makeHarness();
-    const before = h.pageManager.tabs.size;
-    expect(h.runtime.startFromAddressBar({
-      provider: ai.getAiProvider('doubao'), goal: '   ', targetTab: h.target,
-    })).toEqual({ ok: false, error: 'empty_goal' });
-    expect(h.pageManager.tabs.size).toBe(before);
-
+  it('A-11 旧的地址栏 agent 入口已删除；监听只由页内控件发起且不被全局 aiAskRun 取消', () => {
     expect(INDEX_SOURCE).toContain("import('./ai_agent.js')");
+    expect(INDEX_SOURCE).toContain("ipcMain.on('ai:agent-ui'");
+    expect(INDEX_SOURCE).not.toContain('payload.agent');
+    expect(INDEX_SOURCE).not.toContain('startFromAddressBar');
     expect(INDEX_SOURCE).not.toContain('runBrowserAgent');
-    expect(INDEX_SOURCE.indexOf('if (isObject && payload.agent)'))
-      .toBeLessThan(INDEX_SOURCE.indexOf('const run = ++aiAskRun'));
     expect(INDEX_SOURCE).toContain('aiAgentRuntime.dispose()');
+    expect(AGENT_SOURCE).not.toContain('startFromAddressBar');
     expect(AGENT_SOURCE).not.toContain('setInterval(');
     expect(AGENT_SOURCE).not.toContain('maxSteps');
     expect(AGENT_SOURCE).not.toContain('DEFAULT_TIMEOUT_MS');
-    h.runtime.dispose();
   });
 });

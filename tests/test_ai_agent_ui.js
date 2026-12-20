@@ -83,6 +83,8 @@ describe('豆包标题栏内 BFace 控件', () => {
 
     const style = mounted.shadow.querySelector('style').textContent;
     expect(style).not.toMatch(/position:\s*fixed/); // 不再悬浮挡正文
+    expect(style).toContain('border: 1px solid var(--bf-line)'); // 明确是一个键，不是普通文字
+    expect(style).toContain('.trigger.is-live'); // 激活态有独立样式
     expect(mounted.elements.trigger.textContent).toContain('BFace 双面');
     expect(mounted.elements.chip.textContent).toBe('未监听');
     expect(mounted.elements.panel.hidden).toBe(true);
@@ -129,6 +131,12 @@ describe('豆包标题栏内 BFace 控件', () => {
 
     click(dom, mounted.elements.toggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'listen_off' } });
+    fake.emit('ai:agent-ui-state', {
+      providerId: 'doubao', listening: false, injected: true, busy: false,
+      steps: 3, status: '已停止监听', target: null, targetCount: 0,
+    });
+    expect(mounted.elements.chip.textContent).toBe('未监听');
+    expect(mounted.elements.trigger.classList.contains('is-live')).toBe(false);
     click(dom, mounted.elements.switch);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'next_target' } });
     mounted.destroy();

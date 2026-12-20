@@ -294,11 +294,14 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(btn.getAttribute('aria-label')).toContain('DeepSeek');
     const deep = card.querySelector('.ai-opt[data-ai="deepseek"]');
     const db = card.querySelector('.ai-opt[data-ai="doubao"]');
-    const agent = card.querySelector('.ai-opt[data-agent="doubao"]');
     expect(card.querySelectorAll('.ai-opt[data-ai]').length).toBe(2);
-    expect(agent).toBeTruthy();
-    expect(agent.textContent).toContain('操作浏览器');
-    expect(agent.textContent).toContain('实验');
+    expect(card.querySelector('.ai-opt[data-agent]')).toBeNull();
+    expect(card.querySelector('.ai-sep')).toBeNull();
+    expect(card.textContent).not.toContain('操作浏览器');
+    expect(deep.querySelector('.ai-cap').textContent).toBe('不支持监听');
+    expect(deep.querySelector('.ai-cap').classList.contains('is-listen')).toBe(false);
+    expect(db.querySelector('.ai-cap').textContent).toBe('支持监听');
+    expect(db.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(deep.classList.contains('is-on')).toBe(true);
     expect(deep.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-deepseek.svg');
     expect(db.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-doubao.png');
@@ -345,17 +348,6 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     btn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     expect(sent).toContainEqual(['ai:ask', { text: '帮我写个周报' }]);
 
-    sent.length = 0;
-    addr.focus();
-    addr.value = '帮我读一下当前页面';
-    addr.dispatchEvent(new window.Event('input', { bubbles: true }));
-    const amd = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
-    agent.dispatchEvent(amd);
-    expect(amd.defaultPrevented).toBe(true);
-    agent.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    expect(sent).toContainEqual(['ai:ask', { text: '帮我读一下当前页面', agent: true, providerId: 'doubao' }]);
-    expect(btn.getAttribute('aria-label')).toContain('DeepSeek'); // 操作入口不偷偷切默认平台
-
     // 按按钮不让地址栏先失焦（否则草稿会被 blur 重置）
     const md = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
     btn.dispatchEvent(md);
@@ -365,24 +357,6 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(HTML).toMatch(/\.ai-wrap\.is-open\s+\.ai-pop\s*\{[^}]*opacity:\s*1/);
     expect(HTML).toMatch(/\.ai-opt\.is-on/);
     expect(HTML).toMatch(/\.ai-logo img\s*\{[^}]*object-fit:\s*contain/);
-  });
-
-  it('TB-35: 点 AI 操作入口但地址栏没有目标时，不静默，聚焦地址栏并提示先输入', async () => {
-    const { window, doc, sent, handlers } = h;
-    await flush();
-    handlers['nav:state']({}, { tab: 1, url: 'https://example.com/', canBack: false, canForward: false, loading: false, status: '' });
-    const agent = doc.querySelector('.ai-opt[data-agent="doubao"]');
-    const addr = doc.getElementById('addr');
-    const status = doc.getElementById('status');
-    expect(agent).toBeTruthy();
-    expect(doc.activeElement).not.toBe(addr);
-    sent.length = 0;
-
-    agent.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-
-    expect(sent.some((s) => s[0] === 'ai:ask')).toBe(false);
-    expect(doc.activeElement).toBe(addr);
-    expect(status.textContent).toContain('请先在地址栏输入');
   });
 
   it('TB-33: 右侧亮/暗切换按钮点击发 theme:set，主进程回推后更新状态与提示', () => {
