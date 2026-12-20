@@ -2,14 +2,21 @@ import aiProviders from '../shared/ai_providers.cjs';
 
 const DEFAULT_TIMEOUT_MS = 25000;
 const DEFAULT_POLL_MS = 250;
-// 登录入口比「下载电脑版」广告早出来几秒；先点开登录框，再留一个按时间算的
-// 清洗窗口，避免登录提示一返回就停止轮询，把随后出现的下载广告留在屏幕上。
-const LOGIN_SETTLE_MS = 5000;
+const LOGIN_GATE_TIMEOUT_MS = 12000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function hostOf(url) {
   try { return new URL(String(url || '')).hostname.toLowerCase(); } catch (_) { return ''; }
+}
+
+function isProviderChatPage(url, provider) {
+  try {
+    const at = new URL(String(url || ''));
+    const base = new URL(provider.chatUrl);
+    if (at.protocol !== base.protocol || at.hostname !== base.hostname) return false;
+    return at.pathname === base.pathname || at.pathname.startsWith(base.pathname.endsWith('/') ? base.pathname : base.pathname + '/');
+  } catch (_) { return false; }
 }
 
 function liveWebContents(pageManager, tabId) {
@@ -102,9 +109,6 @@ async function authCookieState(wc, provider) {
 async function waitForLoginEntry(options) {
   const { pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue } = options;
   const wantHost = hostOf(provider.chatUrl);
-  const settleWait = Math.min(pollMs, 150);
-  const settlePolls = Math.max(1, Math.ceil(LOGIN_SETTLE_MS / Math.max(1, settleWait)));
-  let loginSettlePolls = 0;
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return 'cancelled';
     const wc = liveWebContents(pageManager, tabId);
@@ -116,11 +120,6 @@ async function waitForLoginEntry(options) {
         status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, '', { loginOnly: true }));
       } catch (_) { /* 页面还在加载，下一轮再试 */ }
       if (status === 'login_required') {
-        if (loginSettlePolls < settlePolls) {
-          loginSettlePolls++;
-          await wait(settleWait);
-          continue;
-        }
         return 'login_required';
       }
     }
@@ -130,8 +129,35 @@ async function waitForLoginEntry(options) {
 }
 
 /**
+ * 进入 AI 聊天页的登录门禁。登录是“打开聊天页”的前置条件，不是发送消息时
+ * 附带的一次检查。cookie 明确缺失时只等登录入口并点开登录框，绝不输入内容。
+ *
+ * 这里只把 cookie 当作“肯定未登录”的快速信号；页面自己的登录入口/登录弹窗
+ * 检查始终留在 buildAutoSendScript 里，所以 cookie 过期也不会漏。
+ */
+async function ensureChatLogin(options) {
+  const { pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue } = options;
+  const wc = liveWebContents(pageManager, tabId);
+  if (!wc) return { ok: false, error: 'tab_closed' };
+  if (await authCookieState(wc, provider) !== 'missing') return { ok: true };
+  const gateDeadline = Math.min(deadline, Date.now() + LOGIN_GATE_TIMEOUT_MS);
+  const status = await waitForLoginEntry({
+    pageManager,
+    provider,
+    tabId,
+    deadline: gateDeadline,
+    pollMs,
+    wait,
+    shouldContinue,
+  });
+  if (status === 'login_required') return { ok: false, error: 'login_required' };
+  if (status === 'cancelled' || status === 'tab_closed') return { ok: false, error: status };
+  return { ok: false, error: 'login_timeout' };
+}
+
+/**
  * 在已经打开的 AI 聊天页里填入并发送一条消息。
- * 只处理页面状态；登录体检与提示由调用方决定。
+ * 进入页面先过统一登录门禁，再处理填写与发送；提示由调用方决定。
  */
 export async function sendAiPrompt(options) {
   const {
@@ -146,15 +172,18 @@ export async function sendAiPrompt(options) {
   } = options || {};
   if (!pageManager || !provider || !provider.chatUrl) return { ok: false, error: 'bad_args' };
   const prompt = String(text == null ? '' : text).trim();
+  if (!prompt) return { ok: false, error: 'empty_prompt' };
   const initialWc = liveWebContents(pageManager, tabId);
   if (initialWc && typeof initialWc.focus === 'function') {
     try { initialWc.focus(); } catch (_) { /* 焦点切换失败不影响后续轮询 */ }
   }
+  const gate = await ensureChatLogin({
+    pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue,
+  });
+  if (!gate.ok) return gate;
   const wantHost = hostOf(provider.chatUrl);
   let sawProviderPage = false;
   let typedAttempts = 0;
-  let loginSettlePolls = 0;
-  const loginSettleLimit = Math.max(1, Math.ceil(LOGIN_SETTLE_MS / Math.max(1, pollMs)));
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
     const wc = liveWebContents(pageManager, tabId);
@@ -194,16 +223,21 @@ export async function sendAiPrompt(options) {
       return { ok: true, sent: true, via: 'enter' };
     }
     if (status === 'login_required') {
-      if (loginSettlePolls < loginSettleLimit) {
-        loginSettlePolls++;
-        await wait(pollMs);
-        continue;
-      }
       return { ok: false, error: 'login_required' };
     }
     await wait(pollMs);
   }
   return { ok: false, error: 'timeout' };
+}
+
+function notifyAiError(provider, error, notify) {
+  if (error === 'login_required') {
+    notify(provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送'));
+  } else if (error === 'login_timeout') {
+    notify(provider.name + ' 登录入口没有出现，请稍后重试');
+  } else if (error === 'timeout') {
+    notify(provider.name + ' 页面没有找到输入框，消息未发送');
+  }
 }
 
 /**
@@ -226,31 +260,32 @@ export async function askAi(options) {
   const targetTab = tabId !== undefined && tabId !== null ? tabId : pageManager.activeTab;
   const prompt = String(text == null ? '' : text).trim();
 
-  const nav = await pageManager.navigate(provider.chatUrl, targetTab);
-  if (nav && nav.ok === false) {
-    if (prompt) notify('打开 ' + provider.name + ' 失败：' + String(nav.error || '未知错误'));
-    return nav;
+  const currentWc = liveWebContents(pageManager, targetTab);
+  const alreadyOnSignedOutChat = currentWc
+    && isProviderChatPage(currentWc.getURL ? currentWc.getURL() : '', provider)
+    && await authCookieState(currentWc, provider) === 'missing';
+  if (!alreadyOnSignedOutChat) {
+    const nav = await pageManager.navigate(provider.chatUrl, targetTab);
+    if (nav && nav.ok === false) {
+      if (prompt) notify('打开 ' + provider.name + ' 失败：' + String(nav.error || '未知错误'));
+      return nav;
+    }
   }
-  if (!prompt) return { ok: true };
-
   const deadline = Date.now() + Math.max(0, timeoutMs);
-  // 普通地址栏 AI 与显式 agent 共用同一登录检查。
-  const initialWc = liveWebContents(pageManager, targetTab);
-  const authState = await authCookieState(initialWc, provider);
-  if (authState === 'missing') {
-    const loginResult = await waitForLoginEntry({
+  if (!prompt) {
+    // 空地址栏点 AI 图标同样是“打开 AI 聊天页”，同样必须先过登录门禁；以前这里
+    // 在门禁之前直接 return，导致只打开豆包时永远不弹登录。
+    const gate = await ensureChatLogin({
       pageManager,
       provider,
       tabId: targetTab,
-      deadline: Date.now() + Math.min(Math.max(0, timeoutMs), 12000),
+      deadline,
       pollMs,
       wait,
       shouldContinue,
     });
-    if (loginResult === 'cancelled') return { ok: false, error: 'cancelled' };
-    if (loginResult === 'tab_closed') return { ok: false, error: 'tab_closed' };
-    notify(provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送'));
-    return { ok: false, error: 'login_required' };
+    if (!gate.ok) notifyAiError(provider, gate.error, notify);
+    return gate.ok ? { ok: true } : gate;
   }
   const result = await sendAiPrompt({
     pageManager,
@@ -262,10 +297,6 @@ export async function askAi(options) {
     wait,
     shouldContinue,
   });
-  if (result.error === 'login_required') {
-    notify(provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送'));
-  } else if (result.error === 'timeout') {
-    notify(provider.name + ' 页面没有找到输入框，消息未发送');
-  }
+  notifyAiError(provider, result.error, notify);
   return result;
 }

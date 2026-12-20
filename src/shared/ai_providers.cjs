@@ -26,7 +26,8 @@ const PROVIDERS = [
     inputSelectors: ['[contenteditable="true"].ProseMirror', 'textarea[placeholder*="发消息"]', 'textarea'],
     sendSelectors: ['#flow-end-msg-send', '[data-testid="chat_input_send_button"]', 'button[aria-label="发送"]'],
     // 未登录时点开可见登录入口；普通 AI 搜索和显式 agent 都走同一条提示路径。
-    loginSelectors: ['button[class*="login-btn-header"]'],
+    // data-testid 是页面自己的稳定标记；class 只作 UI 改版时的兜底。
+    loginSelectors: ['button[data-testid="to_login_button"]', 'button[class*="login-btn-header"]'],
     loginTexts: ['登录', '立即登录'],
     // 首次进聊天页会弹出「下载电脑版 新用户领 30 天订阅权益」全屏弹窗，
     // 挡住输入区与发送按钮。只点弹窗自己的「关闭」，绝不点「立即下载」。
@@ -142,6 +143,26 @@ function buildAutoSendScript(providerId, text, options) {
       }
       return null;
     }
+    // 下载广告比登录入口晚出现。装一次 DOM 观察器，广告什么时候挂上来都能立刻
+    // 关掉，不依赖主进程“登录后多等几秒还在轮询”的时间窗。
+    function armPromoWatcher() {
+      if (window.__bfacePromoWatcher || !cfg.promoDialogTexts || !cfg.promoDialogTexts.length) return;
+      window.__bfacePromoWatcher = true;
+      try {
+        var scheduled = false;
+        function sweep() {
+          if (scheduled) return;
+          scheduled = true;
+          var run = function () {
+            scheduled = false;
+            try { dismissPromoDialog(); } catch (e) {}
+          };
+          // 不用 requestAnimationFrame：后台窗口里它会停，广告就永远不走了。
+          setTimeout(run, 100);
+        }
+        new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true });
+      } catch (e) {}
+    }
     function loginDialogVisible() {
       var qrs = document.querySelectorAll('[class*="qrcode"], [class*="qr-code"], [class*="login-modal"], [class*="loginModal"]');
       for (var i = 0; i < qrs.length; i++) if (visible(qrs[i])) return true;
@@ -152,7 +173,8 @@ function buildAutoSendScript(providerId, text, options) {
       return false;
     }
     // 第一次打开豆包会弹“下载电脑版 新用户领 30 天订阅权益”的全屏弹窗。
-    // 它挡着输入区，先关闭；下一轮再继续登录检查或填内容。
+    // 它挡着输入区，先关闭；观察器负责处理随后迟到的同一种弹窗。
+    armPromoWatcher();
     if (dismissPromoDialog()) return 'dismissed';
     // 未登录检测放在最前：页面可能仍有可用输入框。
     if (loginDialogVisible()) return 'login_required';

@@ -416,10 +416,11 @@ describe('自动发送编排（askAi）', () => {
     expect(calls.input.every((e) => e.keyCode === 'Enter')).toBe(true);
   });
 
-  it('AI-11 空输入只打开 AI 聊天页，不执行注入脚本', async () => {
+  it('AI-11 已登录且输入为空：只打开 AI 聊天页，不发送也不注入发送脚本', async () => {
     const { pageManager, calls } = makeFakePage({
       url: 'https://chat.deepseek.com/',
       statuses: ['waiting'],
+      cookies: [{ name: 'sessionid', value: 'abc' }],
     });
     const r = await askAi({
       pageManager,
@@ -486,7 +487,8 @@ describe('自动发送编排（askAi）', () => {
       wait: async () => {},
     });
     expect(r).toEqual({ ok: false, error: 'login_required' });
-    expect(calls.eval.length).toBe(37);
+    expect(calls.navigate).toEqual([]); // 已在豆包聊天页，重载会把登录弹窗冲掉
+    expect(calls.eval.length).toBe(3);
     expect(calls.eval.every((js) => js.includes('"loginOnly":true'))).toBe(true);
     expect(calls.typed).toEqual([]);
     expect(calls.input).toEqual([]);
@@ -527,22 +529,73 @@ describe('自动发送编排（askAi）', () => {
     expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 50 && e.y === 60)).toBe(true);
   });
 
-  it('AI-25 登录提示后继续清掉迟到下载广告，不立即结束轮询', async () => {
+  it('AI-25 迟到下载广告由页面观察器关闭，不依赖主进程固定等待', async () => {
+    const dom = new JSDOM('<textarea placeholder="发消息..."></textarea>', {
+      url: 'https://www.doubao.com/chat/',
+      runScripts: 'dangerously',
+      pretendToBeVisual: true,
+    });
+    const { window } = dom;
+    const ta = window.document.querySelector('textarea');
+    patchRect(ta);
+    expect(window.eval(ai.buildAutoSendScript('doubao', '你好'))).toBe('filled');
+
+    const dialog = window.document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.innerHTML = '下载电脑版 新用户领 30 天订阅权益 <button aria-label="关闭">关闭</button>';
+    const close = dialog.querySelector('button');
+    patchRect(dialog);
+    patchRect(close);
+    let closed = 0;
+    close.addEventListener('click', () => { closed++; dialog.remove(); });
+    window.document.body.appendChild(dialog);
+    await new Promise((resolve) => window.setTimeout(resolve, 220));
+
+    expect(closed).toBe(1);
+    expect(window.document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('AI-26 地址栏为空时打开豆包也必须过登录门禁：点登录入口并提示，不发送', async () => {
     const { pageManager, calls } = makeFakePage({
       url: 'https://www.doubao.com/chat/',
-      statuses: ['login_required', 'dismissed', ...Array(33).fill('login_required')],
+      statuses: ['login_clicked', 'login_required'],
+      cookies: [{ name: 'i18next', value: 'zh' }],
     });
-    const r = await sendAiPrompt({
+    const notes = [];
+    const r = await askAi({
       pageManager,
       provider: mkProvider('doubao'),
-      tabId: 1,
-      text: '你好',
+      text: '   ',
+      notify: (m) => notes.push(m),
       wait: async () => {},
     });
     expect(r).toEqual({ ok: false, error: 'login_required' });
-    expect(calls.eval.length).toBe(22);
-    expect(calls.eval[1]).toContain('promoDialogTexts');
+    expect(calls.eval.length).toBe(2);
+    expect(calls.eval.every((js) => js.includes('"loginOnly":true'))).toBe(true);
+    expect(calls.typed).toEqual([]);
     expect(calls.input).toEqual([]);
+    expect(notes.join('')).toContain('扫码');
+  });
+
+  it('AI-27 已在未登录的豆包聊天页：不重复 reload，直接复用页面做登录门禁', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://www.doubao.com/chat/abc',
+      statuses: ['login_required'],
+      cookies: [{ name: 'i18next', value: 'zh' }],
+    });
+    const notes = [];
+    const r = await askAi({
+      pageManager,
+      provider: mkProvider('doubao'),
+      text: '',
+      notify: (m) => notes.push(m),
+      wait: async () => {},
+    });
+    expect(r).toEqual({ ok: false, error: 'login_required' });
+    expect(calls.navigate).toEqual([]);
+    expect(calls.eval.length).toBe(1);
+    expect(calls.eval[0]).toContain('"loginOnly":true');
+    expect(notes.join('')).toContain('扫码');
   });
 
   it('AI-13 导航失败时告知用户；超时后报错不静默', async () => {

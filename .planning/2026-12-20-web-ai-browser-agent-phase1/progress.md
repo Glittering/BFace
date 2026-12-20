@@ -46,3 +46,26 @@
   显示「请先在地址栏输入要让 AI 完成的目标，再点这个入口」；不再静默。
 - 新增 AI-25、TB-35 覆盖。全量 156 files / 2615 tests 通过
   （/tmp/bface-ai-agent-promo-login-tests.log）。
+
+### 试跑反馈三：空地址栏打开豆包仍不弹登录（底层重构）
+- 根因不是选择器：当前豆包页有 `button[data-testid=to_login_button]`，cookie 也确实
+  没有登录态；但 `askAi` 在导航后的 `if (!prompt) return { ok:true }` 直接跳过了
+  登录门禁。agent 的 `sendAiPrompt` 也各自散落了一份登录检查。
+  另外，已在未登录豆包页时再次点 AI 会 `navigate(chatUrl)` 重新载入并把刚点开的
+  登录弹窗冲掉，随后看起来“又没弹出来”。
+- 收敛为 `ensureChatLogin()` 单一门禁：`askAi` 空输入也会执行；`sendAiPrompt`
+  入口也会检查（显式 agent 走这条），所以没有调用方能绕过。登录仍是打开聊天页
+  的前置条件，不是发送消息的附带检查。
+- 已在未登录的 provider 聊天页时不重复 `navigate`（`isProviderChatPage` +
+  cookie missing）。已在登录弹窗打开时再点 AI，弹窗保持、不再 reload。
+- 删除所有 `LOGIN_SETTLE_MS`/固定 5 秒轮询窗口；`buildAutoSendScript` 在页面里
+  安装一次 DOM MutationObserver：出现“下载电脑版 + 权益”弹窗就点关闭；它随页面
+  卸载消失，由事件触发，不靠猜时间。登录入口加 `data-testid="to_login_button"`
+  稳定选择器。
+- 隔离全新 userData（9299）真实验收：从 example.com 空地址点 AI，约 2.4s 后登录
+  弹窗出现；弹窗开着再点 AI，弹窗保持（timeOrigin 未变，无 reload）；关闭后
+  再点 AI，101ms 重开；带目标点击仍只开弹窗、ProseMirror 内容为空；agent 入口
+  新开标签页约 2.5s 弹登录、未写入内容。`window.__bfacePromoWatcher=true`。
+- 新增 AI-26（空输入门禁）/AI-27（未登录聊天页不重载）；AI-11/19/25 按新契约
+  调整。全量 156 files / 2617 tests 通过（第二次；首次 GPN-14 独立复跑通过，
+  属并行 suite 的 10ms 时序毛刺）：`/tmp/bface-login-gate-full-tests-2.log`。

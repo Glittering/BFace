@@ -271,6 +271,7 @@ export async function runBrowserAgent(options) {
     });
     if (!sent.ok) {
       if (sent.error === 'timeout') notify('向 ' + provider.name + ' 发送失败：页面没有找到输入框');
+      else if (sent.error === 'login_timeout') notify(provider.name + ' 登录入口没有出现，请稍后重试');
       else if (sent.error === 'login_required') notify(provider.loginTip || (provider.name + ' 需要先登录'));
       else if (sent.error === 'tab_closed') notify('AI 对话页已关闭，已停止');
       else if (sent.error === 'navigated_away') notify(provider.name + ' 页面已被导航走，已停止');
