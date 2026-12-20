@@ -22,7 +22,7 @@ function mkProvider(id) {
 
 function makeFakePage({ url, statuses, tabId = 1, cookies }) {
   let idx = 0;
-  const calls = { navigate: [], eval: [], input: [], typed: [], focus: 0 };
+  const calls = { navigate: [], eval: [], input: [], typed: [], focus: 0, emulatedFocus: [] };
   const wc = {
     getURL: () => url,
     isDestroyed: () => false,
@@ -40,6 +40,7 @@ function makeFakePage({ url, statuses, tabId = 1, cookies }) {
   const pageManager = {
     activeTab: tabId,
     tabs: new Map([[tabId, { webContents: wc }]]),
+    _emulatePageFocus: (id) => { calls.emulatedFocus.push(id); return true; },
     navigate: async (u, tid) => {
       calls.navigate.push([u, tid]);
       return { ok: true };
@@ -419,16 +420,11 @@ describe('自动发送编排（askAi）', () => {
     ]);
   });
 
-  it('AI-9b 后台自动发送只用页面焦点仿真，不触碰真实窗口焦点', async () => {
-    const { pageManager, wc, calls } = makeFakePage({
+  it('AI-9b 后台自动发送复用 PageManager 的页面焦点仿真，不触碰真实窗口焦点', async () => {
+    const { pageManager, calls } = makeFakePage({
       url: 'https://chat.deepseek.com/',
       statuses: ['filled', 'press_enter'],
     });
-    const commands = [];
-    wc.debugger = {
-      isAttached: () => true,
-      sendCommand: async (method, params) => { commands.push({ method, params }); return {}; },
-    };
     const r = await askAi({
       pageManager,
       provider: mkProvider('deepseek'),
@@ -437,9 +433,7 @@ describe('自动发送编排（askAi）', () => {
     });
     expect(r).toMatchObject({ ok: true, sent: true });
     expect(calls.focus).toBe(0); // 不抢用户真实焦点
-    expect(commands.some((c) => c.method === 'Emulation.setFocusEmulationEnabled'
-      && c.params && c.params.enabled === true)).toBe(true);
-    expect(commands.some((c) => c.method === 'Input.dispatchKeyEvent')).toBe(true);
+    expect(calls.emulatedFocus).toEqual([1]); // 走 existing PageManager 策略
   });
 
   it('AI-14 富文本输入框返回 need_type 时用 webContents.insertText 可信写入并继续发送', async () => {
