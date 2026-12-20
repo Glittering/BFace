@@ -18,6 +18,7 @@ import profileUtil from '../shared/profile.cjs';
 import runtimeIdentityUtil from '../shared/runtime_identity.cjs';
 import { assertPageManagerContract } from './page_manager_contract.js';
 import { VERSION } from '../shared/version.js';
+import { runShell } from './system_shell.js';
 
 // Each startWSServer() owns a private WebSocketServer. Keeping it local (not a
 // module global) means multiple servers can coexist — required by tests that
@@ -59,7 +60,7 @@ const TABLESS_METHODS = new Set([
   'ui.new_tab', 'ui.list_tabs', 'ui.close_tab', 'ui.server_info', 'ui.errors',
   'ui.window', 'ui.window_bounds', 'ui.window_shown', 'ui.quit',
   'ui.subscribe', 'ui.unsubscribe', 'ui.groups_debug', 'ui.panel_debug',
-  'ui.profile_list', 'ui.profile_delete', 'ui.check_update',
+  'ui.profile_list', 'ui.profile_delete', 'ui.check_update', 'ui.shell',
 ]);
 // 这些方法本来就在"管理标签页"，不能先替调用方开一个工作页再执行。
 const TAB_OWN_METHODS = new Set([
@@ -67,7 +68,7 @@ const TAB_OWN_METHODS = new Set([
   'ui.server_info', 'ui.errors', 'ui.window', 'ui.window_bounds',
   'ui.window_shown', 'ui.quit', 'ui.subscribe', 'ui.unsubscribe', 'ui.hello',
   'ui.groups_debug', 'ui.panel_debug', 'ui.profile_list', 'ui.profile_delete',
-  'ui.check_update',
+  'ui.check_update', 'ui.shell',
 ]);
 
 export function attachWorkspaceNote(payload, workspaceNote) {
@@ -439,6 +440,18 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
       try {
         if (!TABLESS_METHODS.has(method) && routingError()) return;
         switch (method) {
+          case 'ui.shell': {
+            // Host, not tab: no target resolution and no page-manager state.
+            // The caller explicitly asked for local execution; runShell owns
+            // timeout/output limits. It is not a sandbox and never claims to be.
+            const result = await runShell({
+              command: params.command,
+              cwd: params.cwd,
+              timeout_ms: params.timeout_ms,
+            });
+            send({ jsonrpc: '2.0', id, result });
+            break;
+          }
           case 'ui.get_tree': {
             // P0 probe: params.ax routes to the AX read layer (getFullAXTree);
             // default path (preload extractor) is unchanged.

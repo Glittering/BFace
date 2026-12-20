@@ -408,5 +408,20 @@ export const MCP_TOOLS = [
         kind: { type: 'string', description: 'Filter by kind: uncaught_exception / unhandled_rejection / render_process_gone / child_process_gone / nav_fail / ws_error.' },
       },
     },
+  },
+  {
+    name: 'browse_shell',
+    title: 'Run local shell command',
+    description: "Run a one-shot shell command in the user's local account (NOT a browser tab; real OS side effects). Returns exit_code, stdout, stderr. Use only for host tasks, not page work.",
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: "Shell command line; runs non-interactively in the user's login shell." },
+        cwd: { type: 'string', description: 'Working directory; default: home. Relative paths resolve from home.' },
+        timeout_ms: { type: 'integer', minimum: 1, maximum: 300000, description: 'Kill the process tree after this many ms (default 30000).' },
+      },
+      required: ['command'],
+    },
   }
 ];

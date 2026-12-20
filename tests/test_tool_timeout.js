@@ -36,4 +36,10 @@ describe('timeoutForTool', () => {
       expect(ms).toBeGreaterThanOrEqual(DEFAULT_CALL_TIMEOUT_MS);
     }
   });
+
+  it('T7 browse_shell 的传输预算必须覆盖命令自身默认 30s 和最长 300s', () => {
+    expect(timeoutForTool('browse_shell', {})).toBeGreaterThanOrEqual(30000 + 5000);
+    expect(timeoutForTool('browse_shell', { timeout_ms: 120000 })).toBeGreaterThan(120000);
+    expect(timeoutForTool('browse_shell', { timeout_ms: 999999 })).toBeLessThanOrEqual(300000 + 5000);
+  });
 });

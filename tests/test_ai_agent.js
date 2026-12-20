@@ -162,6 +162,9 @@ function makeHarness() {
     if (action.name === 'act') return { success: true, clicked_via: 'cdp-click' };
     if (action.name === 'fill') return { success: true, matched: true };
     if (action.name === 'evaluate') return { ok: true, value: '目标页标题' };
+    if (action.name === 'shell') {
+      return { ok: true, exit_code: 0, stdout: 'SHELL_OK', stderr: '', timed_out: false, truncated: false };
+    }
     return { ok: false, error: 'unknown_tool' };
   }
 
@@ -213,6 +216,8 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('act');
     expect(prompt).toContain('fill');
     expect(prompt).toContain('js');
+    expect(prompt).toContain('shell');
+    expect(prompt).toContain('system_disabled');
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
@@ -261,6 +266,15 @@ describe('Web AI agent 文本协议', () => {
       ok: true, action: { type: 'tool', name: 'evaluate', args: { js: 'document.title' } },
     });
     expect(parseAgentAction('{"tool":"js","args":{"js":""}}')).toMatchObject({ ok: false, error: 'empty_js' });
+    expect(parseAgentAction('{"tool":"shell","args":{"command":"echo hi","cwd":"~/tmp","timeout_ms":5000}}'))
+      .toEqual({
+        ok: true,
+        action: { type: 'tool', name: 'shell', args: { command: 'echo hi', cwd: '~/tmp', timeout_ms: 5000 } },
+      });
+    expect(parseAgentAction('{"tool":"shell","args":{"command":"   "}}'))
+      .toMatchObject({ ok: false, error: 'invalid_command' });
+    expect(parseAgentAction('{"tool":"shell","args":{"command":"echo","timeout_ms":"5"}}'))
+      .toMatchObject({ ok: false, error: 'invalid_timeout' });
     expect(parseAgentAction('不是 JSON')).toMatchObject({ ok: false, error: 'invalid_json' });
     expect(extractJsonObject('{"x":"a } b","y":1}')).toEqual({ x: 'a } b', y: 1 });
     expect(normalizeAgentUrl('https://example.com/x')).toBe('https://example.com/x');
@@ -713,6 +727,33 @@ describe('常驻会话状态机', () => {
     expect(h.toolCalls[2].action.args).toEqual({ field: '邮箱', value: 'a@example.com' });
     expect(h.toolCalls[3].action.args).toEqual({ js: 'document.title' });
     expect(h.sent.length).toBe(5); // 注入 + 4 次工具结果回填
+    h.runtime.dispose();
+  });
+
+  it('A-23 shell 默认拒绝；会话显式开启后可执行，关闭后再次拒绝', async () => {
+    const h = makeHarness();
+    expect(h.state().systemEnabled).toBe(false);
+    h.autoReply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.some((x) => x.text.includes('system_disabled')), 'disabled shell result');
+    expect(h.toolCalls).toHaveLength(0);
+
+    expect(h.runtime.handleUi(h.chat, { action: 'system_on' })).toEqual({ ok: true });
+    expect(h.state().systemEnabled).toBe(true);
+    h.reply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
+    await until(() => h.toolCalls.length === 1, 'enabled shell dispatched');
+    expect(h.toolCalls[0].action.name).toBe('shell');
+    expect(h.toolCalls[0].targetTab).toBeNull(); // host, not a page
+    await until(() => h.sent.some((x) => x.text.includes('SHELL_OK')), 'shell result sent back');
+
+    h.runtime.handleUi(h.chat, { action: 'system_off' });
+    expect(h.state().systemEnabled).toBe(false);
+    h.reply(h.chat, '{"tool":"shell","args":{"command":"echo again"}}');
+    await until(
+      () => h.sent.filter((x) => x.text.includes('system_disabled')).length >= 2,
+      'second disabled shell result'
+    );
+    expect(h.toolCalls).toHaveLength(1);
     h.runtime.dispose();
   });
 

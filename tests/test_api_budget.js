@@ -56,8 +56,12 @@ const ROOT = join(HERE, '..');
 // 结论：**本项目 tool schema 的成本地板大约在 16KB / 4.4k token。**
 // 想再往下只有一个办法 —— 减少每个工具承载的能力（拆或删功能），那是产品决策，
 // 不是重构。别为了数字好看去砍描述。
+//   2026-12-20 实测 17,691 B / 上限设 17,800 / 18 个工具
+//      + browse_shell（756 B）：用户要的本机 shell 单一通用原语，复用 OS shell，
+//      不内建桌面动作、不做插件系统。按规则说明涨价理由：有意的新能力面，
+//      不是文案回退；没有挖其他工具语义来换数字。
 const BUDGET = {
-  totalBytes: 17_200,
+  totalBytes: 17_800,
   maxToolBytes: 4_200,
   maxTopLevelParams: 14,
   maxTools: 18,

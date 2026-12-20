@@ -220,4 +220,27 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(controller).toBeTruthy();
     controller.destroy();
   });
+
+  it('UI-6 本机命令开关默认关，只发送 system_on/system_off，不发送命令内容', () => {
+    const { dom, fake, mounted } = makeUi();
+    click(dom, mounted.elements.trigger);
+    expect(mounted.elements.systemToggle.textContent).toBe('本机命令：关闭');
+    expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(mounted.elements.systemToggle.title).toContain('用户权限');
+
+    click(dom, mounted.elements.systemToggle);
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_on' } });
+    fake.emit('ai:agent-ui-state', {
+      providerId: 'doubao', listening: true, injected: true, busy: false,
+      steps: 1, toolCalls: 1, systemEnabled: true, status: '监听中',
+      target: null, targetCount: 0,
+    });
+    expect(mounted.elements.systemToggle.textContent).toBe('本机命令：已开启');
+    expect(mounted.elements.systemToggle.classList.contains('is-on')).toBe(true);
+    expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('true');
+
+    click(dom, mounted.elements.systemToggle);
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_off' } });
+    mounted.destroy();
+  });
 });

@@ -6,7 +6,7 @@ import { MCP_TOOLS } from '../src/main/mcp_tools.js';
 describe('MCP tool list (token-cost guard)', () => {
   const names = MCP_TOOLS.map((t) => t.name);
 
-  it('keeps exactly 17 tools', () => {
+  it('keeps exactly 18 tools', () => {
     // browse_subscribe 与 browse_network_body 已换出：
     // - browse_subscribe：MCP 路径收不到 server→client 通知（mcp_ws.js 丢弃无 id
     //   的推送），订阅对它毫无作用；且网络采集已改为默认开启，它"启动采集"的
@@ -56,7 +56,12 @@ describe('MCP tool list (token-cost guard)', () => {
     //   - browse_quit：浏览器是所有 agent/人共用的守护实例，普通客户端没有
     //     生命周期所有权。一个 agent 退出就关整个浏览器＝下一个 agent 又得
     //     起一个新的，还会打断别人。停止只走人类显式命令 `bface stop`。
-    expect(MCP_TOOLS).toHaveLength(17);
+    // 17 → 18（2026-12-20，有意变更）：
+    //   + browse_shell：本机 shell。不是浏览器能力的补丁，也不是插件市场：
+    //     它是用户要的“本机操作”的唯一通用原语，复用 OS shell；超时/输出
+    //     上限由执行器负责。BFace 内建的豆包 Web AI 另有会话级授权，
+    //     不因为工具出现在 MCP 清单里就获得本机权限。
+    expect(MCP_TOOLS).toHaveLength(18);
   });
 
   it('新增的两个工具都保持精简描述（护栏：描述长度是每轮都要付的成本）', () => {
@@ -225,8 +230,10 @@ describe('MCP tool list (token-cost guard)', () => {
   it('不暴露共享浏览器的生命周期（没有 destructive quit 工具）', () => {
     const destructive = MCP_TOOLS.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
     // 合并的语义代价：browse_tabs 里 close 是破坏性的，但同一个工具也做 list，
-    // 只能整体标 false，把破坏性写在 description 里。代价记在这里，别忘。
-    expect(destructive).toEqual([]);
+    // 只能整体标 false，把破坏性写在 description 里。
+    // 2026-12-20：browse_shell 是本机命令，真实执行任意副作用，必须如实标
+    // destructive；同时仍没有共享浏览器 quit 工具。
+    expect(destructive).toEqual(['browse_shell']);
   });
 
   it('触达远程页面的工具标 openWorld，纯本地生命周期/标签管理不标', () => {
@@ -235,6 +242,7 @@ describe('MCP tool list (token-cost guard)', () => {
     expect(open.has('browse_act')).toBe(true);
     expect(open.has('browse_evaluate')).toBe(true);
     expect(open.has('browse_tabs')).toBe(false);
+    expect(open.has('browse_shell')).toBe(true); // 能访问网络/任意本机资源
   });
 });
 

@@ -102,7 +102,7 @@ through the OS accessibility layer, so no JS event reaches the page and a save p
 value. Register it, then **start a new session** — tool lists are fixed at session start.
 If the client does not inherit a shell PATH, use an absolute `command` (e.g.
 `/opt/homebrew/bin/npx`). Verify by asking the agent to list browser tools: it should see
-18 `browse_*` tools including `browse_fill`.
+18 `browse_*` tools including `browse_fill` and `browse_shell`.
 
 Add this to the client config (Claude Desktop config, `~/.cursor/mcp.json`, project `.mcp.json`,
 Cline, etc.):
@@ -141,7 +141,7 @@ call can take longer if the engine download hasn't happened yet — the progress
 A long-lived shared window is also fine — run the `start` command manually; a second launch only
 focuses the existing window (single instance lock).
 
-## The 17 tools
+## The 18 tools
 
 - `browse_navigate` — load a URL in your tab or the given tab.
 - `browse_get_tree` — semantic tree + context (modals, toasts, required-field
@@ -166,6 +166,12 @@ focuses the existing window (single instance lock).
   L1 structured data / L2 semantic tree / L3 pointer gestures.
 - `browse_evaluate` — JS **expression** in page context; 5000-char cap;
   `process.` / `require` / `child_process` are rejected.
+- `browse_shell` — **NOT a page tool**: one-shot local shell command with the
+  user's OS permissions. `{command, cwd?}` (`cwd` defaults to home) and
+  `timeout_ms` (default 30000, max 300000). It has real, irreversible side
+  effects; there is no command allowlist. Ignore it for website work. The
+  in-browser Web AI cannot call it until the user enables the per-session
+  system toggle in the panel.
 - `browse_scroll` — document scrolling only; use `act {action:"wheel"}` on
   infinite-canvas apps.
 - `browse_wait` — poll until `button_enabled` / `modal_appeared` /

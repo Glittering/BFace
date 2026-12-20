@@ -1,5 +1,7 @@
 import { sendAiPrompt } from './ai_ask.js';
 import aiProviders from '../shared/ai_providers.cjs';
+import { MAX_SHELL_COMMAND_LENGTH } from '../shared/shell_limits.js';
+import { runShell } from './system_shell.js';
 
 const DEFAULT_POLL_MS = 300;
 const DEFAULT_SEND_TIMEOUT_MS = 30000;
@@ -55,6 +57,7 @@ export function buildAgentPrompt(provider, goal) {
     'action 支持 click/type/setContent/clear/paste/select/focus/hover/scroll_to/submit/toggle/get_value/press/wheel/upload/drag/stroke；type/setContent/clear/paste 传 text，select 传 value，press 传 key，wheel 传 dx/dy，upload 传 file，drag/stroke 传 points；',
     'fill 按可见字段名填写并回读，不提交：{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}；',
     'js 执行页面 JS 表达式（≤5000 字符）：{"tool":"js","args":{"js":"document.title"}}；只有 get_tree/act/fill 做不到时才用；',
+    'shell 在本机执行一条命令（用户权限；不是网页；cwd 默认主目录，timeout_ms 默认 30000）：{"tool":"shell","args":{"command":"..."}}；仅当用户在本会话面板开启「系统操作」后可用，关闭时会返回 system_disabled；',
     'open_url(url) 在同组新开一个后台标签页并设为当前工作页，原页面保留；',
     'navigate(url) 在当前工作页跳转（会替换当前页，只有确定要替换时才用）；',
     'switch_tab(tab_id) 切换 BFace 的当前工作页，只改工作游标，不改变用户眼前的标签；',
@@ -190,6 +193,21 @@ export function parseAgentAction(text) {
     const nextArgs = { js };
     if (typeof args.frame_ref === 'string' && args.frame_ref) nextArgs.frame_ref = args.frame_ref;
     return { ok: true, action: { type: 'tool', name: 'evaluate', args: nextArgs } };
+  }
+  if (obj.tool === 'shell') {
+    const command = typeof args.command === 'string' ? args.command : '';
+    if (!command.trim()) return { ok: false, error: 'invalid_command' };
+    if (command.length > MAX_SHELL_COMMAND_LENGTH) return { ok: false, error: 'command_too_long' };
+    const nextArgs = { command };
+    if (args.cwd !== undefined && args.cwd !== null) {
+      if (typeof args.cwd !== 'string') return { ok: false, error: 'invalid_cwd' };
+      if (args.cwd.trim()) nextArgs.cwd = args.cwd.trim();
+    }
+    if (args.timeout_ms !== undefined && args.timeout_ms !== null) {
+      if (!Number.isInteger(args.timeout_ms)) return { ok: false, error: 'invalid_timeout' };
+      nextArgs.timeout_ms = args.timeout_ms;
+    }
+    return { ok: true, action: { type: 'tool', name: 'shell', args: nextArgs } };
   }
   if (obj.tool === 'final') {
     const answer = typeof args.text === 'string' ? args.text.trim() : '';
@@ -453,6 +471,7 @@ export async function executeAgentTool(pageManager, targetTab, action) {
   if (action.name === 'act') return runAgentAct(pageManager, targetTab, action.args);
   if (action.name === 'fill') return runAgentFill(pageManager, targetTab, action.args);
   if (action.name === 'evaluate') return runAgentEvaluate(pageManager, targetTab, action.args);
+  if (action.name === 'shell') return runShell(action.args);
   if (action.name === 'open_url' || action.name === 'navigate') {
     if (!liveWebContents(pageManager, targetTab)) return { ok: false, error: 'tab_closed' };
     try {
@@ -586,6 +605,7 @@ export function createAiAgentRuntime(options = {}) {
       busy: !!(s && s.busy),
       steps: s ? s.steps : 0,
       toolCalls: s ? s.toolCalls : 0,
+      systemEnabled: !!(s && s.systemEnabled),
       status: s ? s.statusText : '未监听',
       target: target ? { id: target.id, title: target.title, url: target.url } : null,
       targetCount: count,
@@ -623,6 +643,7 @@ export function createAiAgentRuntime(options = {}) {
       openedTabs: new Set(),
       steps: 0,
       toolCalls: 0,
+      systemEnabled: false,
       busy: false,
       epoch: 0,
       loop: null,
@@ -798,6 +819,12 @@ export function createAiAgentRuntime(options = {}) {
     if (action.name === 'switch_tab') return switchSessionTab(s, action.args && action.args.tabId);
     if (action.name === 'open_url') return openSessionTab(s, action.args.url, epoch);
     if (action.name === 'close_tab') return closeSessionTab(s, action.args && action.args.tabId);
+    if (action.name === 'shell') {
+      // The chat model reads untrusted pages. This explicit per-session switch
+      // is the trust boundary; there is no command-content heuristic to fool.
+      if (!s.systemEnabled) return { ok: false, error: 'system_disabled' };
+      return runTool(null, action);
+    }
     if (action.name === 'read_page' || action.name === 'navigate'
       || action.name === 'get_tree' || action.name === 'act'
       || action.name === 'fill' || action.name === 'evaluate') {
@@ -1071,6 +1098,15 @@ export function createAiAgentRuntime(options = {}) {
     return { ok: true };
   }
 
+  function setSystemEnabled(tabId, enabled) {
+    const provider = providerForTab(tabId);
+    if (!provider) return { ok: false, error: 'not_agent_chat' };
+    const s = ensureSession(tabId, provider);
+    s.systemEnabled = enabled === true;
+    pushState(tabId);
+    return { ok: true };
+  }
+
   function handleUi(tabId, payload) {
     const action = payload && typeof payload === 'object' ? String(payload.action || '') : String(payload || '');
     if (tabId === null || tabId === undefined) return { ok: false, error: 'not_a_tab' };
@@ -1083,6 +1119,8 @@ export function createAiAgentRuntime(options = {}) {
     if (action === 'listen_on' || (action === 'toggle' && payload && payload.desired === true)) return startListening(tabId);
     if (action === 'listen_off' || (action === 'toggle' && payload && payload.desired === false)) return stopListening(tabId);
     if (action === 'next_target') return nextTarget(tabId);
+    if (action === 'system_on') return setSystemEnabled(tabId, true);
+    if (action === 'system_off') return setSystemEnabled(tabId, false);
     return { ok: false, error: 'unknown_action' };
   }
 
