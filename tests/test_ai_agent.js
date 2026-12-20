@@ -218,6 +218,13 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('js');
     expect(prompt).toContain('shell');
     expect(prompt).toContain('system_disabled');
+    // 2026-12-20：用户要本机 shell 时，豆包自带了云沙箱 shell，首版提示还说
+    // “只有操作浏览器才输出 JSON”，结果真实会话 steps=0，它没调用 BFace。
+    // shell 是 BFace 工具，不是“非浏览器任务”；本机命令开关名与面板一致。
+    expect(prompt).toContain('需要调用下面任一 BFace 工具');
+    expect(prompt).toContain('本机命令');
+    expect(prompt).toContain('不要改用其他执行环境或云端沙箱');
+    expect(prompt).not.toContain('只有需要操作浏览器时才输出 JSON');
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
