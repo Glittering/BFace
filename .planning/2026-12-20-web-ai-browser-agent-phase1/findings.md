@@ -82,3 +82,21 @@
   open_url 当成新调用执行，实际复现过）。
 - 发送后站点会清空 ProseMirror；`window.__aiBrowserAsk` 的旧条目必须检测编辑器
   实际文本，否则二次注入相同提示词不填也不发。修复后实测再次点击注入成功。
+
+## 2026-12-20 Phase 9：同组目标 + 豆包标题栏按钮
+
+- 豆包标题栏实测 DOM：侧栏开时左侧按钮是
+  `button[data-testid="siderbar_close_btn"]`；收起后同一位置换成
+  `button[data-testid="siderbar_closed_status_btn"]`。旁边的新建是
+  `button[data-testid="create_conversation_button"]`，但**侧栏里也有同名 testid**，
+  必须排除 `[data-testid="sidebar-skills"]` 下的那个。
+- 标题栏整行是 `class` 含 `h-header-height` 的 flex；左按钮组的容器带
+  `overflow-hidden`。把展开面板嵌在左按钮组里会被裁掉；“新建”按钮的父父节点是
+  左组，左组的父节点就是标题栏，host 应插在**左组之后、标题栏直接子级**。
+- 侧栏收起/展开时，标题栏会重渲染：旧 host 会被移除、左侧内容整体左移
+  （create x=336→56，host x=376→96）；MutationObserver 需要在每次重排后把同一个
+  host 重插到新左组后面，保留监听面板打开状态。
+- `pageManager.listTabs()` 每行有 `group`，`pageManager.groupOfTab(tabId)` 可查
+  当前组；普通是 `human`，无痕是 `private:N`，还有 `user:N` 和 `agent:<sid>`。
+  目标页选择现在只筛“同 group 且不是 provider chat”的 tab，候选空就返回 null，
+  不从别的组补。

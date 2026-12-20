@@ -123,3 +123,23 @@
   豆包账号，会话在服务端共享；在加 `isLoading` 守卫前的复现中，误把用户给的记录
   里未回填的旧 open_url 当成新调用，向该真实记录追加了几轮东方财富工具回填。
   修复后已阻止此类旧记录执行（A-13 与源码重放验证）。未删除/改动原记录来掩盖。
+
+### Phase 9：同组目标 + 标题栏入口（用户反馈）
+- 用户指出：普通标签页的调用应该只操作普通标签，无痕组应只在本组操作；
+  右下悬浮控件挡内容，想放到豆包标题栏“收起/展开侧栏 + 新建”的右边。
+- `ai_agent.js` 的 `targetCandidates` 加 `tab.group === pageManager.groupOfTab(chatTab)`
+  过滤；最近的 recentActive 仍按时间优先，但只在该组内选。没有同组可用页时
+  target 为 null（UI 显示“未找到可操作页”），绝不从其他组/无痕组回退。
+- `ai_agent_ui.cjs` 从 fixed 右下 258px 卡片改成标题栏内的 32px 高按钮：
+  `<B> BFace 双面 • 未监听`，默认关闭面板，点一下才展开；面板绝对定位在按钮下方
+  （标题栏直接子级，不会左组 overflow-hidden 裁切）；点外部/Escape 收起。
+- 锚点是 topbar 的 `[data-testid=create_conversation_button]`（排除 sidebar-skills 内
+  同名按钮），host 插在其左组之后的 header 直接子位置。MutationObserver 在 React
+  重排、侧栏收起/展开后把 host 挂回；非豆包 host 不安装 observer。
+- 单测：新增 A-14 group 隔离（human 不选 private；private 只选 private；无同组
+  候选时为 null）、UI-1 位置/不 fixed、UI-3 外部/Escape 关闭、UI-4 重排自动挂回。
+  全量 157 files / 2631 tests 通过（/tmp/bface-agent-phase9-full-1.log）。
+- 构建安装后真实检查：安装版标题栏 host 位于 x=376,y=8 宽163，紧贴 create 右侧；
+  点击展开面板、面板未被裁切；侧栏收起/展开后 host 跟着移动（x96↔376）仍挂回；
+  未在记录页触发任何注入。最后恢复两个标签：记录 active，同花顺同组 target，
+  状态为未监听、injected=false、steps=0。
