@@ -34,6 +34,7 @@ function makeHarness() {
   const repliesByTab = new Map();
   const autoByTab = new Map();
   const messageIdsByTab = new Map();
+  const groupByTab = new Map();
   const sent = [];
   const toolCalls = [];
   const notes = [];
@@ -58,7 +59,7 @@ function makeHarness() {
     };
   }
 
-  function addTab(url, title = '测试页') {
+  function addTab(url, title = '测试页', group = 'human') {
     const id = ++nextTabId;
     const wc = makeWc();
     wc._setURL(url);
@@ -67,6 +68,7 @@ function makeHarness() {
     repliesByTab.set(id, []);
     autoByTab.set(id, []);
     messageIdsByTab.set(id, new Set());
+    groupByTab.set(id, group);
     return id;
   }
 
@@ -81,12 +83,12 @@ function makeHarness() {
       title: view.webContents.getTitle(),
       url: view.webContents.getURL(),
       active: pageManager.activeTab === id,
-      group: 'human',
+      group: groupByTab.get(id) || 'human',
     })),
-    groupOfTab: () => 'human',
+    groupOfTab: (id) => groupByTab.get(id) || 'human',
     setActive: (id) => { pageManager.activeTab = id; return true; },
-    newTabInGroup: (_group, url) => {
-      const id = addTab(url, '豆包');
+    newTabInGroup: (group, url) => {
+      const id = addTab(url, '豆包', group || 'human');
       pageManager.activeTab = id;
       return id;
     },
@@ -158,6 +160,8 @@ function makeHarness() {
     toolCalls,
     notes,
     addTab,
+    groupOf: (tabId) => groupByTab.get(tabId) || 'human',
+    setGroup: (tabId, group) => groupByTab.set(tabId, group),
     reply,
     autoReply,
     setMessageIds: (tabId, ids) => { messageIdsByTab.set(tabId, new Set(ids)); },
@@ -427,6 +431,31 @@ describe('常驻会话状态机', () => {
     await until(() => h.toolCalls.length === 1, 'new post-switch reply');
     expect(h.toolCalls[0].action.name).toBe('read_page');
     h.runtime.dispose();
+  });
+
+  it('A-14 只选聊天 tab 同组的目标页；普通组不碰无痕组，同组没有目标也不回退', async () => {
+    const h = makeHarness();
+    const privateTarget = h.addTab('https://private.test/', '私密页', 'private:1');
+    const privateChat = h.addTab('https://www.doubao.com/chat/private-a', '豆包私密', 'private:1');
+
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'normal prompt');
+    expect(h.state().target.id).toBe(h.target);
+    h.runtime.stopListening(h.chat);
+
+    h.runtime.startListening(privateChat);
+    await until(() => h.sent.some((x) => x.tabId === privateChat), 'private prompt');
+    expect(h.state(privateChat).target.id).toBe(privateTarget);
+    expect(h.state(privateChat).targetCount).toBe(1);
+
+    const h2 = makeHarness();
+    h2.setGroup(h2.target, 'private:1'); // 只有别的组有可操作页
+    h2.runtime.startListening(h2.chat);
+    await until(() => h2.sent.length === 1, 'human prompt');
+    expect(h2.state().target).toBeNull();
+    expect(h2.state().targetCount).toBe(0);
+    h.runtime.dispose();
+    h2.runtime.dispose();
   });
 
   it('A-11 空目标不会开标签；主进程 agent 分支不再用全局 aiAskRun 取消会话', () => {

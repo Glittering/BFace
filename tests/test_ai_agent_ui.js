@@ -1,10 +1,25 @@
-// tests/test_ai_agent_ui.js — 豆包页面里的 BFace 注入/监听控件（纯 DOM，不起 Electron）。
+// tests/test_ai_agent_ui.js — 豆包标题栏里的 BFace 注入/监听入口（纯 DOM，不起 Electron）。
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 const ui = nodeRequire('../src/preload/ai_agent_ui.cjs');
+
+const HEADER_HTML = (
+  '<div data-testid="sidebar-skills">' +
+    '<button type="button" data-testid="create_conversation_button">侧栏新建</button>' +
+  '</div>' +
+  '<div class="h-header-height" id="chat-header">' +
+    '<div class="header-left" id="header-left">' +
+      '<button type="button" data-testid="siderbar_close_btn">收起侧栏</button>' +
+      '<span class="contents"><button type="button" data-testid="create_conversation_button">新建</button></span>' +
+    '</div>' +
+    '<div class="header-center">标题</div>' +
+    '<div class="header-right"></div>' +
+  '</div>' +
+  '<main>豆包</main>'
+);
 
 function makeIpc() {
   const listeners = new Map();
@@ -30,7 +45,7 @@ function makeIpc() {
 }
 
 function makeUi(url = 'https://www.doubao.com/chat/conv-a') {
-  const dom = new JSDOM('<body><main>豆包</main></body>', { url, runScripts: 'dangerously' });
+  const dom = new JSDOM('<body>' + HEADER_HTML + '</body>', { url, runScripts: 'dangerously' });
   const fake = makeIpc();
   const mounted = ui.createAiAgentUi({
     doc: dom.window.document,
@@ -40,34 +55,60 @@ function makeUi(url = 'https://www.doubao.com/chat/conv-a') {
   return { dom, fake, mounted };
 }
 
-describe('豆包页内 BFace 控件', () => {
-  it('UI-1 只挂一处、ShadowRoot 关闭，初始按钮和 hello 协议可见', () => {
+function click(dom, el) {
+  el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, composed: true }));
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(check, timeoutMs = 600) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (check()) return;
+    await wait(10);
+  }
+  throw new Error('timeout waiting for condition');
+}
+
+describe('豆包标题栏内 BFace 控件', () => {
+  it('UI-1 按钮挂在标题栏两个按钮右边，默认只占标题栏位置，不开浮层', () => {
     const { dom, fake, mounted } = makeUi();
+    const doc = dom.window.document;
     expect(mounted).toBeTruthy();
-    expect(dom.window.document.querySelectorAll('#__bface_agent_ui__')).toHaveLength(1);
+    expect(doc.querySelectorAll('#__bface_agent_ui__')).toHaveLength(1);
     expect(mounted.host.shadowRoot).toBeNull(); // 页面脚本不能穿透控件
-    expect(mounted.shadow.querySelector('.name').textContent).toBe('BFace 双面');
-    expect(mounted.elements.inject.textContent).toBe('注入提示词');
-    expect(mounted.elements.toggle.textContent).toBe('开始监听');
-    expect(mounted.elements.status.textContent).toBe('未监听');
+    expect(mounted.host.parentElement.id).toBe('chat-header');
+    expect(mounted.host.previousElementSibling.id).toBe('header-left');
+    expect(mounted.host.nextElementSibling.className).toBe('header-center');
+
+    const style = mounted.shadow.querySelector('style').textContent;
+    expect(style).not.toMatch(/position:\s*fixed/); // 不再悬浮挡正文
+    expect(mounted.elements.trigger.textContent).toContain('BFace 双面');
+    expect(mounted.elements.chip.textContent).toBe('未监听');
+    expect(mounted.elements.panel.hidden).toBe(true);
+    expect(mounted.elements.trigger.getAttribute('aria-expanded')).toBe('false');
     expect(fake.sent).toContainEqual({ channel: 'ai:agent-ui', payload: { action: 'hello' } });
 
-    // 同一文档再次创建不会挂第二份。
-    const again = ui.createAiAgentUi({
-      doc: dom.window.document, ipc: fake.ipc, providerId: 'doubao',
-    });
-    expect(again).toBeNull();
-    expect(dom.window.document.querySelectorAll('#__bface_agent_ui__')).toHaveLength(1);
+    // 侧栏里的同名“新建”不会被选成锚点，标题栏仍只挂一份。
+    expect(doc.querySelectorAll('#__bface_agent_ui__')).toHaveLength(1);
+    expect(ui.createAiAgentUi({
+      doc, ipc: fake.ipc, providerId: 'doubao',
+    })).toBeNull();
     mounted.destroy();
   });
 
-  it('UI-2 注入/开始/停止都只通过主进程；主进程状态更新改按钮和状态文本', () => {
+  it('UI-2 点标题栏按钮才展开；注入/开始/停止/换目标只通过主进程发意图', () => {
     const { dom, fake, mounted } = makeUi();
-    const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, composed: true }));
+    expect(mounted.elements.panel.hidden).toBe(true);
+    click(dom, mounted.elements.trigger);
+    expect(mounted.elements.panel.hidden).toBe(false);
+    expect(mounted.elements.trigger.getAttribute('aria-expanded')).toBe('true');
 
-    click(mounted.elements.inject);
+    click(dom, mounted.elements.inject);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'inject' } });
-    click(mounted.elements.toggle);
+    expect(mounted.elements.panel.hidden).toBe(false); // 点击面板内动作不会把自己关掉
+
+    click(dom, mounted.elements.toggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'listen_on' } });
 
     fake.emit('ai:agent-ui-state', {
@@ -77,6 +118,7 @@ describe('豆包页内 BFace 控件', () => {
       targetCount: 2,
     });
     expect(mounted.elements.chip.textContent).toBe('监听中');
+    expect(mounted.elements.trigger.classList.contains('is-live')).toBe(true);
     expect(mounted.elements.toggle.textContent).toBe('停止监听');
     expect(mounted.elements.toggle.getAttribute('aria-pressed')).toBe('true');
     expect(mounted.elements.inject.textContent).toBe('再次注入');
@@ -85,51 +127,66 @@ describe('豆包页内 BFace 控件', () => {
     expect(mounted.elements.steps.textContent).toBe('已处理 3 步');
     expect(mounted.elements.switch.hidden).toBe(false);
 
-    click(mounted.elements.toggle);
+    click(dom, mounted.elements.toggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'listen_off' } });
-    click(mounted.elements.switch);
+    click(dom, mounted.elements.switch);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'next_target' } });
     mounted.destroy();
   });
 
-  it('UI-3 折叠不会发 IPC；再次点开恢复，状态和错误仍显示', () => {
-    const { fake, mounted } = makeUi();
-    expect(mounted.elements.card.classList.contains('is-collapsed')).toBe(false);
-    mounted.elements.fold.click();
-    expect(mounted.elements.card.classList.contains('is-collapsed')).toBe(true);
-    expect(mounted.elements.fold.getAttribute('aria-expanded')).toBe('false');
-    expect(fake.sent.at(-1).payload.action).toBe('hello'); // fold 没发任何动作
+  it('UI-3 点击外部或 Escape 关闭展开面板；忙碌状态仍显示在标题栏 chip', () => {
+    const { dom, fake, mounted } = makeUi();
+    click(dom, mounted.elements.trigger);
+    expect(mounted.elements.panel.hidden).toBe(false);
+    click(dom, dom.window.document.body);
+    expect(mounted.elements.panel.hidden).toBe(true);
+    expect(mounted.elements.trigger.getAttribute('aria-expanded')).toBe('false');
+
+    click(dom, mounted.elements.trigger);
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(mounted.elements.panel.hidden).toBe(true);
 
     mounted.setState({
       providerId: 'doubao', listening: true, injected: true, busy: true,
       steps: 1, status: '监听出错：timeout', target: null, targetCount: 0,
     });
-    expect(mounted.elements.card.classList.contains('is-busy')).toBe(true);
-    expect(mounted.elements.status.textContent).toContain('监听出错');
+    expect(mounted.elements.chip.textContent).toBe('处理中');
+    expect(mounted.elements.trigger.classList.contains('is-busy')).toBe(true);
+    expect(mounted.elements.trigger.title).toContain('监听出错');
     expect(mounted.elements.target.textContent).toBe('未找到可操作页');
-    mounted.elements.fold.click();
-    expect(mounted.elements.card.classList.contains('is-collapsed')).toBe(false);
+    expect(fake.sent.at(-1).payload.action).toBe('hello'); // 以上都未发业务动作
     mounted.destroy();
   });
 
-  it('UI-4 install 只在豆包 chat 页面挂载；非聊天站不碰页面', () => {
+  it('UI-4 install 只在豆包 host 生效；标题栏重渲染删掉按钮后会自动挂回', async () => {
     const fake = makeIpc();
-    const doubao = new JSDOM('<body><main>豆包</main></body>', {
+    const doubao = new JSDOM('<body>' + HEADER_HTML + '</body>', {
       url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously',
     });
-    ui.installAiAgentUi({ win: doubao.window, doc: doubao.window.document, ipc: fake.ipc });
-    if (doubao.window.document.readyState === 'loading') {
-      doubao.window.document.dispatchEvent(new doubao.window.Event('DOMContentLoaded'));
+    const doc = doubao.window.document;
+    const controller = ui.installAiAgentUi({ win: doubao.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') {
+      doc.dispatchEvent(new doubao.window.Event('DOMContentLoaded'));
     }
-    expect(doubao.window.document.getElementById(ui.HOST_ID)).not.toBeNull();
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    expect(controller).toBeTruthy();
 
-    const example = new JSDOM('<body><main>Example</main></body>', {
-      url: 'https://example.com/', runScripts: 'dangerously',
+    // React 重建 header：旧 host 被移除，MutationObserver 会把它挂回新的左容器后。
+    const oldHeader = doc.getElementById('chat-header');
+    const fresh = doubao.window.document.createElement('div');
+    fresh.innerHTML = HEADER_HTML;
+    const newHeader = fresh.querySelector('#chat-header');
+    oldHeader.replaceWith(newHeader);
+    await until(() => !!newHeader.querySelector('#' + ui.HOST_ID), 1500);
+    expect(doc.querySelectorAll('#' + ui.HOST_ID)).toHaveLength(1);
+    controller.destroy();
+
+    const example = new JSDOM('<body>' + HEADER_HTML + '</body>', {
+      url: 'https://example.com/chat/conv-a', runScripts: 'dangerously',
     });
-    ui.installAiAgentUi({ win: example.window, doc: example.window.document, ipc: fake.ipc });
-    if (example.window.document.readyState === 'loading') {
-      example.window.document.dispatchEvent(new example.window.Event('DOMContentLoaded'));
-    }
+    expect(ui.installAiAgentUi({
+      win: example.window, doc: example.window.document, ipc: fake.ipc,
+    })).toBeNull();
     expect(example.window.document.getElementById(ui.HOST_ID)).toBeNull();
   });
 });

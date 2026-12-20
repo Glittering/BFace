@@ -318,7 +318,13 @@ export function createAiAgentRuntime(options = {}) {
   }
 
   function targetCandidates(chatTabId) {
-    return listTabsSafe().filter((tab) => tab.id !== chatTabId && isEligibleTarget(tab));
+    let chatGroup;
+    try {
+      chatGroup = typeof pageManager.groupOfTab === 'function' ? pageManager.groupOfTab(chatTabId) : undefined;
+    } catch (_) { chatGroup = undefined; }
+    return listTabsSafe().filter((tab) => tab.id !== chatTabId
+      && (chatGroup === undefined || tab.group === chatGroup)
+      && isEligibleTarget(tab));
   }
 
   function resolveTargetTab(chatTabId) {
