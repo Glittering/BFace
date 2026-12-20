@@ -296,3 +296,13 @@
   网络抓包 seq 846 的请求体确认新提示词已原样送达（不是漏提示词）。
 - 结论：该示例准确但不足以保证模型遵守；没有为此放宽解析或继续堆规则。
   已 listen_off + system_off；9229 关闭；npm start 保留。
+
+### Phase 19：invalid JSON 自动重试一次
+- 实现用户选的方案 2：invalid_json 时由 BFace 发一条带 JSON.parse 错误详情的
+  纠正消息，让模型只重新输出合法 JSON；一次后仍错就停。仅 JSON 语法错重试，
+  unknown_tool 等语义错误不重试；valid/chat/final/stop/inject/切对话复位标记。
+- A-24/25/26 新测 + 全量 **2655 tests** 全通过。
+- 重建安装、npm start（pid 67014），新对话 38460588803155458 实测：
+  同样“使用shell读项目”，最终 **steps=9 / toolCalls=6**，3 次 invalid_json 都自动
+  纠正成功，6 次 BFace shell 执行，最后给出项目概览。没有人工重发。
+  验收后 listen_off + system_off，9229 关闭，窗口仍可见且 focused。

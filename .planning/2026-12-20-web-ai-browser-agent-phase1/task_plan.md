@@ -149,6 +149,13 @@ Phase 15 (complete)
 - [x] 全量测试、构建安装、用 npm start 打开并确认
 - **Status:** complete
 
+### Phase 19: invalid JSON 自动重试一次（用户选方案 2）
+- [x] invalid_json 保留 parse 错误详情，BFace 发通用一次性纠正请求
+- [x] 一次后仍 invalid_json 就停；仅 JSON 语法错重试，语义错误不重试
+- [x] A-24/25/26 + 全量 158 files / 2655 tests
+- [x] 安装 + npm start + 真实豆包验证：3 次 invalid_json 都被修正，最终 6 次 shell 完成
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

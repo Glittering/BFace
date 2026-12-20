@@ -85,6 +85,11 @@ function buildToolResultMessage(step, name, result) {
     + '。请继续按原协议：需要调用工具就只输出一个 JSON 对象；不需要时正常回答或调用 final。';
 }
 
+function buildInvalidJsonRetryMessage(detail) {
+  const why = detail ? '（' + String(detail).replace(/\s+/g, ' ').slice(0, 180) + '）' : '';
+  return '上一条不是合法 JSON' + why + '，BFace 未执行。请只重新输出刚才的 JSON 工具调用，不要解释、不要 Markdown；JSON 字符串里的反斜杠必须转义，shell 的 \\( 要写成 \\\\(。';
+}
+
 export function extractJsonObject(text) {
   const source = String(text == null ? '' : text);
   for (let start = source.indexOf('{'); start >= 0; start = source.indexOf('{', start + 1)) {
@@ -136,7 +141,13 @@ export function normalizeAgentTabId(value) {
 
 export function parseAgentAction(text) {
   const obj = extractJsonObject(text);
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'invalid_json' };
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    let detail = '';
+    try { JSON.parse(String(text == null ? '' : text).trim()); } catch (e) {
+      detail = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 180);
+    }
+    return { ok: false, error: 'invalid_json', ...(detail ? { detail } : {}) };
+  }
   if (typeof obj.tool !== 'string') return { ok: false, error: 'invalid_json' };
   const rawArgs = obj.args !== undefined ? obj.args : obj.arguments;
   if (rawArgs !== undefined && (rawArgs === null || typeof rawArgs !== 'object' || Array.isArray(rawArgs))) {
@@ -230,7 +241,7 @@ export function parseListenableReply(text) {
   if (fence) candidate = fence[1].trim();
   else if (!(candidate.startsWith('{') && candidate.endsWith('}'))) return { kind: 'chat' };
   const parsed = parseAgentAction(candidate);
-  if (!parsed.ok) return { kind: 'invalid', error: parsed.error };
+  if (!parsed.ok) return { kind: 'invalid', error: parsed.error, ...(parsed.detail ? { detail: parsed.detail } : {}) };
   if (parsed.action.type === 'final') return { kind: 'final', action: parsed.action };
   return { kind: 'tool', action: parsed.action };
 }
@@ -645,6 +656,7 @@ export function createAiAgentRuntime(options = {}) {
       steps: 0,
       toolCalls: 0,
       systemEnabled: false,
+      jsonRetryPending: false,
       busy: false,
       epoch: 0,
       loop: null,
@@ -841,6 +853,7 @@ export function createAiAgentRuntime(options = {}) {
     if (parsed.kind === 'none') return;
 
     if (parsed.kind === 'chat') {
+      s.jsonRetryPending = false;
       s.statusText = '收到回复 · 监听中';
       if (s.listening) s.statusText = '监听中 · 等待你的下一条消息';
       pushState(s.tabId);
@@ -850,16 +863,34 @@ export function createAiAgentRuntime(options = {}) {
     s.steps += 1;
     s.busy = true;
     if (parsed.kind === 'invalid') {
-      s.busy = false;
       s.lastError = parsed.error || 'invalid_reply';
-      // This is a reply-content problem, not something to paper over with
-      // auto-generated correction messages. Keep the session alive; the user
-      // can inject the protocol again if the model lost it.
+      if (parsed.error === 'invalid_json' && !s.jsonRetryPending) {
+        s.jsonRetryPending = true;
+        s.statusText = '回复不是合法 JSON，正在请模型重新输出…';
+        pushState(s.tabId);
+        const sent = await deliverPrompt(
+          s, epoch, buildInvalidJsonRetryMessage(parsed.detail),
+          '正在请模型重新输出合法 JSON…'
+        );
+        if (!currentEpoch(s, epoch)) return;
+        if (sent.ok) {
+          s.statusText = '已请模型重新输出合法 JSON · 等待回复';
+          pushState(s.tabId);
+        } else {
+          s.jsonRetryPending = false;
+        }
+        return;
+      }
+      s.jsonRetryPending = false;
+      s.busy = false;
+      // One retry per invalid JSON reply. If the model is still invalid, stop
+      // and let the user re-inject; never loop indefinitely.
       s.statusText = '回复不符合工具协议，本次未执行；可再次注入提示词';
       pushState(s.tabId);
       return;
     }
 
+    s.jsonRetryPending = false;
     if (parsed.kind === 'final') {
       s.busy = false;
       s.lastError = '';
@@ -899,6 +930,7 @@ export function createAiAgentRuntime(options = {}) {
       s.injected = false;
       s.pendingInject = false;
       s.pendingGoal = '';
+      s.jsonRetryPending = false;
       s.knownMessageIds = new Set();
       s.statusText = '已切换对话 · 请再次注入提示词';
       pushState(s.tabId);
@@ -927,6 +959,7 @@ export function createAiAgentRuntime(options = {}) {
     s.injected = false;
     s.pendingInject = false;
     s.pendingGoal = '';
+    s.jsonRetryPending = false;
     s.knownMessageIds = new Set();
     s.statusText = '已切换对话 · 请再次注入提示词';
     pushState(s.tabId);
@@ -1035,6 +1068,7 @@ export function createAiAgentRuntime(options = {}) {
       s.needsBaseline = true;
       s.lastError = '';
       s.busy = false;
+      s.jsonRetryPending = false;
       s.epoch += 1;
       if (!s.injected && !s.pendingInject) {
         s.pendingInject = true;
@@ -1059,6 +1093,7 @@ export function createAiAgentRuntime(options = {}) {
     s.epoch += 1;
     s.busy = false;
     s.lastError = '';
+    s.jsonRetryPending = false;
     s.statusText = '已停止监听';
     pushState(tabId);
     return { ok: true };
@@ -1077,6 +1112,7 @@ export function createAiAgentRuntime(options = {}) {
     s.pendingInject = true;
     if (goal !== undefined) s.pendingGoal = oneLine(goal);
     s.lastError = '';
+    s.jsonRetryPending = false;
     s.statusText = '已排队 · 将注入提示词';
     pushState(tabId);
     ensureLoop(s);

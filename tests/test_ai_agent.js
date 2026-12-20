@@ -767,6 +767,55 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
+  it('A-24 invalid_json 自动让模型重试一次；修正后的工具调用照常执行', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'system_on' });
+    const badJson = String.raw`{"tool":"shell","args":{"command":"find . \( -name x \)"}}`;
+    const parsed = parseAgentAction(badJson);
+    expect(parsed).toMatchObject({ ok: false, error: 'invalid_json' });
+    expect(parsed.detail).toBeTruthy();
+
+    h.autoReply(h.chat, badJson);
+    h.autoReply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.toolCalls.length === 1, 'corrected shell dispatched');
+
+    expect(h.sent).toHaveLength(3); // 注入 + 一次修正请求 + 工具结果回填
+    expect(h.sent[1].text).toContain('上一条不是合法 JSON');
+    expect(h.sent[1].text).toContain(parsed.detail);
+    expect(h.sent[1].text).toContain(String.raw`shell 的 \( 要写成 \\(`);
+    expect(h.toolCalls[0].action.name).toBe('shell');
+    expect(h.state().steps).toBe(2);
+    expect(h.state().toolCalls).toBe(1);
+    expect(h.state().error).toBe('');
+    h.runtime.dispose();
+  });
+
+  it('A-25 invalid_json 重试后仍不合法就停，不无限自动纠正', async () => {
+    const h = makeHarness();
+    const badJson = String.raw`{"tool":"shell","args":{"command":"find . \( -name x \)"}}`;
+    h.autoReply(h.chat, badJson);
+    h.autoReply(h.chat, badJson);
+    h.runtime.startListening(h.chat);
+    await until(() => h.state().steps === 2 && h.state().error === 'invalid_json', 'second invalid handled');
+    await wait(30);
+    expect(h.sent).toHaveLength(2); // 只注入 + 一次修正请求；第二次不合法不再发
+    expect(h.state().toolCalls).toBe(0);
+    expect(h.state().error).toBe('invalid_json');
+    h.runtime.dispose();
+  });
+
+  it('A-26 合法 JSON 但语义错误（unknown_tool）不触发自动纠正', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, '{"tool":"does_not_exist","args":{}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.state().error === 'unknown_tool', 'semantic invalid handled');
+    await wait(30);
+    expect(h.sent).toHaveLength(1);
+    expect(h.state().toolCalls).toBe(0);
+    h.runtime.dispose();
+  });
+
   it('A-11 旧的地址栏 agent 入口已删除；监听只由页内控件发起且不被全局 aiAskRun 取消', () => {
     expect(INDEX_SOURCE).toContain("import('./ai_agent.js')");
     expect(INDEX_SOURCE).toContain("ipcMain.on('ai:agent-ui'");

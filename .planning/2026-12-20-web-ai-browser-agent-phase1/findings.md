@@ -308,3 +308,23 @@
   所以问题不在模型“不知道这条规则”，而是长上下文第 4 次生成时仍没遵守；
   单靠这一句不能保证合法转义。没有继续加宽容解析，也没有再堆 prompt 规则。
 - 试验结束：listen_off + system_off、9229 inspector 关闭；npm start 进程仍在。
+
+## 2026-12-20 Phase 19：invalid JSON 的一次自动重试（用户选方案 2）
+
+- 用户选“invalid_json 时让 BFace 回一句上次不是合法 JSON，让模型修正一次”。
+  实现：
+  - `parseAgentAction` 的 invalid_json 现在带 `detail`（JSON.parse 的报错，例如
+    `Bad escaped character in JSON at position 145 ...`），`parseListenableReply` 透传。
+  - `handleReply` 在 `parsed.error === 'invalid_json'` 且本会话没有待定重试时，发一条
+    通用纠正消息（含 error detail + `\(` 要写成 `\\(` 的提醒），然后等模型重新输出。
+    一次之后仍 invalid_json 就停下、要求用户再次注入；不会无限纠正。
+  - 该待定标记只在 valid/chat/final、停止监听、再次注入、切换对话时复位；
+    仅 invalid_json 自动重试，unknown_tool 等合法 JSON 的语义错误不重试。
+  - 没有放宽解析。重试消息仍是普通 user 消息，由现有 deliverPrompt epoch 保护。
+- 单测新增 A-24（重试后合法 shell 执行、sent 顺序/错误详情/转义提醒）、A-25（连续
+  invalid_json 只重试一次，不无限自动纠正）、A-26（unknown_tool 不触发重试）。
+  全量 **158 files / 2655 tests passed**（/tmp/bface-invalid-retry-full-1.log）。
+- 重建安装后用 npm start（pid 67014）实测新对话 38460588803155458：同样的
+  “使用shell，…读一下这个项目”。runtime 最终 steps=9/toolCalls=6；其中 3 次
+  invalid_json 都经自动重试修正（没有人工干预），随后 6 次 BFace shell 真正执行，
+  模型给出项目概览。结束后 listen_off + system_off；9229 已关，窗口在前台。
