@@ -50,3 +50,35 @@
 - `src/main/ai_ask.js`：现有 AI 按钮只做导航/填内容/发送，不读回复、不循环。
 - `src/shared/ai_providers.cjs`：目前仅豆包、DeepSeek 两个平台。
 - `src/main/index.js`：`ai:ask` 是现有显式发送入口。
+
+## 2026-12-20 Phase 8：用户给的豆包会话记录
+
+- URL：`https://www.doubao.com/chat/38461267546740482`，标题
+  「BFace工具open_url调用结果返回」。
+- DOM 里有 4 条助手消息（均 `data-streaming=false`，消息 ID 在内部
+  `[data-testid="message_content"][data-message-id]`）：
+  1. `{"tool":"open_url","args":{"url":"https://www.10jqka.com.cn/"}}`
+  2. `{"tool":"read_page","args":{}}`
+  3. `{"tool":"final","args":{"text":"已读取同花顺首页最新快讯…"}}`
+  4. `{"tool":"open_url","args":{"url":"https://www.eastmoney.com/"}}`
+- 第 4 条在 final 之后，中间没有新的用户消息。它是一条没有得到回填的
+  工具调用——对应“沟通了一次，再调用就没反应了”。
+- 当前实现的结构性原因：
+  - `runBrowserAgent` 收到 `final` 就 `return`；没有可继续监听的 tab 状态。
+  - 总时限 120s、最多 8 步；另一次 `ai:ask` 还会递增全局 `aiAskRun`，
+    取消正在进行的 agent。
+  - 每次调用都 `newTabInGroup` 新建对话，无法复用已积累的会话。
+  - 页面自动发送脚本的 `window.__aiBrowserAsk` 以完整文本为 key 永久缓存；
+    输入框被站点清空后，同样的提示词再次注入时不会重填。
+
+### Phase 8 实测发现（隔离源码实例）
+- 新版本第一次真实点击暴露：原控件固定在右下 (bottom:96px) 会盖住豆包新版
+  发送按钮（其中心在控件矩形内），提示词停在 ProseMirror 里没发出去。控件移到
+  右上 (top:64px; right:18px) 后不挡输入框，真实点击注入成功。不能只看“已填入/
+  已返回点击坐标”，还要确认消息进入列表。
+- 豆包新对话 URL：`/chat/` → `/chat/local_<临时id>` → `/chat/<正式id>`。这是同
+  对话规范化，不是切换。只有新 DOM 与已知 `data-message-id` 无交集才是真切换；
+  并用 `webContents.isLoading()` 挡住导航中的旧 DOM（否则切旧记录会把历史
+  open_url 当成新调用执行，实际复现过）。
+- 发送后站点会清空 ProseMirror；`window.__aiBrowserAsk` 的旧条目必须检测编辑器
+  实际文本，否则二次注入相同提示词不填也不发。修复后实测再次点击注入成功。

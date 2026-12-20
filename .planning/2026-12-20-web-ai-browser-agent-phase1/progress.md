@@ -69,3 +69,57 @@
 - 新增 AI-26（空输入门禁）/AI-27（未登录聊天页不重载）；AI-11/19/25 按新契约
   调整。全量 156 files / 2617 tests 通过（第二次；首次 GPN-14 独立复跑通过，
   属并行 suite 的 10ms 时序毛刺）：`/tmp/bface-login-gate-full-tests-2.log`。
+
+### Phase 8：常驻会话与豆包页内注入/监听控件
+- 读了用户给的真实记录 `https://www.doubao.com/chat/38461267546740482`：4 条助手
+  消息，`final` 后面还有一条未回填的 `open_url(eastmoney)`；中间没有新用户消息。
+  现结构里 final 就 return、另有 120s/8 步上限与全局 aiAskRun 取消，这是“用一次
+  就停”的结构性原因。
+- 新增页内控件 `src/preload/ai_agent_ui.cjs`，只挂在豆包 `/chat/` 页（共享
+  `ai_providers.getAgentProviderForUrl` 判定），closed ShadowRoot；包含
+  「注入提示词/再次注入」「开始/停止监听」「换一个目标页」「收起」，状态由主进程
+  单向推送。点击只向主进程发意图，payload 不直接改状态。
+- 重写 `src/main/ai_agent.js`：按 tab 的常驻状态机。监听开启后没有总时长/步数
+  上限，收到 final 只记录、继续监听；收到工具 JSON 才执行并回填；只有用户停止、
+  tab 丢失或 dispose 才结束。另一个 `ai:ask` 不再能通过 `aiAskRun` 取消它。
+- 所有入口统一：地址栏的「用豆包操作浏览器」走 `startFromAddressBar`
+  （新开聊天、目标页沿用原 tab）；手动打开豆包则用页内按钮注入/监听。每条消息按
+  `data-message-id` 只消费一次，旧历史消息先入基线，防止把旧工具调用当新回复。
+- 修复 `buildAutoSendScript` 的旧缓存：输入被站点清空后仍存在 `window.__aiBrowserAsk`
+  该文本条目，导致相同提示词二次注入不再重填；现在缓存只在编辑器里确有该文本时有效。
+- 真实验收（隔离源码实例 9299，拷贝 public profile，未碰用户 9223）发现的三个问题
+  均已修复并复验：
+  1. 控件原来 fixed bottom-right 盖住了豆包发送按钮（坐标命中控件而非发送），提示词
+     留在编辑器却不发，状态还误报 injected。改到 top:64px; right:18px 后真实点击
+     注入，提示词发送成功；后续按钮都用 `sendInputEvent` 真点击验证。
+  2. 新对话 URL 会 `/chat/` → `/chat/local_…` → 正式 id 连续改写，原逻辑误判
+     “切换对话”把 injected 清掉。现在用已见消息 id 锚点 + `local_` 规范化识别；
+     只有新 DOM 与此前消息 id 无交集才重置并提示重新注入。
+  3. 切换到旧记录时若加载中还读旧 DOM 会误认成同对话，把记录里未回填的 open_url
+     批量执行。现在循环在 `webContents.isLoading()` 期间不做切换判断；修后重放
+     “新对话监听 → 切到用户给的记录”不再执行任何旧调用，状态变成
+     「已切换对话 · 请再次注入提示词」，listening=true、injected=false。
+- 隔离实例实际验证：页内真实点击注入 → 正常回复；发目标“读当前目标页标题/验证码”
+  → 豆包 read_page → 双面执行 → 回填 → final（PERSIST-8842）；final 后同一窗口
+  继续发“打开 second.html 读标题暗号” → open_url → read_page → final（SECOND-9917）；
+  再次点注入 → 相同提示词重新发送且模型回复（步骤不增）；停止/恢复按钮分别停止与
+  恢复监听；恢复后用 final 再验证一次；地址栏入口另开新对话并完成 read_page/final，
+  原监听 tab 保持 listening。
+- 测试：新增 14 条 agent 状态机 + 4 条控件测试，AI provider 加 2 条；
+  `npx vitest run`：157 files / 2630 tests 全部通过（/tmp/bface-agent-phase8-full-2.log）。
+
+### Phase 8 构建与安装版验收
+- `node scripts/build_dmg.cjs --skip-dmg` 成功（3.5.1，app 486.1MB），asar 确认含
+  `src/preload/ai_agent_ui.cjs` 以及新 `ai_agent.js`。
+- `node scripts/install_app.cjs --force` 安装成功；旧包备份保留。
+- 为用主进程 inspector 验证，重启安装版；在**自己新建的测试对话**
+  `38461284136728834` 里真实点击页内注入按钮 → 状态 injected=true → 豆包回复；
+  随后输入目标，豆包 read_page → 安装版实际执行 → final（PERSIST-8842）。
+  验证结束已通过监听 off 停止，只保留「已停止监听」状态；没有在安装版对原记录
+  再执行任何工具。
+- 已关闭 inspector(9242)、停掉 local fixture；当前 9223 安装版保留两个标签：
+  `同花顺`（target）与用户给的豆包记录（active），并把目标切回同花顺。
+- **必须如实告知用户**：源码隔离实例虽然 userData 是拷贝的，但登录的是同一个
+  豆包账号，会话在服务端共享；在加 `isLoading` 守卫前的复现中，误把用户给的记录
+  里未回填的旧 open_url 当成新调用，向该真实记录追加了几轮东方财富工具回填。
+  修复后已阻止此类旧记录执行（A-13 与源码重放验证）。未删除/改动原记录来掩盖。

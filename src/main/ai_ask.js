@@ -10,15 +10,6 @@ function hostOf(url) {
   try { return new URL(String(url || '')).hostname.toLowerCase(); } catch (_) { return ''; }
 }
 
-function isProviderChatPage(url, provider) {
-  try {
-    const at = new URL(String(url || ''));
-    const base = new URL(provider.chatUrl);
-    if (at.protocol !== base.protocol || at.hostname !== base.hostname) return false;
-    return at.pathname === base.pathname || at.pathname.startsWith(base.pathname.endsWith('/') ? base.pathname : base.pathname + '/');
-  } catch (_) { return false; }
-}
-
 function liveWebContents(pageManager, tabId) {
   try {
     const view = pageManager && pageManager.tabs && pageManager.tabs.get(tabId);
@@ -262,7 +253,7 @@ export async function askAi(options) {
 
   const currentWc = liveWebContents(pageManager, targetTab);
   const alreadyOnSignedOutChat = currentWc
-    && isProviderChatPage(currentWc.getURL ? currentWc.getURL() : '', provider)
+    && aiProviders.isProviderChatUrl(currentWc.getURL ? currentWc.getURL() : '', provider)
     && await authCookieState(currentWc, provider) === 'missing';
   if (!alreadyOnSignedOutChat) {
     const nav = await pageManager.navigate(provider.chatUrl, targetTab);

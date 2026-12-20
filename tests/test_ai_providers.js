@@ -78,6 +78,16 @@ describe('AI 搜索平台定义', () => {
     expect(ai.normalizeAiId('DOUBAO')).toBe('doubao');
     expect(ai.getAiProvider('kimi')).toBeNull();
   });
+
+  it('AI-2b 只有带回复协议的豆包聊天页可获得页内 agent 控件', () => {
+    expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/38461267546740482')?.id).toBe('doubao');
+    expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/')?.id).toBe('doubao');
+    expect(ai.getAgentProviderForUrl('https://chat.deepseek.com/')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://example.com/chat/')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://www.doubao.com/')).toBeNull();
+    expect(ai.isProviderChatUrl('https://www.doubao.com/chat/abc', ai.getAiProvider('doubao'))).toBe(true);
+    expect(ai.isProviderChatUrl('https://www.doubao.com.evil.test/chat/abc', ai.getAiProvider('doubao'))).toBe(false);
+  });
 });
 
 describe('默认平台持久化', () => {
@@ -145,6 +155,29 @@ describe('页面注入脚本', () => {
     expect(window.eval(script)).toBe('click:50,15');
     expect(clicked).toBe(0);
     expect(ta.value).toBe('你好，帮我总结一下'); // 没有二次填值
+  });
+
+  it('AI-5b 页面清空编辑器后，相同提示词再次注入会重新填值', () => {
+    const dom = new JSDOM(
+      '<textarea id="chat-input"></textarea><button id="flow-end-msg-send">发送</button>',
+      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const ta = window.document.querySelector('textarea');
+    const btn = window.document.querySelector('button');
+    patchRect(ta);
+    patchRect(btn);
+    const script = ai.buildAutoSendScript('doubao', '同一段提示词');
+    expect(window.eval(script)).toBe('filled');
+    expect(ta.value).toBe('同一段提示词');
+    const key = 'doubao\u0000同一段提示词';
+    window.__aiBrowserAsk[key].armedAt = Date.now() - 500;
+    expect(window.eval(script)).toBe('click:50,15');
+
+    // 站点发送后会清空编辑器；旧缓存条目不代表编辑器里还有那段话。
+    ta.value = '';
+    expect(window.eval(script)).toBe('filled');
+    expect(ta.value).toBe('同一段提示词');
   });
 
   it('AI-6 contenteditable（ProseMirror 类）优先页内插入；不支持 execCommand 时交主进程可信输入', () => {

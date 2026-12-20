@@ -294,3 +294,12 @@ if (document.readyState === "loading") {
 } else {
   setTimeout(startWatchers, 100);
 }
+
+// BFace in-page agent controls. Mounted only on providers with an agent reply
+// protocol (currently Doubao's /chat/ pages); every action goes through the
+// main process and is checked against the sender tab, never executed here.
+try {
+  require('./ai_agent_ui.cjs').installAiAgentUi({ ipc: ipcRenderer });
+} catch (e) {
+  try { console.error('[bface] agent ui install failed:', (e && e.message) || e); } catch (_) {}
+}
