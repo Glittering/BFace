@@ -49,8 +49,6 @@ function makeHarness() {
   const groupByTab = new Map();
   const sent = [];
   const toolCalls = [];
-  const computerCalls = [];
-  const uploads = [];
   const notes = [];
   let nextTabId = 0;
   let nextReplyId = 0;
@@ -120,14 +118,6 @@ function makeHarness() {
       groupByTab.delete(id);
       return true;
     },
-    executeAction: async (action, target, params) => {
-      if (action !== 'upload') return { success: false, error: 'unsupported_action' };
-      const file = params && params.file;
-      let bytes = 0;
-      try { bytes = fs.statSync(file).size; } catch (_) { bytes = 0; }
-      uploads.push({ target, file, bytes });
-      return { success: true, uploaded: params && params.file };
-    },
   };
 
   function reply(tabId, text, options = {}) {
@@ -178,17 +168,6 @@ function makeHarness() {
     return { ok: false, error: 'unknown_tool' };
   }
 
-  let computerRunResult = null;
-  const computer = {
-    async reference() { computerCalls.push({ method: 'reference' }); return { ok: true, text: 'CUA_API_REF' }; },
-    async run(code, description, timeout_ms) {
-      computerCalls.push({ method: 'run', code, description, timeout_ms });
-      return computerRunResult || { ok: true, text: 'COMPUTER_OK' };
-    },
-    async reset() { computerCalls.push({ method: 'reset' }); return { ok: true, text: 'RESET_OK' }; },
-    async close() { computerCalls.push({ method: 'close' }); },
-  };
-
   const runtime = createAiAgentRuntime({
     pageManager,
     recentActiveTabs: [chat, target],
@@ -196,7 +175,6 @@ function makeHarness() {
     readMessageIds: async (tabId) => Array.from(messageIdsByTab.get(tabId) || []),
     sendPrompt,
     runTool,
-    createComputer: () => computer,
     wait: async (ms) => wait(Math.min(Number(ms) || 0, 2)),
     pollMs: 1,
     baselineSettleMs: 0,
@@ -211,9 +189,6 @@ function makeHarness() {
     chat,
     sent,
     toolCalls,
-    computerCalls,
-    uploads,
-    setComputerRunResult: (result) => { computerRunResult = result; },
     notes,
     addTab,
     groupOf: (tabId) => groupByTab.get(tabId) || 'human',
@@ -243,10 +218,6 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('js');
     expect(prompt).toContain('shell');
     expect(prompt).toContain('system_disabled');
-    expect(prompt).toContain('computer_reference()');
-    expect(prompt).toContain('computer_reset()');
-    expect(prompt).toContain('电脑操作');
-    expect(prompt).toContain('computer_disabled');
     // 2026-12-20：用户要本机 shell 时，豆包自带了云沙箱 shell，首版提示还说
     // “只有操作浏览器才输出 JSON”，结果真实会话 steps=0，它没调用 BFace。
     // shell 是 BFace 工具，不是“非浏览器任务”；本机命令开关名与面板一致。
@@ -314,26 +285,6 @@ describe('Web AI agent 文本协议', () => {
       .toMatchObject({ ok: false, error: 'invalid_command' });
     expect(parseAgentAction('{"tool":"shell","args":{"command":"echo","timeout_ms":"5"}}'))
       .toMatchObject({ ok: false, error: 'invalid_timeout' });
-    expect(parseAgentAction('{"tool":"computer_reference","args":{}}')).toEqual({
-      ok: true, action: { type: 'tool', name: 'computer_reference', args: {} },
-    });
-    expect(parseAgentAction('{"tool":"computer_reset","args":{}}')).toEqual({
-      ok: true, action: { type: 'tool', name: 'computer_reset', args: {} },
-    });
-    expect(parseAgentAction(JSON.stringify({
-      tool: 'computer',
-      args: { code: 'inspect(await cua.getState())', description: 'Inspect state', timeout_ms: 30000 },
-    }))).toEqual({
-      ok: true,
-      action: {
-        type: 'tool', name: 'computer',
-        args: { code: 'inspect(await cua.getState())', description: 'Inspect state', timeout_ms: 30000 },
-      },
-    });
-    expect(parseAgentAction('{"tool":"computer","args":{"code":"","description":"x"}}'))
-      .toMatchObject({ ok: false, error: 'invalid_code' });
-    expect(parseAgentAction('{"tool":"computer","args":{"code":"x","description":" "}}'))
-      .toMatchObject({ ok: false, error: 'missing_description' });
     expect(parseAgentAction('不是 JSON')).toMatchObject({ ok: false, error: 'invalid_json' });
     expect(extractJsonObject('{"x":"a } b","y":1}')).toEqual({ x: 'a } b', y: 1 });
     expect(normalizeAgentUrl('https://example.com/x')).toBe('https://example.com/x');
@@ -862,62 +813,6 @@ describe('常驻会话状态机', () => {
     await wait(30);
     expect(h.sent).toHaveLength(1);
     expect(h.state().toolCalls).toBe(0);
-    h.runtime.dispose();
-  });
-
-  it('A-27 computer 默认关闭：computer 工具返回 computer_disabled，且不启动 cua 会话', async () => {
-    const h = makeHarness();
-    h.autoReply(h.chat, '{"tool":"computer_reference","args":{}}');
-    h.runtime.startListening(h.chat);
-    await until(() => h.sent.length >= 2 && h.sent.at(-1).text.includes('computer_disabled'), 'computer disabled');
-    expect(h.computerCalls).toHaveLength(0);
-    expect(h.state().computerEnabled).toBe(false);
-    h.runtime.dispose();
-  });
-
-  it('A-28 computer_on 后 reference → run → reset 走同一个会话；关闭会 close', async () => {
-    const h = makeHarness();
-    h.runtime.handleUi(h.chat, { action: 'computer_on' });
-    expect(h.state().computerEnabled).toBe(true);
-    h.autoReply(h.chat, '{"tool":"computer_reference","args":{}}');
-    h.autoReply(h.chat, JSON.stringify({
-      tool: 'computer',
-      args: { code: 'inspect(await cua.getState())', description: 'Inspect state', timeout_ms: 30000 },
-    }));
-    h.autoReply(h.chat, '{"tool":"computer_reset","args":{}}');
-    h.autoReply(h.chat, '{"tool":"final","args":{"text":"done"}}');
-    h.runtime.startListening(h.chat);
-    await until(() => h.computerCalls.filter((x) => x.method === 'reset').length === 1, 'reset routed');
-    await until(() => h.state().status.includes('final'), 'final after computer');
-    expect(h.computerCalls.filter((x) => x.method !== 'close').map((x) => x.method))
-      .toEqual(['reference', 'run', 'reset']);
-    expect(h.computerCalls.find((x) => x.method === 'run')).toMatchObject({
-      code: 'inspect(await cua.getState())',
-      description: 'Inspect state',
-      timeout_ms: 30000,
-    });
-    expect(h.state().toolCalls).toBe(3);
-
-    h.runtime.handleUi(h.chat, { action: 'computer_off' });
-    expect(h.state().computerEnabled).toBe(false);
-    expect(h.computerCalls.some((x) => x.method === 'close')).toBe(true);
-    h.runtime.dispose();
-  });
-
-  it('A-29 computer 的截图作为真实附件先上传，base64 不进 JSON 文本，临时文件会清理', async () => {
-    const h = makeHarness();
-    h.runtime.handleUi(h.chat, { action: 'computer_on' });
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nVQAAAAASUVORK5CYII=';
-    h.setComputerRunResult({ ok: true, text: 'SHOT_TEXT', images: [{ mimeType: 'image/png', data: png }] });
-    h.autoReply(h.chat, '{"tool":"computer","args":{"code":"inspect(await cua.screenshot())","description":"Take screenshot"}}');
-    h.runtime.startListening(h.chat);
-    await until(() => h.uploads.length === 1, 'screenshot upload');
-    await until(() => h.state().status.includes('等待回复'), 'computer result sent');
-    expect(h.uploads[0].target).toContain('upload-file-input');
-    expect(h.uploads[0].bytes).toBeGreaterThan(0);
-    expect(h.sent.at(-1).text).toContain('"images_attached":1');
-    expect(h.sent.some((x) => x.text.includes(png)), 'base64 screenshot must not be in JSON text').toBe(false);
-    await until(() => !fs.existsSync(h.uploads[0].file), 'temp screenshot cleaned');
     h.runtime.dispose();
   });
 

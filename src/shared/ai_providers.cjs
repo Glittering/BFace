@@ -41,9 +41,6 @@ const PROVIDERS = [
       text: '[data-testid="message_text_content"]',
       id: '[data-message-id]',
       streaming: '[data-streaming="true"]',
-      // The hidden multi-file input used by BFace to attach CUA screenshots to
-      // the just-returned tool result. It is the same input the page's "+" uses.
-      attachmentInput: 'input[type=file][data-testid="upload-file-input"]',
     },
   },
 ];

@@ -297,20 +297,6 @@
 - 结论：该示例准确但不足以保证模型遵守；没有为此放宽解析或继续堆规则。
   已 listen_off + system_off；9229 关闭；npm start 保留。
 
-### Phase 20：把 computer-use 接上（DSH cua-mcp）
-- 2026-12-20，用现成 DSH `dsh --profile cua-mcp`（3 个 MCP tool：API ref / run_code / reset），
-  新 `computer_use.js` 做 MCP client；不内建桌面驱动、不增加 browse MCP 工具。
-  自动找 DSH CLI（env AI_BROWSER_CUA_COMMAND 可覆盖），独立 DSH_HOME。
-- Web AI: computer_reference / computer / computer_reset，按会话 computerEnabled 默认 false；
-  panel 加「电脑操作：关闭/已开启」按钮，与 shell 权限分开。prompt 加 api ref→run code 的顺序。
-- image content 从 text 剥离并保存到 temp，走 BFace upload 塞进豆包 hidden file input；
-  `images_attached` 写回结果，sendPrompt 发文本带截图，之后清理临时文件。手动验证上传后
-  豆包能描述截图；A-29 验证 base64 不进文本、上传目标/临时文件清理。
-- 全量 159 files / 2663 tests pass。构建安装后 npm start（pid 69557）真实新聊天：
-  computerEnabled=true 用 computer_reference 和 computer 查到 cua.getCapabilities；当前
-  permissions accessibility=false / screenRecording=false / appLevel=true / sessionLocked=true，
-  所以没有做实际点击/截图。收尾 listen_off + computer_off，9229 inspector 关闭。
-
 ### Phase 19：invalid JSON 自动重试一次
 - 实现用户选的方案 2：invalid_json 时由 BFace 发一条带 JSON.parse 错误详情的
   纠正消息，让模型只重新输出合法 JSON；一次后仍错就停。仅 JSON 语法错重试，
