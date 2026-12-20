@@ -10,7 +10,7 @@ Phase 8 起按用户直接要求改为**豆包页内常驻会话**：页内按�
 直到用户停止或关页。
 
 ## Current Phase
-Phase 13
+Phase 14
 
 ## Constraints
 - 第一版只做低风险浏览器阶段：先导航、读页面；不做任意 JS、点击/填写、桌面控制。
@@ -115,6 +115,13 @@ Phase 13
 - [x] 补 readReplies 在途时开始导航的竞态保护
 - [x] A-18/A-19 复核无目标无痕组 open_url；A-2 加解析变体
 - [x] 全量测试、构建安装并用原消息验证解析 → open_url
+- **Status:** complete
+
+### Phase 14: 收益/复杂度复审与回退
+- [x] 复审各轮改动：区分根因能力、用户要求、内容问题、重复实现
+- [x] 回退 trailing JSON 容忍与自动纠错消息（模型内容不合规不当代码兜底）
+- [x] 保留导航竞态保护；焦点策略复用 PageManager，删重复 MRU 更新
+- [x] 全量测试 157 files / 2637 tests
 - **Status:** complete
 
 ## Key Questions

@@ -59,21 +59,6 @@ function buildToolResultMessage(step, name, result) {
     + '。请继续按原协议：需要调用工具就只输出一个 JSON 对象；不需要时正常回答或调用 final。';
 }
 
-function buildCorrectionMessage(step, error) {
-  const reason = {
-    invalid_json: '不是合法 JSON',
-    invalid_args: 'args 不是对象',
-    unknown_tool: '工具不存在',
-    invalid_url: 'url 必须是 http/https 地址',
-    invalid_tab_id: 'tab_id 必须是正整数',
-    empty_final: 'final 的 text 不能为空',
-  }[error] || '格式不符合协议';
-  return '第 ' + step + ' 步回复无效（' + reason + '）。'
-    + '请只输出一个 JSON 对象，不要 Markdown 或其他文字，例如：'
-    + '{"tool":"read_page","args":{}}、{"tool":"open_url","args":{"url":"https://example.com"}}、'
-    + '{"tool":"list_tabs","args":{}}、{"tool":"switch_tab","args":{"tab_id":3}} 或 {"tool":"final","args":{"text":"最终答复"}}。';
-}
-
 export function extractJsonObject(text) {
   const source = String(text == null ? '' : text);
   for (let start = source.indexOf('{'); start >= 0; start = source.indexOf('{', start + 1)) {
@@ -123,38 +108,6 @@ export function normalizeAgentTabId(value) {
   return null;
 }
 
-function trailingJsonObject(text) {
-  const source = String(text == null ? '' : text).trimEnd();
-  if (!source.endsWith('}')) return null;
-  // Find a JSON object that consumes the whole tail. This lets a model say one
-  // sentence and then emit its tool call on the last line, while leaving
-  // examples embedded in the middle of a normal reply untouched.
-  for (let start = source.indexOf('{'); start >= 0; start = source.indexOf('{', start + 1)) {
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    for (let i = start; i < source.length; i++) {
-      const ch = source[i];
-      if (inString) {
-        if (escaped) escaped = false;
-        else if (ch === '\\') escaped = true;
-        else if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') inString = true;
-      else if (ch === '{') depth++;
-      else if (ch === '}') {
-        depth--;
-        if (depth === 0) {
-          if (i !== source.length - 1) break;
-          try { return JSON.parse(source.slice(start, i + 1)); } catch (_) { break; }
-        }
-      }
-    }
-  }
-  return null;
-}
-
 export function parseAgentAction(text) {
   const obj = extractJsonObject(text);
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'invalid_json' };
@@ -200,16 +153,7 @@ export function parseListenableReply(text) {
   let candidate = source;
   const fence = source.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fence) candidate = fence[1].trim();
-  else if (!(candidate.startsWith('{') && candidate.endsWith('}'))) {
-    const fenced = Array.from(source.matchAll(/```(?:json)?\s*([\s\S]*?)\s*```/gi));
-    if (fenced.length) {
-      candidate = fenced[fenced.length - 1][1].trim();
-    } else {
-      const trailing = trailingJsonObject(source);
-      if (!trailing) return { kind: 'chat' };
-      candidate = JSON.stringify(trailing);
-    }
-  }
+  else if (!(candidate.startsWith('{') && candidate.endsWith('}'))) return { kind: 'chat' };
   const parsed = parseAgentAction(candidate);
   if (!parsed.ok) return { kind: 'invalid', error: parsed.error };
   if (parsed.action.type === 'final') return { kind: 'final', action: parsed.action };
@@ -685,14 +629,13 @@ export function createAiAgentRuntime(options = {}) {
     s.steps += 1;
     s.busy = true;
     if (parsed.kind === 'invalid') {
+      s.busy = false;
       s.lastError = parsed.error || 'invalid_reply';
-      s.statusText = '工具调用格式不对，正在纠正…';
+      // This is a reply-content problem, not something to paper over with
+      // auto-generated correction messages. Keep the session alive; the user
+      // can inject the protocol again if the model lost it.
+      s.statusText = '回复不符合工具协议，本次未执行；可再次注入提示词';
       pushState(s.tabId);
-      const sent = await deliverPrompt(s, epoch, buildCorrectionMessage(s.steps, parsed.error), '正在纠正格式…');
-      if (sent.ok) {
-        s.statusText = '已发送格式纠正 · 监听继续';
-        pushState(s.tabId);
-      }
       return;
     }
 
@@ -950,14 +893,6 @@ export function createAiAgentRuntime(options = {}) {
     return { ok: false, error: 'unknown_action' };
   }
 
-  function noteActiveTab(tabId) {
-    if (tabId === null || tabId === undefined) return;
-    const at = recentActiveTabs.indexOf(tabId);
-    if (at >= 0) recentActiveTabs.splice(at, 1);
-    recentActiveTabs.unshift(tabId);
-    if (recentActiveTabs.length > 32) recentActiveTabs.length = 32;
-  }
-
   function dispose() {
     for (const s of sessions.values()) {
       s.disposed = true;
@@ -974,7 +909,6 @@ export function createAiAgentRuntime(options = {}) {
     stopListening,
     injectPrompt,
     nextTarget,
-    noteActiveTab,
     getState: stateFor,
     pushState,
     dispose,

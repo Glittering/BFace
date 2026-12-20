@@ -2669,7 +2669,6 @@ function createWindow() {
       if (at >= 0) recentActiveTabs.splice(at, 1);
       recentActiveTabs.unshift(tabId);
       if (recentActiveTabs.length > 32) recentActiveTabs.length = 32;
-      if (aiAgentRuntime) aiAgentRuntime.noteActiveTab(tabId);
     }
     wireNavState();
     pushNavState();

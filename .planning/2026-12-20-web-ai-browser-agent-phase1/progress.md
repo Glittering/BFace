@@ -207,3 +207,14 @@
   Zoomquilt 标签（title=Zoomquilt - The infinitely zooming image, target id=2,
   state steps=1/toolCalls=1），证明前导说明不再吞掉命令。旧的 absurd.website 消息
   按基线设计没有自动补跑；随后已 listen_off。重启会销毁临时无痕组，这是无痕设计。
+
+### Phase 14：第一性原理复审，回退过度兼容
+- 复审结论：`e01d7a0` 的 trailing/fence 容忍属于“内容问题代码化”，已回退。
+  `parseListenableReply` 恢复为只认整条 JSON 或整条 json fence；前导说明+JSON 当
+  普通聊天，不执行。纯 JSON 但 tool/args 不合规仅置错误状态（“不符合工具协议，
+  本次未执行”），不再自动发 correction message；保留读回复在途导航竞态守卫。
+- 消除重复：ai_ask 不再自建焦点策略，复用 PageManager._emulatePageFocus;
+  runtime 的 noteActiveTab 与 index 的 MRU 更新重复，删掉 runtime 的。
+- 保留根因级且通用的：常驻 tab 状态机、同组多标签工具、标题栏控件与 URL 适配、
+  焦点修复（无 wc.focus）、旧入口删除、状态/能力标记；未新增 click/fill 等功能。
+- 全量 157 files / 2637 tests 通过（/tmp/bface-agent-phase14-full-1.log）。

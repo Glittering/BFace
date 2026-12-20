@@ -195,3 +195,28 @@
   模型给出 “我继续打开第二个…ZoomQuilt。\n{open_url zoomquilt.org}” → 页面/状态
   确认新建同组 tab 2、title=Zoomquilt - The infinitely zooming image、steps=1/toolCalls=1；
   旧 absurd.website 消息因基线不自动补跑。随后 listen_off。
+
+## 2026-12-20 Phase 14：对现有改动的第一性原理复审
+
+- 保留的根因级能力（通用、可复用）：
+  - 页内常驻 listener + 按 tab 的状态机：解决“一次任务就停”的唯一结构性办法；
+  - 同组工作集 + list_tabs/open_url(show:false)/switch_tab/navigate/close_tab：复用
+    PageManager 现有 listTabs/newTabInGroup/navigate/closeTab，模型真正可编排多页；
+  - 标题栏入口/新对话锚点/URL 有尾斜杠无尾斜杠：用户可见入口，定位问题必需；
+  - 删除旧地址栏 agent 分支、状态显隐、AI 能力标记：用户明确要求，分别减少死入口和
+    说明能力；无新状态机。
+  - `_inputGate` 已有的页面焦点仿真通过 `_emulatePageFocus` 复用，不再在 ai_ask
+    复制一套 AI_BROWSER_FOCUS 判断；`wc.focus()` 根因已消除。
+- 判定为**过度兼容的内容问题**，已回退：Phase 13 的 `trailingJsonObject`/
+  “前导说明后 JSON 也执行”和“正文后 fence 也执行”。这实际是模型没有遵守
+  “工具调用只输出一个 JSON 对象”的内容不合规；不该让解析器越来越宽松（也增加
+  把普通聊天里的示例 JSON 当命令的风险）。现在只有整条 JSON 或整条 json fence
+  才执行，其余是普通回复；纯 JSON 但非法时只把状态写成“不符合工具协议，未执行”，
+  不再自动发纠错话术（避免规则式刷屏）。用户仍可再次注入。
+  - 唯一保留的 Phase 13 改动是读回复在途时的导航竞态保护：readReplies 返回后若
+    `wc.isLoading()` 则丢弃重读（真实竞态，和内容格式无关）。
+- 重复实现清理：runtime 的 noteActiveTab 与 index 的 MRU 更新重复，删掉 runtime 的
+  一份；焦点策略交由 PageManager 的 `_emulatePageFocus`，ai_ask 不再有自己的
+  `preparePageInput`/环境变量分支。
+- 不新增：没有加入 click/fill 等未要求的页面写操作，也没有为模型单条不合规输出
+  再扩协议/加提示词规则。close/navigate 是通用标签能力（不是单站逻辑），保留。

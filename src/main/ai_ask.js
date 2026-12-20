@@ -32,30 +32,7 @@ function ensureDebugger(wc) {
   } catch (_) { return null; }
 }
 
-/**
- * 只让页面“自认为有焦点”，不调用 webContents.focus()/window.focus()。
- * 后者会把整扇窗口带到前台；AI 回复的自动回填在后台也必须能用。默认 auto
- * 与 page_manager 的焦点策略同一口径，never 时连页面焦点模拟也关掉。
- */
-async function preparePageInput(wc) {
-  const policy = String(process.env.AI_BROWSER_FOCUS || 'auto').toLowerCase();
-  if (!wc || policy === 'never') return false;
-  if (policy === 'always') {
-    try { if (typeof wc.focus === 'function') wc.focus(); return true; }
-    catch (_) { return false; }
-  }
-  const dbg = ensureDebugger(wc);
-  if (!dbg) return false;
-  try {
-    await dbg.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
-
 async function pressEnter(wc) {
-  await preparePageInput(wc);
   // 与项目里 ui.act press Enter 同口径：keyDown 必须带 text:'\\r' 才会产生 keypress 默认动作
   const dbg = ensureDebugger(wc);
   if (dbg) {
@@ -75,7 +52,6 @@ async function pressEnter(wc) {
 }
 
 async function clickAt(wc, x, y) {
-  await preparePageInput(wc);
   // 优先 CDP 可信鼠标事件：和页面真实点击同一条输入管线（含 pointer/mouse/click），
   // webContents.sendInputEvent 在部分站点上点不动 React 按钮。
   const dbg = ensureDebugger(wc);
@@ -186,8 +162,14 @@ export async function sendAiPrompt(options) {
     pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue,
   });
   if (!gate.ok) return gate;
-  const gateWc = liveWebContents(pageManager, tabId);
-  if (gateWc) await preparePageInput(gateWc);
+  // 输入只需要页面“自认为有焦点”。复用 PageManager 的焦点策略（auto = CDP
+  // focus emulation，never = 不做，always = 旧行为），绝不能自己另造一套或直接
+  // 调 wc.focus() —— 那会把窗口带到前台。
+  try {
+    if (pageManager && typeof pageManager._emulatePageFocus === 'function') {
+      pageManager._emulatePageFocus(tabId);
+    }
+  } catch (_) { /* 拿不到焦点仿真时仍继续尝试普通输入 */ }
   const wantHost = hostOf(provider.chatUrl);
   let sawProviderPage = false;
   let typedAttempts = 0;
@@ -220,7 +202,6 @@ export async function sendAiPrompt(options) {
       // 富文本编辑器（ProseMirror 等）对 JS 改 DOM 不认：用 Electron 的可信文本输入送入
       if (typedAttempts < 3 && typeof wc.insertText === 'function') {
         typedAttempts++;
-        await preparePageInput(wc);
         try { wc.insertText(prompt); } catch (_) { /* 下一轮再看页面状态 */ }
       }
       await wait(pollMs);
