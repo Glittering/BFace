@@ -45,6 +45,12 @@ Phase 5
 - [x] 提交并推送（e9a0117，origin/main）
 - **Status:** complete
 
+### Phase 6: 用户试跑修正
+- [x] 登录提示在未登录时弹窗并提醒（去掉 agent skipLoginCheck）
+- [x] 登录提示后保留 5s 清场窗口，关闭迟到的下载电脑版广告
+- [x] 无目标点「用豆包操作浏览器」时聚焦地址栏并明确提示
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

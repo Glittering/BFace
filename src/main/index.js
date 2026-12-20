@@ -2364,6 +2364,7 @@ function createWindow() {
       const goal = String(text == null ? '' : text).trim();
       if (!goal) {
         notifyTabBar('', '请先在地址栏输入要让 AI 完成的目标');
+        showToast({ title: 'AI 操作浏览器', desc: '请先在地址栏输入目标，再点「用豆包操作浏览器」' });
         return;
       }
       if (!provider || !provider.agentReply) {

@@ -1656,6 +1656,16 @@ if (aiBtnEl && aiCardEl) {
     const opt = e.target && e.target.closest ? e.target.closest('.ai-opt') : null;
     if (!opt) return;
     if (opt.dataset.agent) {
+      const text = addrDirty && addrEl ? addrEl.value.trim() : '';
+      if (!text) {
+        setAiOpen(false);
+        if (addrEl) {
+          addrEl.focus();
+          if (typeof addrEl.select === 'function') addrEl.select();
+        }
+        showNotice('请先在地址栏输入要让 AI 完成的目标，再点这个入口', 5000);
+        return;
+      }
       submitAi({ agent: true, providerId: opt.dataset.agent });
       return;
     }

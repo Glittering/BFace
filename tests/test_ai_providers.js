@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createAiStore } from '../src/main/ai_store.js';
-import { askAi } from '../src/main/ai_ask.js';
+import { askAi, sendAiPrompt } from '../src/main/ai_ask.js';
 
 const nodeRequire = createRequire(import.meta.url);
 const ai = nodeRequire('../src/shared/ai_providers.cjs');
@@ -486,7 +486,7 @@ describe('自动发送编排（askAi）', () => {
       wait: async () => {},
     });
     expect(r).toEqual({ ok: false, error: 'login_required' });
-    expect(calls.eval.length).toBe(3);
+    expect(calls.eval.length).toBe(37);
     expect(calls.eval.every((js) => js.includes('"loginOnly":true'))).toBe(true);
     expect(calls.typed).toEqual([]);
     expect(calls.input).toEqual([]);
@@ -525,6 +525,24 @@ describe('自动发送编排（askAi）', () => {
     expect(r).toEqual({ ok: true, sent: true, via: 'button' });
     expect(calls.eval.length).toBe(3);
     expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 50 && e.y === 60)).toBe(true);
+  });
+
+  it('AI-25 登录提示后继续清掉迟到下载广告，不立即结束轮询', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://www.doubao.com/chat/',
+      statuses: ['login_required', 'dismissed', ...Array(33).fill('login_required')],
+    });
+    const r = await sendAiPrompt({
+      pageManager,
+      provider: mkProvider('doubao'),
+      tabId: 1,
+      text: '你好',
+      wait: async () => {},
+    });
+    expect(r).toEqual({ ok: false, error: 'login_required' });
+    expect(calls.eval.length).toBe(22);
+    expect(calls.eval[1]).toContain('promoDialogTexts');
+    expect(calls.input).toEqual([]);
   });
 
   it('AI-13 导航失败时告知用户；超时后报错不静默', async () => {

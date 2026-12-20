@@ -35,3 +35,14 @@
   不再继续填内容或发送。
 - 新增 A-8 覆盖：agent 收到 `login_required` 时不发送、原样返回错误并提示登录。
   当前全量 156 files / 2613 tests 通过（/tmp/bface-ai-agent-login-fix-tests.log）。
+
+### 试跑反馈二：迟到下载广告 / 无目标点击
+- 实测新 profile：登录按钮约 3.5/4.4s 出现，下载电脑版广告约 5.4/7.6s 出现，
+  即迟到 1.9–3.2s。原逻辑一看到登录就返回，后续没人清广告。
+- `ai_ask.js` 登录后增加 5s 清场窗口（按 pollMs 换算次数，测试可无等待跑完）：
+  `buildAutoSendScript` 先在每轮顶部 `dismissPromoDialog()`，再走登录判断；
+  迟到广告也在这 5s 内被关闭。`waitForLoginEntry` 的 missing-cookie 分支同样加。
+- `tab_bar.html`：点「用豆包操作浏览器」但地址栏没有目标时，聚焦并全选地址栏，
+  显示「请先在地址栏输入要让 AI 完成的目标，再点这个入口」；不再静默。
+- 新增 AI-25、TB-35 覆盖。全量 156 files / 2615 tests 通过
+  （/tmp/bface-ai-agent-promo-login-tests.log）。
