@@ -306,3 +306,11 @@
   同样“使用shell读项目”，最终 **steps=9 / toolCalls=6**，3 次 invalid_json 都自动
   纠正成功，6 次 BFace shell 执行，最后给出项目概览。没有人工重发。
   验收后 listen_off + system_off，9229 关闭，窗口仍可见且 focused。
+
+### Phase 20：DSH computer-use 桥 → 用户否决 → 已 revert
+- 3453cb7 接 DSH cua-mcp，用户判定“怎么去搞 dsh 了”，方向错误：需要的是 BFace
+  自己的 computer-use，不是 DSH 依赖。执行 `git revert 3453cb7`（5dfe73a），
+  重新构建/安装并用 npm start 启动；源码/asar 中已无 computer_use.js 与 computer 工具。
+- 回退后全量两次在无关旧测试 GPN-14/A-13 上 2s 超时（当时 load≈10）；各自隔离重跑
+  通过，属既有并发时序 flake。待用户确定“BFace 自己实现”还是“内置 MCP client
+  安装 computer-use”后再做。

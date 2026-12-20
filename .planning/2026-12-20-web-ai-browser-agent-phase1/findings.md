@@ -328,3 +328,16 @@
   “使用shell，…读一下这个项目”。runtime 最终 steps=9/toolCalls=6；其中 3 次
   invalid_json 都经自动重试修正（没有人工干预），随后 6 次 BFace shell 真正执行，
   模型给出项目概览。结束后 listen_off + system_off；9229 已关，窗口在前台。
+
+## 2026-12-20 Phase 20：DSH computer-use 桥（用户否决并撤回）
+
+- 3453cb7 用 DSH `cua-mcp` 做 computer-use provider。用户立即指出：需的是“豆包网页
+  → BFace 注入 → BFace 调 computer-use 操作电脑”，不是把 BFace 接到 DSH。DSH 的
+  安装、helper、权限、会话都不该成为 BFace 的前提。已 `git revert 3453cb7`（5dfe73a），
+  重新构建安装并 npm start；asar 确认无 computer_use.js；computer 工具/prompt/UI 一并
+  撤掉。此前验证过可用，但方向被否决，不能以此继续。
+- 后续问题（用户提出）：是否让 BFace 直接支持 MCP 并在里面装 computer-use？
+  待分析：MCP 是接口/边界不是电脑操作能力；真正难的是本机桌面引擎（macOS
+  Accessibility / ScreenCaptureKit / CGEvent 与 TCC 权限、跨平台），以及
+  “从网上下载装进来”的插件信任/版本/安全成本。已有事实：BFace 自己是 MCP server
+  （对外）；Web AI 走自有 JSON 协议，不是 MCP client。

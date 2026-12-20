@@ -156,6 +156,14 @@ Phase 15 (complete)
 - [x] 安装 + npm start + 真实豆包验证：3 次 invalid_json 都被修正，最终 6 次 shell 完成
 - **Status:** complete
 
+### Phase 20: computer-use via DSH（用户判定方向错误，已撤回）
+- [x] 尝试让 Web AI 的 computer 工具转接 DSH `cua-mcp`，提交 3453cb7
+- [x] 用户指出：豆包网页→BFace 注入→BFace 操作电脑，不该多出 DSH 依赖
+- [x] `git revert 3453cb7` → 5dfe73a，删除 DSH 桥、computer 工具、截图上传和文档
+- [x] 重新构建安装并用 npm start 启动；运行版确认不再含 computer_use 桥
+- [ ] **待定**：BFace 自己实现 computer-use，还是 BFace 内建 MCP client 安装 computer-use
+- **Status:** reverted / pending decision
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？
