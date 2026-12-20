@@ -143,3 +143,17 @@
   点击展开面板、面板未被裁切；侧栏收起/展开后 host 跟着移动（x96↔376）仍挂回；
   未在记录页触发任何注入。最后恢复两个标签：记录 active，同花顺同组 target，
   状态为未监听、injected=false、steps=0。
+
+### Phase 10：状态可见性 + 删除旧入口 + 监听能力标记（用户反馈）
+- 标题栏 BFace 按钮加 1px 边框与底色，未监听/监听中显式区分（监听中绿边浅绿底、
+  绿文字+绿点；busy 橙点）；旧“普通文字像非按钮”的问题修复。
+- 删除 AI 列表的「用豆包操作浏览器」`[data-agent]` 按钮、分隔线、mousedown 防失焦
+  和点击分支；main 的 `ai:ask {agent:true}` 分支、runtime 的 `startFromAddressBar`
+  一并删除，启动监听的唯一入口是豆包页内标题栏按钮。
+- AI 平台下拉每行出现能力小胶囊：豆包「支持监听」绿色、DeepSeek「不支持监听」灰色
+  （由 `listAiProviders().agent` 渲染）。菜单 190px 高度保留，未改其它交互。
+- 测试：更新 TB-32 断言菜单无 legacy agent 项、两类 badge 正确；删除 TB-35 与 A-10。
+  全量 157 files / 2629 tests 通过（/tmp/bface-agent-phase10-full-1.log）。
+- 构建安装后真实截图检查（安装版）：header 按钮有边框，inactive 与模拟 active 的
+  绿边/浅绿底两种状态都清晰；AI 菜单显示 DeepSeek「不支持监听」、豆包「支持监听」，
+  无「用豆包操作浏览器」行。最后恢复 record active + 同花顺 target，未监听、未注入。

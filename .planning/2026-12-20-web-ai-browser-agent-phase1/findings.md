@@ -100,3 +100,15 @@
   当前组；普通是 `human`，无痕是 `private:N`，还有 `user:N` 和 `agent:<sid>`。
   目标页选择现在只筛“同 group 且不是 provider chat”的 tab，候选空就返回 null，
   不从别的组补。
+
+## 2026-12-20 Phase 10：按钮状态 / 删除旧入口 / AI 能力标记
+
+- 用户反馈三点：标题栏 BFace 控件要与普通文字区分、看得出非激活/激活两种状态；
+  地址栏 AI 浮层里的「用豆包操作浏览器」旧按键删除；AI 平台选项标明是否支持监听。
+- `listAiProviders()` 已带 `agent: !!provider.agentReply`，豆包=true、DeepSeek=false；
+  tab_bar 的选项直接用它渲染「支持监听」（绿边/浅绿底）或「不支持监听」（灰色）
+  小胶囊，选项不再有旧 agent 行/分隔线。
+- 已删掉 tab_bar 的 `[data-agent]` 按钮与点击分支，以及 main 的 `ai:ask` agent 分支和
+  runtime 的 `startFromAddressBar`。现在启动监听只有豆包页标题栏里的按钮。
+- BFace 标题栏按钮加可见边框和底色；未监听为中性描边，监听中变为绿色边+浅绿底、
+  绿色「监听中」文字与绿色状态点；busy 用橙色点。默认面板仍收起。

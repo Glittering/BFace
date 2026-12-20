@@ -30,6 +30,10 @@ const SHADOW_CSS = `
   --bf-muted: rgba(28, 28, 30, .58);
   --bf-line: rgba(28, 28, 30, .10);
   --bf-soft: rgba(78, 110, 242, .08);
+  --bf-live: #1a8a58;
+  --bf-live-line: rgba(31, 163, 107, .46);
+  --bf-live-bg: rgba(31, 163, 107, .12);
+  --bf-busy: #b67316;
 }
 @media (prefers-color-scheme: dark) {
   :host {
@@ -38,6 +42,10 @@ const SHADOW_CSS = `
     --bf-muted: rgba(244, 243, 239, .56);
     --bf-line: rgba(255, 255, 255, .12);
     --bf-soft: rgba(132, 153, 255, .16);
+    --bf-live: #8fe3b8;
+    --bf-live-line: rgba(111, 211, 157, .46);
+    --bf-live-bg: rgba(111, 211, 157, .16);
+    --bf-busy: #f1b85a;
   }
 }
 * { box-sizing: border-box; }
@@ -48,16 +56,24 @@ const SHADOW_CSS = `
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid transparent;
+  border: 1px solid var(--bf-line);
   border-radius: 8px;
-  background: transparent;
+  background: color-mix(in srgb, var(--bf-fg) 4%, transparent);
   color: var(--bf-fg);
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
-.trigger:hover { background: var(--bf-soft); }
+.trigger:hover {
+  background: color-mix(in srgb, var(--bf-fg) 8%, transparent);
+  border-color: color-mix(in srgb, var(--bf-fg) 18%, transparent);
+}
+.trigger.is-live {
+  border-color: var(--bf-live-line);
+  background: var(--bf-live-bg);
+}
+.trigger.is-live:hover { background: var(--bf-live-bg); }
 .trigger:focus-visible, .panel button:focus-visible {
   outline: 2px solid #4e6ef2;
   outline-offset: 2px;
@@ -83,6 +99,9 @@ const SHADOW_CSS = `
 .trigger.is-live .dot { background: #26b36b; box-shadow: 0 0 0 2px rgba(38, 179, 107, .18); }
 .trigger.is-busy .dot { background: #e99b2d; }
 .chip { margin-left: 1px; color: var(--bf-muted); font-size: 11px; }
+.trigger.is-live .chip { color: var(--bf-live); font-weight: 600; }
+.trigger.is-busy .chip { color: var(--bf-busy); }
+.caret { margin-left: -2px; color: var(--bf-muted); font-size: 9px; line-height: 1; }
 .panel {
   position: absolute;
   left: 0;
@@ -173,6 +192,7 @@ const SHADOW_HTML = `
     <span class="name">BFace 双面</span>
     <span class="dot" aria-hidden="true"></span>
     <span class="chip" data-role="chip">未监听</span>
+    <span class="caret" aria-hidden="true">▾</span>
   </button>
   <div class="panel" data-role="panel" role="dialog" aria-label="BFace 双面监听" hidden>
     <div class="panel-head">

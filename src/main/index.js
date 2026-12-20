@@ -2370,7 +2370,7 @@ function createWindow() {
           recentActiveTabs,
           notify: (msg) => {
             notifyTabBar('', msg);
-            showToast({ title: 'AI 操作浏览器', desc: msg });
+            showToast({ title: 'BFace 监听', desc: msg });
           },
         });
         return aiAgentRuntime;
@@ -2396,37 +2396,6 @@ function createWindow() {
     if (!isTabBarSender(event) || !pageManager || !aiStore) return;
     const isObject = payload && typeof payload === 'object';
     const text = isObject ? payload.text : payload;
-    if (isObject && payload.agent) {
-      const provider = aiProviders.getAiProvider(payload.providerId || aiStore.getDefault());
-      const goal = String(text == null ? '' : text).trim();
-      if (!goal) {
-        notifyTabBar('', '请先在地址栏输入要让 AI 完成的目标');
-        showToast({ title: 'AI 操作浏览器', desc: '请先在地址栏输入目标，再点「用豆包操作浏览器」' });
-        return;
-      }
-      if (!provider || !provider.agentReply) {
-        notifyTabBar('', '当前平台暂不支持 AI 操作浏览器');
-        return;
-      }
-      const targetTab = pageManager.activeTab;
-      if (targetTab === null || targetTab === undefined) {
-        notifyTabBar('', '没有可操作的标签页');
-        return;
-      }
-      ensureAiAgentRuntime().then((runtime) => {
-        const started = runtime.startFromAddressBar({ provider, goal, targetTab });
-        if (started && started.ok === false) {
-          const detail = started.error === 'target_closed'
-            ? '要操作的标签页已经关闭'
-            : (started.error === 'new_tab_failed' ? '无法打开豆包对话页' : String(started.error || '未知错误'));
-          notifyTabBar('', 'AI 操作浏览器未能开始：' + detail);
-        }
-      }).catch((e) => {
-        try { console.error('[index] ai agent failed:', (e && e.message) || e); } catch (_) { /* 日志失败不影响主流程 */ }
-        try { notifyTabBar('', 'AI 操作浏览器执行出错：' + String((e && e.message) || e)); } catch (_) { /* 提示失败不影响主流程 */ }
-      });
-      return;
-    }
     const run = ++aiAskRun;
     const shouldContinue = () => run === aiAskRun;
     const provider = aiProviders.getAiProvider(aiStore.getDefault());
