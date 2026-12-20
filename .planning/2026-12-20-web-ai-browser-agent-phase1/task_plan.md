@@ -10,7 +10,7 @@ Phase 8 起按用户直接要求改为**豆包页内常驻会话**：页内按�
 直到用户停止或关页。
 
 ## Current Phase
-Phase 11
+Phase 12
 
 ## Constraints
 - 第一版只做低风险浏览器阶段：先导航、读页面；不做任意 JS、点击/填写、桌面控制。
@@ -99,6 +99,14 @@ Phase 11
 - [x] 删除自动路径无条件 wc.focus；改页面焦点仿真，遵 AI_BROWSER_FOCUS 策略
 - [x] 单测覆盖多标签、同组隔离、close 限制与不调 wc.focus
 - [x] 安装版实测多步标签切换 + Calculator 前台采样确认 0 次抢焦点
+- **Status:** complete
+
+### Phase 12: 新对话空页控件消失（用户反馈）
+- [x] 复现 `/chat`（无尾斜杠）被 provider 判定拒绝、空页头部无新建按钮
+- [x] URL 判定接受 `/chat` 与 `/chat/`，chatKeyOf 对两者一致
+- [x] 标题栏锚点优先用顶部侧栏开关，新建按钮只做兜底；保留 non-closed-ShadowRoot
+- [x] 加 AI-2b `/chat`、A-12 从 /chat 启动、UI-5 空页无新建按钮测试
+- [x] 全量测试、构建安装、安装版 /chat 页面截图确认
 - **Status:** complete
 
 ## Key Questions

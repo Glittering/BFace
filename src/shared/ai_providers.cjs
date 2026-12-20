@@ -53,7 +53,12 @@ function isProviderChatUrl(url, provider) {
     const base = new URL(provider.chatUrl);
     if (at.protocol !== base.protocol || at.hostname !== base.hostname) return false;
     const basePath = base.pathname.endsWith('/') ? base.pathname : base.pathname + '/';
-    return at.pathname === base.pathname || at.pathname.startsWith(basePath);
+    const bareBase = basePath.length > 1 ? basePath.slice(0, -1) : basePath;
+    // 豆包的新对话页会呈现成 /chat（没有尾部斜杠）。同一个聊天页的两种写法
+    // 必须走同一条 provider 判定，否则标题栏控件会在这条真实入口上消失。
+    return at.pathname === base.pathname
+      || at.pathname === bareBase
+      || at.pathname.startsWith(basePath);
   } catch (_) {
     return false;
   }

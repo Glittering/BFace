@@ -197,4 +197,27 @@ describe('豆包标题栏内 BFace 控件', () => {
     })).toBeNull();
     expect(example.window.document.getElementById(ui.HOST_ID)).toBeNull();
   });
+
+  it('UI-5 新对话空页只有侧栏开关、没有标题栏新建按钮，且 URL 是 /chat 时仍能挂载', async () => {
+    const withoutTopCreate = HEADER_HTML.replace(
+      '<span class="contents"><button type="button" data-testid="create_conversation_button">新建</button></span>', ''
+    );
+    expect(withoutTopCreate).not.toBe(HEADER_HTML);
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + withoutTopCreate + '</body>', {
+      url: 'https://www.doubao.com/chat', runScripts: 'dangerously',
+    });
+    const doc = dom.window.document;
+    expect(doc.querySelectorAll('[data-testid="create_conversation_button"]')).toHaveLength(1); // 只剩侧栏里那个
+    const controller = ui.installAiAgentUi({ win: dom.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') {
+      doc.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    }
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.parentElement.id).toBe('chat-header');
+    expect(host.previousElementSibling.id).toBe('header-left');
+    expect(controller).toBeTruthy();
+    controller.destroy();
+  });
 });

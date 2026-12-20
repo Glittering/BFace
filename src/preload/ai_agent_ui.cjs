@@ -246,22 +246,33 @@ function isInsideSidebar(el) {
  */
 function findHeaderAnchor(doc) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return null;
-  const creates = Array.from(doc.querySelectorAll('[data-testid="create_conversation_button"]'));
-  const create = creates.find((el) => !isInsideSidebar(el));
-  if (!create) return null;
-  let after = create.parentElement;
+  // 新对话空页面没有标题栏的「新建对话」图标，只有侧栏开关；普通对话两个都在。
+  // 侧栏开关是两态共同拥有的那个锚点，所以先找它，再用新建按钮兜底。两个
+  // 都是标题栏左组的成员，不需要依赖某一个图标是否出现。
+  const selectors = [
+    '[data-testid="siderbar_close_btn"]',
+    '[data-testid="siderbar_closed_status_btn"]',
+    '[data-testid="create_conversation_button"]',
+  ];
+  let anchor = null;
   let header = null;
-  for (let i = 0; i < 5 && after && after.parentElement; i++) {
-    const parent = after.parentElement;
-    const cls = typeof parent.className === 'string' ? parent.className : '';
-    if (cls.indexOf('h-header-height') !== -1) { header = parent; break; }
-    after = parent;
+  for (const selector of selectors) {
+    const nodes = Array.from(doc.querySelectorAll(selector));
+    for (const node of nodes) {
+      if (isInsideSidebar(node)) continue;
+      let found = null;
+      try { found = typeof node.closest === 'function' ? node.closest('[class*="h-header-height"]') : null; } catch (_) {}
+      if (found) { anchor = node; header = found; break; }
+    }
+    if (anchor) break;
   }
-  if (!header) {
-    after = create.parentElement && create.parentElement.parentElement;
-    header = after && after.parentElement;
+  if (!anchor) return null;
+  let after = anchor;
+  for (let i = 0; i < 7 && after && after.parentElement; i++) {
+    if (after.parentElement === header) break;
+    after = after.parentElement;
   }
-  if (!after || !header) return null;
+  if (!after || !after.parentElement || after.parentElement !== header) return null;
   return { header, after };
 }
 

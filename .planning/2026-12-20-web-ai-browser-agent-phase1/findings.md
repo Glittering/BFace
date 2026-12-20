@@ -149,3 +149,23 @@
   read/final 自动工具循环成功；随后在 Calculator 仍在前台时通过页内 IPC 再注入
   提示词，12.1s（96 次采样）同样 0 次 BFace 前台，模型回复仍到达。说明自动发送和
   自动工具回填都不再抢焦点。
+
+## 2026-12-20 Phase 12：新对话空页没有注入按钮
+
+- 用户实测 `/chat` 新对话页无控件。现场两处同时成立：
+  1. 新对话 URL 是 `https://www.doubao.com/chat`（末尾没有 `/`）。旧的
+     `isProviderChatUrl` 只接受 `/chat/` 或 `/chat/` 前缀，所以
+     `getAgentProviderForUrl` 返回 null，preload 连 observer 都没装。
+  2. 该空页面的豆包标题栏没有 `[data-testid=create_conversation_button]`
+     顶部图标（只有侧栏里的同名按钮和顶部的 `siderbar_close_btn`）。旧
+     `findHeaderAnchor` 依赖顶部新建按钮，即使 URL 判定修好也找不到锚点。
+- 修复：`isProviderChatUrl` 接受 base path 的有/无尾斜杠两种形式；`chatKeyOf`
+  对 `/chat` 同样视为“空会话 id”（避免首条消息前后的切换误判）。`findHeaderAnchor`
+  改用顶部侧栏开关（`siderbar_close_btn` / 折叠后的 `siderbar_closed_status_btn`）
+  为首选锚点、顶部 `create_conversation_button` 兜底，再向上找
+  `[class*=h-header-height]` 的 header，插在其左组之后。新对话空页/已有对话/侧栏
+  开合都落到同一个标题栏插槽。
+- 安装版实测：重新安装后直接开 `https://www.doubao.com/chat`，DOM 确认
+  `#__bface_agent_ui__` 在标题栏左组后的 x=336,y=8 172×32；截图确认
+  “B BFace 双面 • 未监听 ▾”可见，虽然顶部没有新建按钮。全量
+  157 files / 2635 tests 通过（/tmp/bface-agent-phase12-full-1.log）。

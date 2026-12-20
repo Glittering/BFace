@@ -202,7 +202,10 @@ function chatKeyOf(url, provider) {
   try {
     if (!aiProviders.isProviderChatUrl(url, provider)) return '';
     const path = new URL(String(url)).pathname;
-    const basePath = new URL(provider.chatUrl).pathname;
+    const rawBase = new URL(provider.chatUrl).pathname;
+    const basePath = rawBase.endsWith('/') ? rawBase : rawBase + '/';
+    const bareBase = basePath.length > 1 ? basePath.slice(0, -1) : basePath;
+    if (path === basePath || path === bareBase) return '';
     let rest = path;
     if (path.startsWith(basePath)) rest = path.slice(basePath.length);
     return rest.replace(/^\/+|\/+$/g, '');

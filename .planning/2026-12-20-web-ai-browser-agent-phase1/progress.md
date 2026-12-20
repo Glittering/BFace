@@ -175,3 +175,15 @@
   0 次双面；Calculator 前台再注入，12s/96 次采样 0 次双面，回复仍到。
 - 最后恢复干净窗口：原记录 active、同花顺为同组目标、listening=false/steps=0；
   已关闭 inspector、停本地 fixture；9223 安装版在线。
+
+### Phase 12：新对话空页控件消失修复
+- 现场：当前 tab 的 `location.pathname` 是 `/chat` 不是 `/chat/`，且顶部只有
+  `siderbar_close_btn`、没有顶部 create_conversation_button；旧路径判定直接
+  reject（无 observer），旧 anchor 又只找顶部新建按钮，两处一起导致 host 不挂。
+- 修：provider URL 接受 `/chat` 与 `/chat/`；chatKeyOf 对两者返回空会话；
+  next new-chat anchor 首选顶部 sidebar toggle（open/closed 两 testid），
+  create 按钮仅兜底。测试加 AI-2b `/chat`、A-12 从 `/chat` 启动、UI-5 删掉
+  顶部新建按钮仍能挂到 header-left 后。
+- 全量 157 files / 2635 tests 通过（/tmp/bface-agent-phase12-full-1.log）；
+  构建安装后打开 `/chat`，DOM host 存在于标题栏 x336,y8，截图显示按钮可见。
+  当前安装版 9223 留下并激活了 `/chat` 新对话页，便于用户直接确认。
