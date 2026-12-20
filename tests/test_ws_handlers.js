@@ -825,3 +825,24 @@ describe('在已有组里开页（ui.new_tab group）', () => {
     expect(r.error.data && /full/.test(r.error.data.message)).toBe(true);
   });
 });
+
+describe('本机 shell（ui.shell）', () => {
+  it('WS-SHELL-1 执行命令并返回 stdout/退出码；agent 连接也不自动开工作页', async () => {
+    pm.sessionTabOf = () => null;
+    let newTabs = 0;
+    pm.newTab = () => { newTabs += 1; return 999; };
+    const r = await rpc(client, 'ui.shell', { command: 'echo bface-shell', timeout_ms: 5000 });
+    expect(r.error).toBeUndefined();
+    expect(r.result.ok).toBe(true);
+    expect(r.result.exit_code).toBe(0);
+    expect(r.result.stdout).toContain('bface-shell');
+    expect(r.result.timed_out).toBe(false);
+    expect(newTabs, '本机命令不该触发页面自动工作区').toBe(0);
+  });
+
+  it('WS-SHELL-2 非法参数是业务失败结果，不抛成 WS 层异常', async () => {
+    const r = await rpc(client, 'ui.shell', { command: '   ' });
+    expect(r.error).toBeUndefined();
+    expect(r.result).toEqual({ ok: false, error: 'invalid_command' });
+  });
+});

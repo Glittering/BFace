@@ -20,7 +20,7 @@ const HELP = `BFace（双面） ${pkg.version}  (旧命令名 ai-browser 仍兼�
 
 Usage:
   bface [start]               Launch the visible BFace（双面） window
-  bface mcp                   Run the MCP stdio server (17 browse_* tools)
+  bface mcp                   Run the MCP stdio server (18 browse_* tools)
   bface skill [list|install|print]
                               Install the bundled agent skills into your client
   bface call <method> [json|-]

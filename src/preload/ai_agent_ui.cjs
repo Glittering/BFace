@@ -179,6 +179,18 @@ const SHADOW_CSS = `
 .actions button.primary:hover { background: #3f5edb; }
 .actions button.is-on { color: #d34c3f; border-color: rgba(211, 76, 63, .35); }
 .actions button.is-on:hover { background: rgba(211, 76, 63, .08); }
+.system-toggle {
+  display: flex; width: 100%; align-items: center; justify-content: space-between;
+  margin-top: 8px; padding: 6px 8px;
+  border: 1px solid var(--bf-line); border-radius: 7px;
+  background: transparent; color: var(--bf-fg);
+  font: inherit; font-size: 11px; cursor: pointer;
+}
+.system-toggle:hover { background: var(--bf-soft); }
+.system-toggle.is-on {
+  color: #b14022; border-color: rgba(211, 76, 63, .38);
+  background: rgba(211, 76, 63, .06);
+}
 @media (prefers-reduced-motion: no-preference) {
   .trigger, .dot { transition: background .18s ease; }
 }
@@ -209,6 +221,7 @@ const SHADOW_HTML = `
       <span data-role="steps">尚未执行工具</span>
       <span data-role="hint">注入后会自动开始监听</span>
     </div>
+    <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">本机命令：关闭</button>
     <div class="actions">
       <button type="button" class="primary" data-act="inject" data-role="inject">注入提示词</button>
       <button type="button" data-act="toggle" data-role="toggle">开始监听</button>
@@ -225,6 +238,7 @@ function makeState(providerId) {
     busy: false,
     steps: 0,
     toolCalls: 0,
+    systemEnabled: false,
     status: '未监听',
     target: null,
     targetCount: 0,
@@ -306,6 +320,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     hint: wrap.querySelector('[data-role="hint"]'),
     inject: wrap.querySelector('[data-act="inject"]'),
     toggle: wrap.querySelector('[data-act="toggle"]'),
+    systemToggle: wrap.querySelector('[data-act="system_toggle"]'),
   };
 
   let state = Object.assign(makeState(providerId), initial && typeof initial === 'object' ? initial : {});
@@ -337,6 +352,10 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.toggle.textContent = state.listening ? '停止监听' : '开始监听';
     el.toggle.classList.toggle('is-on', !!state.listening);
     el.toggle.setAttribute('aria-pressed', state.listening ? 'true' : 'false');
+    el.systemToggle.textContent = state.systemEnabled ? '本机命令：已开启' : '本机命令：关闭';
+    el.systemToggle.classList.toggle('is-on', !!state.systemEnabled);
+    el.systemToggle.setAttribute('aria-pressed', state.systemEnabled ? 'true' : 'false');
+    el.systemToggle.title = '允许当前对话在本机以你的用户权限执行 shell 命令；默认关闭，仅本次 BFace 会话有效';
     el.hint.textContent = state.listening ? '监听不会因一次任务完成而停止' : '注入后会自动开始监听';
   }
 
@@ -362,6 +381,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
       return;
     }
     if (act === 'inject' || act === 'next_target') send(act);
+    if (act === 'system_toggle') send(state.systemEnabled ? 'system_off' : 'system_on');
   }
 
   function onState(_event, next) {

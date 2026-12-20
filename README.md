@@ -245,7 +245,7 @@ Two gotchas that account for most "I configured it but the agent ignores it" rep
   `"command": "/opt/homebrew/bin/npx"` is the reliable form; find yours with `which npx`.
 
 **30-second check:** in a fresh session, ask the agent to list its browser tools. You should see
-`browse_navigate`, `browse_get_tree`, `browse_act`, and `browse_fill` (17 tools in total). If you
+`browse_navigate`, `browse_get_tree`, `browse_act`, and `browse_fill` (18 tools in total). If you
 only see a generic computer-use / screenshot tool, the MCP server is not connected to *this*
 agent — re-check the config and open a new session. If your client has a per-agent tool toggle,
 make sure `bface` is enabled for that agent too.
@@ -271,7 +271,7 @@ Agents installing this themselves (Cline, etc.) can read the short machine-orien
 
 ## The MCP tools
 
-Source of truth: [`src/main/mcp_tools.js`](src/main/mcp_tools.js). There are 17 — a deliberately
+Source of truth: [`src/main/mcp_tools.js`](src/main/mcp_tools.js). There are 18 — a deliberately
 small surface, since every tool schema is injected into your agent's context on every turn.
 
 | Tool | One line |
@@ -293,6 +293,7 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_auth_state` | Login-state self-check for a tab: are we logged in, or bounced to a login wall. Cheap — no tree is built. |
 | `browse_screenshot` | Diagnostic viewport/element capture (`png`/`jpeg`/`webp`, `clip`, `fullPage`, `source: auto`/`surface`/`cdp`). Not the read path — use it when the tree and the screen disagree. The receipt says which tier answered. |
 | `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
+| `browse_shell` | **Not a browser tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output). No sandbox. The in-browser Web AI needs the per-session system toggle before it may call this. |
 
 ### Reading receipts honestly: sources, wait, auth, coverage
 
@@ -791,7 +792,7 @@ Error codes follow JSON-RPC: `-32700` parse error, `-32601` unknown method, `-32
 ## How it works
 
 ```
-   agent ── MCP stdio (17 browse_*) ──┐
+   agent ── MCP stdio (18 browse_*) ──┐
    agent ── WS JSON-RPC :9223 (ui.*) ─┤
                                       ▼
  ┌──────────────────────────────────────────────────┐

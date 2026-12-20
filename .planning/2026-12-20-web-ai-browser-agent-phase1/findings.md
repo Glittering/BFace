@@ -241,3 +241,31 @@
   `get_tree` 自己也有 160 节点上限与 query 缩小手段，避免一次结果占爆上下文。
 - 无站点特判；目标 id 来自 BFace 现有语义树；`act` 的既有 gate/焦点/回读机制原样
   复用（后台不抢焦点）。
+
+## 2026-12-20 Phase 16：本机 shell 通道
+
+- 用户选了最简单的方案：简单系统操作用核心内置 shell；复杂电脑控制以后用现成
+  computer-use MCP。不做插件系统，不做联网下载执行器。
+- 先查现状：Bface 只有浏览器工具，没有插件/扩展系统；MCP 工具名统一 `browse_*`
+  （预算测试 B-5 钉住前缀），WS 方法统一 `ui.*`；WS 仅绑 loopback 且拒绝带 Origin
+  的握手，但无连接鉴权。任何本地 MCP/WS 客户端能调用 `ui.shell`，这等同它自己
+  已能执行的本地代码；新风险是豆包 Web AI 读网页后可触发 shell，必须默认关闭并
+  按会话显式授权。
+- MCP 工具表 count/budget/docs 测试都固定在 17；本阶段有意变 18，新增
+  `browse_shell`（沿用统一 browse_ 前缀）。不新增“插件/computer”工具。
+- `ui.shell` 不碰标签页，必须同时加入 TABLESS_METHODS 与 TAB_OWN_METHODS，避免
+  agent hello 时自动新建工作页或 tab 路由报错。
+- 现有 MCP 传输 timeoutForTool 仅对 act/wait/navigate 有预算；shell 需要自己的
+  默认 30s/上限 300s，传输预算要 > 命令 timeout，别重演 15s 提前失败。
+- 实现落点：`src/main/system_shell.js`（共享 WS 与 Web AI），共享超时/命令/输出
+  上限在 `src/shared/shell_limits.js`；`tool_timeout` 复用同一对超时常量。
+  WS 方法不碰 tab，已同时加入 TABLESS_METHODS/TAB_OWN_METHODS，agent hello 后
+  调 shell 不会偷偷开一个空白工作页（WS 单测覆盖）。
+- 安全边界：WS 是 loopback 且拒绝带 Origin 握手；外部 MCP 客户端由用户主动配置。
+  真正新增的风险面是豆包 Web AI 读任意网页后能触发 shell：sessions[].systemEnabled
+  初始 false，面板按钮/`system_on|off` 显式授权，`handleReply` 执行前再次查，
+  关闭后 shell 返回 `{ok:false,error:"system_disabled"}`。没有命令内容白名单。
+- `browse_shell` 是第一个 `destructiveHint:true` 工具，工具数 17→18、schema 总字节
+  17,691（预算从 17,200 升到 17,800，已在预算测试中写明是有意新能力）。
+  `MCP_INSTRUCTIONS` 已有 1500 字符硬上限，加一句后 1693，第一轮全量测试失败；
+  该句与工具 description 重复，已删掉，不抬预算。MCP 客户端仍从 tools/list 看到它。

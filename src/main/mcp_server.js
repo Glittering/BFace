@@ -520,6 +520,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return { content: [{ type: 'text', text: JSON.stringify(result) }] };
     }
 
+    case 'browse_shell': {
+      // Host capability, not a tab. No `tab` param: this never routes through
+      // pageManager and never implicitly creates a workspace tab.
+      const result = await wsClient.call('ui.shell', {
+        command: args.command,
+        cwd: args.cwd,
+        timeout_ms: args.timeout_ms,
+      }, { timeoutMs: timeoutForTool('browse_shell', args) });
+      return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+    }
+
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

@@ -100,7 +100,7 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 > 现场装：`browse_canvas {operation:"configure", reload:true}`。包一层 `getContext` 是站点
 > 一次 `toString` 就能看见的痕迹，不能让全站替几页白板买单。
 
-## 17 个 MCP 工具（常用的就这几个）
+## 18 个 MCP 工具（常用的就这几个）
 
 | 工具 | 干什么 |
 |---|---|
@@ -113,9 +113,14 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 | `browse_canvas` | 读 canvas：文字、区域、绘制调用（需上面那个开关） |
 | `browse_auth_state` | 这个标签页还登录着吗？是不是被踢到登录页了 |
 | `browse_network` | 像 Chrome Network 面板一样查请求（含响应体、敏感头自动脱敏） |
+| `browse_shell` | **不是网页工具**：在本机执行一次性 shell 命令（用户权限，默认主目录，超时 30s、最长 300s） |
 
 还有 WebSocket JSON-RPC 原生接口（`ws://localhost:9223`，方法 `ui.*`），不想走 MCP 也可以用。
 握手带 `Origin` 的连接会被拒（浏览器必发、脚本不发），所以网页驱动不了它。
+
+`browse_shell` 是唯一面向本机而非标签页的工具，有真实副作用，也不假装是沙箱；外部 MCP
+客户端由用户主动配置后即可用。BFace 页内豆包监听会读不可信网页，所以默认没有本机命令权限，
+要在该会话面板里显式打开「本机命令」才可调用。
 
 **回执要诚实地读（ER-008）** —— 四条契约，防止"读失败"伪装成"页面没内容"，也防反向：
 

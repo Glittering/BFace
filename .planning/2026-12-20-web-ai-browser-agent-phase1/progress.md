@@ -234,3 +234,36 @@
   toolCalls=6、target=本地页、无 error；fixture 输入框值=测试用户，#out=已提交：测试用户,
   #state=已点击提交。随后 listen_off。过程中无新建浏览器控制层，act 走既有 CDP 点击。
 - 当前安装版在 chat tab `/chat/38461336774235138`，同组另有验收页 tab2（本地 8766）。
+
+### Phase 16：本机 shell 通道
+- 开始：按用户确认的两点方案实现——核心一个 shell 原语；不内建 computer-use。
+- 已查清接点：mcp_tools/mcp_server、ws_server 的 TABLESS/TAB_OWN 与 dispatch、
+  ai_agent 的 parse/execute/state、preload 面板、test_ai_agent/UI/MCP 预算测试。
+- 实现：新增 system_shell（一次性、非交互、cwd 默认 home、timeout 默认 30s/最大
+  300s、stdout+stderr 共 32KB、超时杀整个进程组，POSIX login shell / Windows
+  cmd /d /s /c + windowsVerbatimArguments）；WS `ui.shell`、MCP `browse_shell`、
+  Web AI `shell` 同一实现。
+  豆包会话增加默认 false 的 systemEnabled，面板按钮明确显示「本机命令：关闭/已开启」。
+- 单测：新增 test_system_shell 5 条；AI 解析/状态机 A-23、UI-6、WS-SHELL-1/2、
+  timeout T7；按有意变更更新工具数/annotation/预算/文档计数。
+- 第一次全量：158 files / 2651 passed / 1 failed——MCP_INSTRUCTIONS 1693 > 1500。
+  删掉新加的常驻说明（工具 schema 已足够；不抬预算）后复跑：
+  **158 files / 2652 tests passed**（/tmp/bface-shell-full-2.log）。
+- 构建 `node scripts/build_dmg.cjs --skip-dmg` 成功（486.2MB app，asar 确认含
+  system_shell.js/shell_limits.js/新 preload）；`install_app.cjs --force` 成功。
+- 安装版实际验收（macOS，3.5.1）：
+  - WS `ui.shell` 回 `{ok:true,exit_code:7,stdout:"cwd=/private/tmp hello",stderr:"oops"}`；
+    另一个 `printf post-restart-ok` 正常重启后仍可用。
+  - 真 MCP Client 连接：tools/list=18 且含 browse_shell；callTool 返回 exit_code 0、
+    stdout `mcp-shell-ok`。
+  - 真豆包页：`systemEnabled` 初始 false；合成一条协议内 assistant 消息 shell →
+    steps=1/toolCalls=1，页内出现 `system_disabled`，标记文件不存在（命令没执行）。
+    经会话开关开启后同一路径执行 `printf bface-live-ok > /tmp/...; cat ...`：
+    文件内容 `bface-live-ok`，steps=2/toolCalls=2，工具结果回填页内。
+    观察到副作用后立刻关闭开关；最终 state systemEnabled=false，再 listen_off。
+    说明：触发消息是人工合成的，只证明真实 runtime/安装版路由与授权，不是豆包
+    自主决策的全流程。没有真实操作该测试命令之外的系统。
+  - 用 CDP pierce closed shadow 实际点击面板的「本机命令」按钮：状态日志 true→false，
+    截图 /tmp/bface-shell-ui.png 确认按钮/面板真实渲染。面板默认关，styles 正常。
+  - 验收后 normal restart 关掉 9242 inspector；9223 上 pid 61481、about:blank 一个 tab。
+    测试创建了豆包新对话 38461303144266754（可能留在账号历史里）。

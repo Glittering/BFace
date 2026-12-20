@@ -15,6 +15,8 @@
 //
 // 纯函数，表驱动单测见 tests/test_tool_timeout.js。
 
+import { DEFAULT_SHELL_TIMEOUT_MS, MAX_SHELL_TIMEOUT_MS } from './shell_limits.js';
+
 export const DEFAULT_CALL_TIMEOUT_MS = 15000;
 
 /** 余量：服务端回执 + IPC + JSON 序列化。给 5s 足够，且不改变"谁先到期谁报"。 */
@@ -29,6 +31,7 @@ const DEFAULTS = {
   browse_act: 15000,
   browse_wait: 10000,
   browse_navigate: 30000,
+  browse_shell: DEFAULT_SHELL_TIMEOUT_MS,
 };
 
 /**
@@ -45,7 +48,7 @@ export function timeoutForTool(tool, args = {}) {
 
   // 服务端会钳制，客户端不要比它更宽，否则"客户端还在等、服务端早已放弃"。
   const cap = tool === 'browse_wait' ? SERVER_WAIT_MAX_MS
-    : tool === 'browse_act' ? SERVER_ACT_MAX_MS
+    : tool === 'browse_shell' ? MAX_SHELL_TIMEOUT_MS
       : SERVER_ACT_MAX_MS;
   const capped = Math.min(declared, cap);
 

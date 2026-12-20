@@ -134,6 +134,14 @@ Phase 15 (complete)
 - [x] 构建安装并做真实页面验收（豆包自主 fill→act→read→final，页面值确认）
 - **Status:** complete
 
+### Phase 16: 本机 shell 通道（用户选定方案）
+- [x] 核心 `system_shell`：一次性命令、cwd/timeout、输出上限、超时杀进程组
+- [x] 现有 MCP 工具 `browse_shell` + WS `ui.shell`，复用同一实现；不加插件系统
+- [x] 豆包 Web AI：`shell` 工具默认关闭，当前会话面板显式开启后可用
+- [x] 不内建 computer-use；不联网下载工具（后续可选 computer-use MCP 由用户接入）
+- [x] 单测 + 全量测试 + 构建安装 + 真实 WS/安装版验收
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？
@@ -153,6 +161,11 @@ Phase 15 (complete)
 | 会话监听按 tab 持有，不由全局 `aiAskRun` 取消 | 用户在同一个豆包窗口里持续沟通；另一个 AI 请求不能把正在工作的会话悄悄停掉 |
 | 页面内控件负责注入与开关，主进程负责读取/执行/回填 | 用户在豆包页随时可恢复协议；一条消息只进入监听器一次，失败不清会话 |
 | 常驻会话没有总时长/步数上限 | “长期沟通”不能被 120s/8 步的结构上限截断；只由用户停止或关闭标签页结束；单次发送失败只显示错误、不撤监听 |
+| 系统能力只加一个 `shell` 原语，MCP 也暴露 | OS 已有通用接口；不按 open_app/click_screen 等桌面动作扩工具，不内建 MCP 客户端/插件下载器 |
+| Web AI 的 shell 按会话显式开启，默认关 | 豆包会读不可信网页；外部 MCP 客户端本身是用户主动配置的调用通道 |
+| 开关后不做命令正则/逐条审批 | 机制与策略分离；命令内容无法可靠判安全，显式授权就是信任边界 |
+| 工具名 `browse_shell` / RPC `ui.shell` | 沿用现有 browse_/ui.* 命名约定（预算、发现性与 skill 引用测试都钉着前缀） |
+| 不加常驻 instructions 句子 | 常驻预算是 1500 字符；工具自己的 description/schema 已说明，实测加一句超预算，删掉 |
 
 ## Errors Encountered
 | Error | Attempt | Resolution |
