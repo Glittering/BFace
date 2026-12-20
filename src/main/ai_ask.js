@@ -2,6 +2,9 @@ import aiProviders from '../shared/ai_providers.cjs';
 
 const DEFAULT_TIMEOUT_MS = 25000;
 const DEFAULT_POLL_MS = 250;
+// 登录入口比「下载电脑版」广告早出来几秒；先点开登录框，再留一个按时间算的
+// 清洗窗口，避免登录提示一返回就停止轮询，把随后出现的下载广告留在屏幕上。
+const LOGIN_SETTLE_MS = 5000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -99,6 +102,9 @@ async function authCookieState(wc, provider) {
 async function waitForLoginEntry(options) {
   const { pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue } = options;
   const wantHost = hostOf(provider.chatUrl);
+  const settleWait = Math.min(pollMs, 150);
+  const settlePolls = Math.max(1, Math.ceil(LOGIN_SETTLE_MS / Math.max(1, settleWait)));
+  let loginSettlePolls = 0;
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return 'cancelled';
     const wc = liveWebContents(pageManager, tabId);
@@ -109,7 +115,14 @@ async function waitForLoginEntry(options) {
       try {
         status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, '', { loginOnly: true }));
       } catch (_) { /* 页面还在加载，下一轮再试 */ }
-      if (status === 'login_required') return 'login_required';
+      if (status === 'login_required') {
+        if (loginSettlePolls < settlePolls) {
+          loginSettlePolls++;
+          await wait(settleWait);
+          continue;
+        }
+        return 'login_required';
+      }
     }
     await wait(Math.min(pollMs, 150));
   }
@@ -140,6 +153,8 @@ export async function sendAiPrompt(options) {
   const wantHost = hostOf(provider.chatUrl);
   let sawProviderPage = false;
   let typedAttempts = 0;
+  let loginSettlePolls = 0;
+  const loginSettleLimit = Math.max(1, Math.ceil(LOGIN_SETTLE_MS / Math.max(1, pollMs)));
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
     const wc = liveWebContents(pageManager, tabId);
@@ -179,6 +194,11 @@ export async function sendAiPrompt(options) {
       return { ok: true, sent: true, via: 'enter' };
     }
     if (status === 'login_required') {
+      if (loginSettlePolls < loginSettleLimit) {
+        loginSettlePolls++;
+        await wait(pollMs);
+        continue;
+      }
       return { ok: false, error: 'login_required' };
     }
     await wait(pollMs);
@@ -214,7 +234,7 @@ export async function askAi(options) {
   if (!prompt) return { ok: true };
 
   const deadline = Date.now() + Math.max(0, timeoutMs);
-  // 普通地址栏 AI 仍按原来的登录流程；显式 agent 调 sendAiPrompt 时可直接跳过。
+  // 普通地址栏 AI 与显式 agent 共用同一登录检查。
   const initialWc = liveWebContents(pageManager, targetTab);
   const authState = await authCookieState(initialWc, provider);
   if (authState === 'missing') {

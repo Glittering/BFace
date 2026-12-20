@@ -367,6 +367,24 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(HTML).toMatch(/\.ai-logo img\s*\{[^}]*object-fit:\s*contain/);
   });
 
+  it('TB-35: 点 AI 操作入口但地址栏没有目标时，不静默，聚焦地址栏并提示先输入', async () => {
+    const { window, doc, sent, handlers } = h;
+    await flush();
+    handlers['nav:state']({}, { tab: 1, url: 'https://example.com/', canBack: false, canForward: false, loading: false, status: '' });
+    const agent = doc.querySelector('.ai-opt[data-agent="doubao"]');
+    const addr = doc.getElementById('addr');
+    const status = doc.getElementById('status');
+    expect(agent).toBeTruthy();
+    expect(doc.activeElement).not.toBe(addr);
+    sent.length = 0;
+
+    agent.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+
+    expect(sent.some((s) => s[0] === 'ai:ask')).toBe(false);
+    expect(doc.activeElement).toBe(addr);
+    expect(status.textContent).toContain('请先在地址栏输入');
+  });
+
   it('TB-33: 右侧亮/暗切换按钮点击发 theme:set，主进程回推后更新状态与提示', () => {
     const { window, doc, sent, handlers } = h;
     const btn = doc.getElementById('themeBtn');
