@@ -164,6 +164,16 @@ Phase 15 (complete)
 - [ ] **待定**：BFace 自己实现 computer-use，还是 BFace 内建 MCP client 安装 computer-use
 - **Status:** reverted / pending decision
 
+### Phase 21: BFace 自己的 computer-use（macOS 原生助手）
+- [x] 不依赖 DSH/MCP：`native/computer_use_macos.swift` 小 JSON-lines 助手，AXUIElement + Quartz
+- [x] `computer` 单工具：list/tree/activate/click/set_value/type/key/scroll/screenshot
+- [x] 每次会话一个懒启动助手；tree element refs 是真实 AXUIElement，下一次 tree 使旧 id 失效
+- [x] `computerEnabled` 独立开关（默认关）；截图按点分辨率附到当前豆包对话
+- [x] 构建：`npm run build:computer`，build_dmg 编进 `Contents/Resources/computer-use-helper`
+- [x] A-27/28/29、UI-7、CU-1/2；全量 159 files / 2662 tests 通过
+- [x] 真实豆包实测：用 computer 页面算 7+8=15（steps9/toolCalls8）
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

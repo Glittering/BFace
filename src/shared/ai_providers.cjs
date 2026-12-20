@@ -41,6 +41,9 @@ const PROVIDERS = [
       text: '[data-testid="message_text_content"]',
       id: '[data-message-id]',
       streaming: '[data-streaming="true"]',
+      // The hidden multi-file input used for CUA screenshots, the same input
+      // the page's "+" uses. Provider DOM contract, like the reply selectors.
+      attachmentInput: 'input[type=file][data-testid="upload-file-input"]',
     },
   },
 ];

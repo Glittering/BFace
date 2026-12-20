@@ -89,6 +89,7 @@
     "winopen": "node e2e/window_open_ws.cjs",
     "coverage": "node tools/coverage_probe.cjs",
     "build": "node scripts/build_dmg.cjs",
+    "build:computer": "node scripts/build_computer_helper.cjs",
     "build:win": "node scripts/build_win.cjs",
     "build:installer": "node scripts/build_installer.cjs",
     "verify:build": "node scripts/verify_build.cjs",

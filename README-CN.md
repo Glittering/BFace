@@ -122,6 +122,22 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 客户端由用户主动配置后即可用。BFace 页内豆包监听会读不可信网页，所以默认没有本机命令权限，
 要在该会话面板里显式打开「本机命令」才可调用。
 
+### 电脑操作（computer-use，页内 Web AI）
+
+在豆包标题栏的 BFace 面板里点「电脑操作：关闭」可给**当前标签会话**开启桌面控制。BFace
+自带一个很小的 macOS 原生助手（`native/computer_use_macos.swift`，Accessibility + Quartz；
+源码运行先 `npm run build:computer`，构建时会复制到 `Contents/Resources/computer-use-helper`），
+不依赖 DSH 或外部 MCP 服务。
+
+Web AI 的 `computer` 工具用 `action` 选操作：`list`（运行应用 pid 和权限）、`activate`、
+`tree`（无障碍元素 id/role/label/value/actions/bounds）、`click`（元素 id 或屏幕点 x,y）、
+`set_value`、`type`、`key`（如 `cmd+l`）、`scroll`、`screenshot`。截图会按屏幕点分辨率附到
+当前对话的下一条工具结果消息里，坐标 1:1；每次 `tree` 会替换旧 id。
+
+「电脑操作」默认关闭、按会话授权，和「本机命令」独立（豆包读网页时不得默认获得桌面控制）。
+首次使用需在 macOS 系统设置 → 隐私与安全性里给 BFace / Electron 开「辅助功能」和「屏幕录制」。
+当前只实现 macOS。
+
 **回执要诚实地读（ER-008）** —— 四条契约，防止"读失败"伪装成"页面没内容"，也防反向：
 
 - `context.sources` 是唯一的来源权威：`tree` / `dom_context` / `ax_context` 三个来源各自带

@@ -341,3 +341,42 @@
   Accessibility / ScreenCaptureKit / CGEvent 与 TCC 权限、跨平台），以及
   “从网上下载装进来”的插件信任/版本/安全成本。已有事实：BFace 自己是 MCP server
   （对外）；Web AI 走自有 JSON 协议，不是 MCP client。
+
+## 2026-12-20 Phase 21：BFace 自己的 macOS computer-use
+
+- 用户否决“再转一手 MCP/DSH”：只要 BFace 自己的两个工具 `shell` + `computer`。
+  所以做成 native 小助手，而不是 MCP host。
+- `native/computer_use_macos.swift`：一个持久 JSON-lines 子进程。操作：
+  list（NSWorkspace + AX/SR 权限）、activate、tree（AXUIElement 递归，最多 160 个
+  useful node、700 visited；node=id/role/label/value/actions/bounds/depth/disabled/focused
+  + query 子串筛选）、click（单/双、左/右，有 AXPress 用 press 否则屏幕点 CGEvent）、
+  set_value、type（每 grapheme 一个一次 Unicode CGEvent；之前多字符事件会丢字）、key
+  （US virtual key + cmd/ctrl/alt/shift）、scroll、screenshot。
+- tree refs 是 helper 内真实的 AXUIElement 句柄；下一次 tree 清空旧表，旧 id 返回
+  stale_ref。坐标是屏幕点；screenshot 用 `screencapture -x -m` 后按主屏点尺寸用 sips
+  缩放（本机 2940×1912 → 1470×956，scale 2），保证截图坐标/click 1:1。
+- `src/main/computer_use.js`：一 tab 一个 lazy helper；写一行 JSON 收一行结果；id 放在
+  payload 之后防覆盖；stdin 错误、退出、30s timeout 都有结果；timeout kill 重置状态。
+  no helper 时返回 computer_use_unavailable。
+- WebAI：profile `computerEnabled` 默认 false、独立于 systemEnabled；prompt 增加一条
+  computer 语法；`computer` args 原样按 action 传（action lower-case 归一，payload >30k
+  拒绝）；截图 file 不进去 JSON，走 BFace upload 塞入豆包 hidden file input 后 800ms
+  sendPrompt，结果写 screenshot_attached，finally 删临时文件。Dsh 桥已不在。
+- 构建：`scripts/build_computer_helper.cjs` 用 `xcrun swiftc -O -target
+  arm64-apple-macos13.0` 编译到 build/computer-use-helper（gitignore）；build_dmg
+  编译并复制到 `Contents/Resources/computer-use-helper`；`npm run build:computer`。
+- 测试：159 files / **2662 tests pass** (/tmp/bface-native-computer-full-1.log)。
+  A-27 默认关闭不启进程、A-28 三连调用直达同一会话+off close、A-29 截图上传/路径
+  不进文本/临时清理、UI-7、CU-1/2。真实 helper 手测：BFace/Calculator tree、AXPress
+  7、坐标点击 5、activate、type 12、key escape、screenshot。
+- 真实豆包新对话 38461222997675778：computerEnabled=true，prompt 驱动豆包用
+  computer list/activate/tree/click 在计算器点 7+8，最终显示 15，状态 steps=9/toolCalls=8。
+  之后 listen_off + computer_off，Calculator 清零，恢复原前台 WorkBuddy，9229 关闭。
+- 失误：手动坐标测试第一次没先 activate，click/type "12"/escape 落到了前台 WorkBuddy；
+  查 tree `query:12` 无命中，无法确定是否进入某个未暴露的输入；已告知用户。
+- 激活/输入修正：`NSRunningApplication.activate` 和裸 `AXFrontmost` 在当前 macOS 上
+  返回成功却不稳定切前台；`NSWorkspace.openApplication(activates:true)` 还要在主线程
+  跑 RunLoop（不能阻塞 semaphore）才能生效。最终 activate 用 openApplication 在
+  RunLoop.current.run 里等 frontmost 真正变化；实测 list 之后也能切 46551↔75903。
+  `type` 曾把 "12" 送给 Calculator 只落成 "1"：一次 CGEvent 带多字符会被部分 AppKit
+  控件当一个按键；改成每个 Swift Character 一个 Unicode 事件，实测可输入 "12"。

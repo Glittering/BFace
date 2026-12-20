@@ -295,6 +295,22 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
 | `browse_shell` | **Not a browser tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output). No sandbox. The in-browser Web AI needs the per-session system toggle before it may call this. |
 
+### Computer use (in-page Web AI)
+
+The **电脑操作** switch in the BFace panel grants one chat tab desktop control. BFace ships its
+own tiny macOS helper (`native/computer_use_macos.swift`; Accessibility + Quartz) — no DSH and no
+external MCP server. From a source checkout run `npm run build:computer` first; packaging copies
+the binary to `Contents/Resources/computer-use-helper`.
+
+The Web AI `computer` tool takes an `action`: `list` (running apps and permissions), `activate`,
+`tree` (accessibility id/role/label/value/actions/bounds), `click` (element id or screen-point
+x,y), `set_value`, `type`, `key` (like `cmd+l`), `scroll`, `screenshot`. Screenshots are resampled
+to screen-point dimensions and attached to the next tool-result message in the chat, so image
+coordinates are 1:1 with click coordinates. Each `tree` replaces the previous ids.
+
+The switch is off by default, scoped to a conversation, and independent of **本机命令**. Grant
+BFace / Electron Accessibility and Screen Recording on first use. macOS only for now.
+
 ### Reading receipts honestly: sources, wait, auth, coverage
 
 Four contracts that keep "read failed" from masquerading as "the page is empty" (and the

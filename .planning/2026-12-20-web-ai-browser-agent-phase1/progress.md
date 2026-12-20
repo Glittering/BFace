@@ -314,3 +314,17 @@
 - 回退后全量两次在无关旧测试 GPN-14/A-13 上 2s 超时（当时 load≈10）；各自隔离重跑
   通过，属既有并发时序 flake。待用户确定“BFace 自己实现”还是“内置 MCP client
   安装 computer-use”后再做。
+
+### Phase 21：BFace 自己的 macOS computer-use
+- 用户拍板：BFace 只要两个工具，一个 shell、一个自己的 computer-use。写 native Swift
+  helper（AX + Quartz）＋ JS 会话，不接 DSH、不做 MCP host。
+- 新 `native/computer_use_macos.swift`、`src/main/computer_use.js`、`tests/test_computer_use.js`；
+  build_dmg 编译/复制 helper，package script build:computer。
+- 单测新增 A-27/28/29、UI-7、CU-1/2；全量 159 files / 2662 tests 通过。
+- 真实安装/源码实测：helper tree/click/type/screenshot；真实豆包用 BFace computer 在
+  计算器算 7+8 → 15，steps9/toolCalls8。收尾 listen_off + computer_off，计算器清零、
+  前台恢复到 WorkBuddy，9229 关。
+- 修前发现 activate 会静默失败：NSRunningApplication.activate/AXFrontmost 都不可靠；
+  改用 NSWorkspace.openApplication(activates:true) + RunLoop pump 等前台真正切过去。
+  type 改为每 grapheme 一个 unicode 事件（之前一次带多字符 Calculator 只吃第一个）。
+  重新编译/安装/npm start（pid 83309）；build helper 与 app Resources 的 hash 一致。

@@ -1,6 +1,8 @@
 // tests/test_ai_agent.js — 豆包页内常驻会话：协议解析和按 tab 的监听状态机。
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 import {
@@ -49,6 +51,8 @@ function makeHarness() {
   const groupByTab = new Map();
   const sent = [];
   const toolCalls = [];
+  const computerCalls = [];
+  const uploads = [];
   const notes = [];
   let nextTabId = 0;
   let nextReplyId = 0;
@@ -118,6 +122,14 @@ function makeHarness() {
       groupByTab.delete(id);
       return true;
     },
+    executeAction: async (action, target, params) => {
+      if (action !== 'upload') return { success: false, error: 'unsupported_action' };
+      const file = params && params.file;
+      let bytes = 0;
+      try { bytes = fs.statSync(file).size; } catch (_) { bytes = 0; }
+      uploads.push({ target, file, bytes });
+      return { success: true, uploaded: file };
+    },
   };
 
   function reply(tabId, text, options = {}) {
@@ -168,6 +180,15 @@ function makeHarness() {
     return { ok: false, error: 'unknown_tool' };
   }
 
+  let computerResult = { ok: true, text: 'COMPUTER_OK' };
+  const computer = {
+    async call(args) {
+      computerCalls.push(args);
+      return typeof computerResult === 'function' ? computerResult(args) : computerResult;
+    },
+    close() { computerCalls.push({ __close: true }); },
+  };
+
   const runtime = createAiAgentRuntime({
     pageManager,
     recentActiveTabs: [chat, target],
@@ -175,6 +196,7 @@ function makeHarness() {
     readMessageIds: async (tabId) => Array.from(messageIdsByTab.get(tabId) || []),
     sendPrompt,
     runTool,
+    createComputer: () => computer,
     wait: async (ms) => wait(Math.min(Number(ms) || 0, 2)),
     pollMs: 1,
     baselineSettleMs: 0,
@@ -189,6 +211,9 @@ function makeHarness() {
     chat,
     sent,
     toolCalls,
+    computerCalls,
+    uploads,
+    setComputerResult: (result) => { computerResult = result; },
     notes,
     addTab,
     groupOf: (tabId) => groupByTab.get(tabId) || 'human',
@@ -218,6 +243,9 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('js');
     expect(prompt).toContain('shell');
     expect(prompt).toContain('system_disabled');
+    expect(prompt).toContain('computer 操作本机图形界面');
+    expect(prompt).toContain('电脑操作');
+    expect(prompt).toContain('computer_disabled');
     // 2026-12-20：用户要本机 shell 时，豆包自带了云沙箱 shell，首版提示还说
     // “只有操作浏览器才输出 JSON”，结果真实会话 steps=0，它没调用 BFace。
     // shell 是 BFace 工具，不是“非浏览器任务”；本机命令开关名与面板一致。
@@ -285,6 +313,17 @@ describe('Web AI agent 文本协议', () => {
       .toMatchObject({ ok: false, error: 'invalid_command' });
     expect(parseAgentAction('{"tool":"shell","args":{"command":"echo","timeout_ms":"5"}}'))
       .toMatchObject({ ok: false, error: 'invalid_timeout' });
+    expect(parseAgentAction('{"tool":"computer","args":{"action":"list"}}')).toEqual({
+      ok: true, action: { type: 'tool', name: 'computer', args: { action: 'list' } },
+    });
+    expect(parseAgentAction('{"tool":"computer","args":{"action":"TREE","query":"保存"}}')).toEqual({
+      ok: true, action: { type: 'tool', name: 'computer', args: { action: 'tree', query: '保存' } },
+    });
+    expect(parseAgentAction('{"tool":"computer","args":{"action":"click","target":"e3"}}')).toEqual({
+      ok: true, action: { type: 'tool', name: 'computer', args: { action: 'click', target: 'e3' } },
+    });
+    expect(parseAgentAction('{"tool":"computer","args":{}}'))
+      .toMatchObject({ ok: false, error: 'invalid_computer_action' });
     expect(parseAgentAction('不是 JSON')).toMatchObject({ ok: false, error: 'invalid_json' });
     expect(extractJsonObject('{"x":"a } b","y":1}')).toEqual({ x: 'a } b', y: 1 });
     expect(normalizeAgentUrl('https://example.com/x')).toBe('https://example.com/x');
@@ -813,6 +852,59 @@ describe('常驻会话状态机', () => {
     await wait(30);
     expect(h.sent).toHaveLength(1);
     expect(h.state().toolCalls).toBe(0);
+    h.runtime.dispose();
+  });
+
+  it('A-27 computer 默认关闭：返回 computer_disabled，且不启动电脑助手进程', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, '{"tool":"computer","args":{"action":"list"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length >= 2 && h.sent.at(-1).text.includes('computer_disabled'), 'disabled computer');
+    expect(h.computerCalls).toHaveLength(0);
+    expect(h.state().computerEnabled).toBe(false);
+    h.runtime.dispose();
+  });
+
+  it('A-28 computer_on 后 computer 调用直达同一会话；关闭开关会 close', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    expect(h.state().computerEnabled).toBe(true);
+    h.autoReply(h.chat, '{"tool":"computer","args":{"action":"list"}}');
+    h.autoReply(h.chat, '{"tool":"computer","args":{"action":"tree","pid":123,"query":"保存"}}');
+    h.autoReply(h.chat, '{"tool":"computer","args":{"action":"click","target":"e1"}}');
+    h.autoReply(h.chat, '{"tool":"final","args":{"text":"done"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.computerCalls.filter((x) => !x.__close).length === 3, 'three computer calls');
+    await until(() => h.state().status.includes('final'), 'final after computer');
+    expect(h.computerCalls.filter((x) => !x.__close)).toEqual([
+      { action: 'list' },
+      { action: 'tree', pid: 123, query: '保存' },
+      { action: 'click', target: 'e1' },
+    ]);
+    expect(h.state().toolCalls).toBe(3);
+
+    h.runtime.handleUi(h.chat, { action: 'computer_off' });
+    expect(h.state().computerEnabled).toBe(false);
+    expect(h.computerCalls.some((x) => x.__close)).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-29 computer 截图先上传成聊天附件，路径不泄露到文本，临时文件随后删除', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    const file = path.join(os.tmpdir(), 'bface-computer-test-' + process.pid + '.png');
+    fs.writeFileSync(file, Buffer.from([137, 80, 78, 71]));
+    h.setComputerResult({ ok: true, file, width: 1280, height: 720, scale: 1 });
+    h.autoReply(h.chat, '{"tool":"computer","args":{"action":"screenshot"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.uploads.length === 1, 'screenshot upload');
+    await until(() => h.state().status.includes('等待回复'), 'screenshot result sent');
+    expect(h.uploads[0].target).toContain('upload-file-input');
+    expect(h.uploads[0].bytes).toBe(4);
+    expect(h.sent.at(-1).text).toContain('"screenshot_attached":true');
+    expect(h.sent.at(-1).text).not.toContain(file);
+    await until(() => !fs.existsSync(file), 'temp screenshot cleaned');
+    expect(h.state().toolCalls).toBe(1);
     h.runtime.dispose();
   });
 
