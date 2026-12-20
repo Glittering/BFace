@@ -2339,6 +2339,25 @@ describe('同组开页（newTabInGroup）', () => {
     const e = pm.newTabInGroup(gid, 'https://example.com/e'); // active 不在组里 → 组尾
     expect(groupIds()).toEqual([a, d, b, e]);
   });
+
+  it('PM-PRIV-8: show:false 只建后台页，不切 activeTab（供 Web AI 的 open_url 使用）', () => {
+    pm.setSessionPool(poolOf([]));
+    const a = pm.newPrivateTab('https://example.com/a');
+    const gid = pm.groupOfTab(a);
+    pm.setActive(a);
+    const before = pm.activeTab;
+    const b = pm.newTabInGroup(gid, 'https://example.com/b', { show: false });
+    expect(b).not.toBe(a);
+    expect(pm.groupOfTab(b)).toBe(gid);
+    expect(pm.activeTab).toBe(before);
+    expect(pm.tabs.has(b)).toBe(true);
+
+    const c1 = pm.newTab('https://example.com/c');
+    pm.setActive(c1);
+    const c2 = pm.newTabInGroup('human', 'https://example.com/d', { show: false });
+    expect(pm.groupOfTab(c2)).toBe('human');
+    expect(pm.activeTab).toBe(c1);
+  });
 });
 
 // 2026-12-05 用户报：「百度搜陕西继续教育，点陕西省专业技术人员继续教育网，跳转会乱套，

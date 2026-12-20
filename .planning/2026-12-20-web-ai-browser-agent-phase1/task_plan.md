@@ -10,7 +10,7 @@ Phase 8 起按用户直接要求改为**豆包页内常驻会话**：页内按�
 直到用户停止或关页。
 
 ## Current Phase
-Phase 10
+Phase 11
 
 ## Constraints
 - 第一版只做低风险浏览器阶段：先导航、读页面；不做任意 JS、点击/填写、桌面控制。
@@ -90,6 +90,15 @@ Phase 10
 - [x] AI 选项按 `agent` 能力显示「支持监听 / 不支持监听」小标记
 - [x] 单测覆盖旧入口不存在、能力标记、按钮 active 状态
 - [x] 构建安装，安装版截图检查状态按钮与 AI 列表
+- **Status:** complete
+
+### Phase 11: 多标签工作集 + 不抢用户焦点（用户反馈）
+- [x] 查清单页根因：协议只有固定 targetTab，open_url 同 tab navigate
+- [x] 加同组标签工作集与游标工具：list_tabs/open_url(新后台页)/navigate/switch_tab/close_tab
+- [x] open_url 默认开同组后台新页（show:false），原页/activeTab 不变
+- [x] 删除自动路径无条件 wc.focus；改页面焦点仿真，遵 AI_BROWSER_FOCUS 策略
+- [x] 单测覆盖多标签、同组隔离、close 限制与不调 wc.focus
+- [x] 安装版实测多步标签切换 + Calculator 前台采样确认 0 次抢焦点
 - **Status:** complete
 
 ## Key Questions

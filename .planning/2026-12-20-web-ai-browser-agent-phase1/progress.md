@@ -157,3 +157,21 @@
 - 构建安装后真实截图检查（安装版）：header 按钮有边框，inactive 与模拟 active 的
   绿边/浅绿底两种状态都清晰；AI 菜单显示 DeepSeek「不支持监听」、豆包「支持监听」，
   无「用豆包操作浏览器」行。最后恢复 record active + 同花顺 target，未监听、未注入。
+
+### Phase 11：多标签工作集 + 自动操作不抢前台（用户反馈，严重）
+- 定位抢占：`ai_ask.js` 的无条件 `wc.focus()`（sendAiPrompt 初始、pressEnter、
+  clickAt）绕开 PageManager 既有 auto 焦点伪造策略；每次监听回填都在走它。
+  删除直接 focus，新增 `preparePageInput`（auto=CDP Emulation.setFocusEmulationEnabled、
+  never=否、always=旧行为）。runtime 无 setActive，新页 show:false。
+- 定位“只能一个标签”：协议只有固定 targetTab + read_page/open_url/final；
+  open_url 在同 tab navigate。新增工作页游标和同组标签工作集；协议加
+  list_tabs/open_url(新后台页)/navigate/switch_tab/close_tab；prompt 与解析都更新。
+  `newTabInGroup` 支持 opts 并透传 show:false；PM-PRIV-8 钉住不切 activeTab。
+- 单测：A-15/16/17（新页后台+切回、list_tabs 同组不含私密、close_tab 限制），
+  AI-9b（不用 wc.focus，只用焦点仿真），AI-9 改为断言 focus 次数 0；PM-PRIV-8。
+  全量 157 files / 2634 tests 通过（/tmp/bface-agent-phase11-full-1.log）。
+- 安装版实测：多标签任务 list_tabs→open_url→read_page→switch_tab→read_page→final
+  成功，新页同组后台、原页保留、activeTab 未变；Calculator 前台 30s/242 次采样
+  0 次双面；Calculator 前台再注入，12s/96 次采样 0 次双面，回复仍到。
+- 最后恢复干净窗口：原记录 active、同花顺为同组目标、listening=false/steps=0；
+  已关闭 inspector、停本地 fixture；9223 安装版在线。

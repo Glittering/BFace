@@ -112,3 +112,40 @@
   runtime 的 `startFromAddressBar`。现在启动监听只有豆包页标题栏里的按钮。
 - BFace 标题栏按钮加可见边框和底色；未监听为中性描边，监听中变为绿色边+浅绿底、
   绿色「监听中」文字与绿色状态点；busy 用橙色点。默认面板仍收起。
+
+## 2026-12-20 Phase 11：多标签工作集 + 自动操作抢焦点
+
+### 问题一：只能操作一个标签页
+- 根因不是豆包发不出，而是协议层只有一个固定 `targetTab`：session 创建时用
+  `resolveTargetTab` 选一次，此后 read_page / open_url 全用这一个 tab；
+  `open_url` 调 pageManager.navigate(同一个 tab) 会覆盖当前页；prompt 里也只有
+  read_page/open_url/final，模型没有 list_tabs / open tab / switch 的词。
+- 修复：把“session 的工作页游标”与“用户眼前 activeTab”分开。同组里的 tab 组成
+  工作集，模型有：list_tabs（同组，标 current/active）、open_url（同组后台新页，
+  show:false，设为当前工作页，原页保留）、navigate（明确替换当前工作页）、
+  switch_tab（只换工作游标，绝不动 activeTab）、close_tab（只关本会话用 open_url
+  开的页，且拒绝用户当前 visible tab）。prompt 明确“要保留用户当前页面时用
+  open_url，不要用 navigate”。`newTabInGroup(group,url,opts)` 增加 opts 透传，
+  AI 开页固定传 `{show:false}`。会话页本身仍在同组，不跨组。
+- 真实验收（安装版、测试对话 38461284136728834）：发目标后，模型依次
+  list_tabs → open_url(http://127.0.0.1:8766/second.html) → read_page →
+  switch_tab(2) → read_page → final，step=6/toolCalls=5，最终当前工作页回到 2，
+  targetCount=2；页面上同时存在原 Fixture 与新 Second 两个 tab，用户的 activeTab
+  始终是豆包聊天 tab（tab1）。原页面没有被替换。
+
+### 问题二：双面反复抢前台/焦点
+- 根因在 `src/main/ai_ask.js`：`sendAiPrompt` 开头直接 `initialWc.focus()`，
+  `pressEnter` / `clickAt` 也各自调 `wc.focus()`。这些调用绕开了 page_manager
+  已有的焦点策略（`_focusWebContents`: auto 只发 CDP 焦点伪造，不调
+  webContents.focus/window.focus）。持续监听会在每次自动回填 prompt/tool result
+  时经过 sendAiPrompt，所以用户切去别的 app 后会被抢回前台。
+- 修复：删除自动路径所有无条件 `wc.focus()`，统一走 `preparePageInput(wc)`：
+  AI_BROWSER_FOCUS=auto（默认）只发
+  `Emulation.setFocusEmulationEnabled{enabled:true}`；never 则不做；always 保留旧
+  行为。新 tab 使用 show:false，runtime 里没有 setActive 调用。页面内 DOM
+  `input.focus()` 只改页面 activeElement，不改变系统焦点。
+- 真实验收（安装版）：发出多标签目标后立刻用 Calculator 置前，连续 30.1s（242 次
+  100ms 采样）前台始终只有 `com.apple.calculator`，期间完整的 list/open/switch/
+  read/final 自动工具循环成功；随后在 Calculator 仍在前台时通过页内 IPC 再注入
+  提示词，12.1s（96 次采样）同样 0 次 BFace 前台，模型回复仍到达。说明自动发送和
+  自动工具回填都不再抢焦点。

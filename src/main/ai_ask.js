@@ -32,10 +32,30 @@ function ensureDebugger(wc) {
   } catch (_) { return null; }
 }
 
-async function pressEnter(wc) {
+/**
+ * 只让页面“自认为有焦点”，不调用 webContents.focus()/window.focus()。
+ * 后者会把整扇窗口带到前台；AI 回复的自动回填在后台也必须能用。默认 auto
+ * 与 page_manager 的焦点策略同一口径，never 时连页面焦点模拟也关掉。
+ */
+async function preparePageInput(wc) {
+  const policy = String(process.env.AI_BROWSER_FOCUS || 'auto').toLowerCase();
+  if (!wc || policy === 'never') return false;
+  if (policy === 'always') {
+    try { if (typeof wc.focus === 'function') wc.focus(); return true; }
+    catch (_) { return false; }
+  }
+  const dbg = ensureDebugger(wc);
+  if (!dbg) return false;
   try {
-    if (typeof wc.focus === 'function') wc.focus();
-  } catch (_) { /* 继续用输入事件 */ }
+    await dbg.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function pressEnter(wc) {
+  await preparePageInput(wc);
   // 与项目里 ui.act press Enter 同口径：keyDown 必须带 text:'\\r' 才会产生 keypress 默认动作
   const dbg = ensureDebugger(wc);
   if (dbg) {
@@ -55,9 +75,7 @@ async function pressEnter(wc) {
 }
 
 async function clickAt(wc, x, y) {
-  try {
-    if (typeof wc.focus === 'function') wc.focus();
-  } catch (_) { /* 继续用输入事件 */ }
+  await preparePageInput(wc);
   // 优先 CDP 可信鼠标事件：和页面真实点击同一条输入管线（含 pointer/mouse/click），
   // webContents.sendInputEvent 在部分站点上点不动 React 按钮。
   const dbg = ensureDebugger(wc);
@@ -164,14 +182,12 @@ export async function sendAiPrompt(options) {
   if (!pageManager || !provider || !provider.chatUrl) return { ok: false, error: 'bad_args' };
   const prompt = String(text == null ? '' : text).trim();
   if (!prompt) return { ok: false, error: 'empty_prompt' };
-  const initialWc = liveWebContents(pageManager, tabId);
-  if (initialWc && typeof initialWc.focus === 'function') {
-    try { initialWc.focus(); } catch (_) { /* 焦点切换失败不影响后续轮询 */ }
-  }
   const gate = await ensureChatLogin({
     pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue,
   });
   if (!gate.ok) return gate;
+  const gateWc = liveWebContents(pageManager, tabId);
+  if (gateWc) await preparePageInput(gateWc);
   const wantHost = hostOf(provider.chatUrl);
   let sawProviderPage = false;
   let typedAttempts = 0;
@@ -204,6 +220,7 @@ export async function sendAiPrompt(options) {
       // 富文本编辑器（ProseMirror 等）对 JS 改 DOM 不认：用 Electron 的可信文本输入送入
       if (typedAttempts < 3 && typeof wc.insertText === 'function') {
         typedAttempts++;
+        await preparePageInput(wc);
         try { wc.insertText(prompt); } catch (_) { /* 下一轮再看页面状态 */ }
       }
       await wait(pollMs);
