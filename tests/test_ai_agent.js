@@ -235,6 +235,12 @@ describe('Web AI agent 文本协议', () => {
     expect(normalizeAgentUrl('javascript:alert(1)')).toBe('');
 
     expect(parseListenableReply('```json\n{"tool":"read_page","args":{}}\n```').kind).toBe('tool');
+    expect(parseListenableReply('我先帮你开第一个站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}'))
+      .toMatchObject({
+        kind: 'tool',
+        action: { type: 'tool', name: 'open_url', args: { url: 'https://absurd.website/' } },
+      });
+    expect(parseListenableReply('我先说明一下。\n```json\n{"tool":"read_page","args":{}}\n```').kind).toBe('tool');
     expect(parseListenableReply('{"tool":"final","args":{"text":"好"}}').kind).toBe('final');
     // 解释里夹的 JSON 不能触发工具；普通聊天必须能留在同一个持续会话里。
     expect(parseListenableReply('示例：{"tool":"open_url","args":{"url":"https://example.com"}} 仅供理解').kind).toBe('chat');
@@ -553,6 +559,30 @@ describe('常驻会话状态机', () => {
     h.reply(h.chat, JSON.stringify({ tool: 'close_tab', args: { tab_id: temp } }), { id: 'close-temp' });
     await until(() => !h.pageManager.tabs.has(temp), 'temp closed');
     expect(h.state().target.id).toBe(h.target);
+    h.runtime.dispose();
+  });
+
+  it('A-18 助手先说一句、工具 JSON 在最后一行时仍要执行（无痕会话现场）', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, '我先帮你开第一个脑洞向的站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.state().target && h.state().target.id !== h.target, 'prose-wrapped open_url runs');
+    expect(h.groupOf(h.state().target.id)).toBe('human');
+    expect(h.state().target.url).toBe('https://absurd.website/');
+    h.runtime.dispose();
+  });
+
+  it('A-19 无痕组没有可选目标页时，带说明的 open_url 仍能在本组新开目标页', async () => {
+    const h = makeHarness();
+    h.setGroup(h.chat, 'private:1');
+    h.setGroup(h.target, 'human'); // 同组里没有可操作页
+    h.autoReply(h.chat, '我先帮你开第一个站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}');
+    h.runtime.startListening(h.chat);
+    expect(h.state().target).toBeNull();
+    await until(() => h.state().target && h.state().target.url === 'https://absurd.website/', 'private new tab');
+    expect(h.state().target.id).not.toBe(h.target);
+    expect(h.groupOf(h.state().target.id)).toBe('private:1');
+    expect(h.pageManager.activeTab).toBe(h.chat); // 不抢当前可见标签
     h.runtime.dispose();
   });
 
