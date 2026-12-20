@@ -174,6 +174,15 @@ Phase 15 (complete)
 - [x] 真实豆包实测：用 computer 页面算 7+8=15（steps9/toolCalls8）
 - **Status:** complete
 
+### Phase 22: Web AI → shell / computer-use 全面审计
+- [x] 审计注入控件、监听状态机、提示词/协议、自动发送、shell、computer-use 的全部边界
+- [x] 修高危：对话切换重放旧回复、在非聊天页误发、排队注入被切换吞掉、桌面输入错投
+- [x] 修生命周期：停监听/关权限/关 tab/退出时取消 shell、关闭 helper、释放会话
+- [x] 修可靠性：CDP 唯一 owner、发送失败回执、shell 进程树/超时/后台子进程、helper 旧进程竞态
+- [x] 补回归测试，跑全量测试、构建安装并做真实页面/桌面抽查
+- [x] 复查最终 diff 与文档；提交并推送
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

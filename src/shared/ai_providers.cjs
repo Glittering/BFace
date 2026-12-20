@@ -38,12 +38,26 @@ const PROVIDERS = [
     // 仅用于显式启动的 Web AI agent；主进程用它识别“新回复”和“生成完成”。
     agentReply: {
       message: '[data-testid="receive_message"][data-message-role="assistant"]',
+      userMessage: '[data-message-role="user"]',
       text: '[data-testid="message_text_content"]',
       id: '[data-message-id]',
       streaming: '[data-streaming="true"]',
+      temporaryChatPrefix: 'local_',
       // The hidden multi-file input used for CUA screenshots, the same input
       // the page's "+" uses. Provider DOM contract, like the reply selectors.
       attachmentInput: 'input[type=file][data-testid="upload-file-input"]',
+    },
+    // Provider-owned DOM contract for the in-page widget. The generic preload
+    // code only knows how to mount a button/panel; it never hardcodes Doubao's
+    // header class names or test ids.
+    agentUi: {
+      headerSelector: '[class*="h-header-height"]',
+      headerAnchorSelectors: [
+        '[data-testid="siderbar_close_btn"]',
+        '[data-testid="siderbar_closed_status_btn"]',
+        '[data-testid="create_conversation_button"]',
+      ],
+      sidebarSelector: '[data-testid="sidebar-skills"]',
     },
   },
 ];
@@ -109,6 +123,7 @@ function buildAutoSendScript(providerId, text, options) {
     loginTexts: provider.loginTexts || [],
     promoDialogTexts: provider.promoDialogTexts || [],
     loginOnly: !!(options && options.loginOnly),
+    loginProbeOnly: !!(options && options.loginProbeOnly),
   });
   return `(function(){
   try {
@@ -208,6 +223,9 @@ function buildAutoSendScript(providerId, text, options) {
     if (dismissPromoDialog()) return 'dismissed';
     // 未登录检测放在最前：页面可能仍有可用输入框。
     if (loginDialogVisible()) return 'login_required';
+    // loginOnly 的第二次探测：刚点过登录入口，先等扫码框渲染，别每
+    // 150ms 重复点同一个按钮。1.2s 后仍未出现时主进程会再让这里点一次。
+    if (cfg.loginProbeOnly) return 'waiting';
     var loginEntry = findLoginEntry();
     if (loginEntry) {
       try { loginEntry.click(); } catch (e) {}
@@ -244,6 +262,11 @@ function buildAutoSendScript(providerId, text, options) {
     }
     var store = window.__aiBrowserAsk || (window.__aiBrowserAsk = {});
     var key = cfg.id + '\\u0000' + cfg.text;
+    // 常驻会话每个工具结果的内容都不同；只留当前这一条，别把整段会话的
+    // 提示词/结果文本永久堆在页面全局。
+    for (var oldKey in store) {
+      if (Object.prototype.hasOwnProperty.call(store, oldKey) && oldKey !== key) delete store[oldKey];
+    }
     var state = store[key];
     // The site clears the editor after a successful send. The old cache entry
     // stayed forever, so re-injecting the identical prompt took the "already

@@ -14,8 +14,18 @@ import UniformTypeIdentifiers
 
 let stdout = FileHandle.standardOutput
 
-var refs: [String: AXUIElement] = [:]
+struct Ref {
+  let element: AXUIElement
+  let pid: pid_t
+  let window: AXUIElement
+}
+
+var refs: [String: Ref] = [:]
 var nextRef = 0
+var targetPid: pid_t?
+var targetWindow: AXUIElement?
+let maxTypeCharacters = 2000
+let maxValueCharacters = 16000
 
 func send(_ object: [String: Any]) {
   guard let data = try? JSONSerialization.data(withJSONObject: object, options: []),
@@ -24,10 +34,11 @@ func send(_ object: [String: Any]) {
   stdout.write(Data(text.utf8))
 }
 
-func fail(_ id: Int?, _ error: String, _ message: String? = nil, _ hint: String? = nil) -> [String: Any] {
+func fail(_ id: Int?, _ error: String, _ message: String? = nil, _ hint: String? = nil, _ code: Int? = nil) -> [String: Any] {
   var out: [String: Any] = ["id": id ?? 0, "ok": false, "error": error]
   if let message = message { out["message"] = String(message.prefix(500)) }
   if let hint = hint { out["hint"] = hint }
+  if let code = code { out["code"] = code }
   return out
 }
 
@@ -36,15 +47,32 @@ func succeed(_ id: Int?, _ result: [String: Any]) -> [String: Any] {
 }
 
 func integer(_ value: Any?) -> Int? {
-  if let number = value as? NSNumber { return number.intValue }
-  return value as? Int
+  guard let number = value as? NSNumber else { return value as? Int }
+  if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+  let raw = number.doubleValue
+  guard raw.isFinite, raw.rounded(.towardZero) == raw,
+        raw >= Double(Int.min), raw <= Double(Int.max) else { return nil }
+  return Int(raw)
 }
 
 func number(_ value: Any?) -> Double? {
-  if let number = value as? NSNumber { return number.doubleValue }
-  if let value = value as? Double { return value }
-  if let value = value as? CGFloat { return Double(value) }
-  return nil
+  let raw: Double
+  if let number = value as? NSNumber {
+    if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+    raw = number.doubleValue
+  } else if let value = value as? Double {
+    raw = value
+  } else if let value = value as? CGFloat {
+    raw = Double(value)
+  } else {
+    return nil
+  }
+  return raw.isFinite ? raw : nil
+}
+
+func pidValue(_ value: Any?) -> pid_t? {
+  guard let raw = integer(value), let pid = Int32(exactly: raw), pid > 0 else { return nil }
+  return pid
 }
 
 func text(_ value: CFTypeRef?) -> String? {
@@ -115,10 +143,9 @@ func permissionFlags() -> [String: Any] {
   ]
 }
 
-func appLookup(pid: Int?) -> NSRunningApplication? {
+func appLookup(pid: pid_t?) -> NSRunningApplication? {
   if let pid = pid {
-    if pid <= 0 { return nil }
-    return NSRunningApplication(processIdentifier: pid_t(pid))
+    return NSRunningApplication(processIdentifier: pid)
   }
   return NSWorkspace.shared.frontmostApplication
 }
@@ -184,9 +211,14 @@ func collectNodes(_ window: AXUIElement, query: String) -> (nodes: [Candidate], 
     let (element, depth) = queue.removeFirst()
     visited += 1
     let role = cleanRole(text(attribute(element, kAXRoleAttribute as CFString)) ?? "")
+    let subrole = cleanRole(text(attribute(element, kAXSubroleAttribute as CFString)) ?? "")
+    let secure = role == "securetextfield" || subrole == "securetextfield"
+      || (role.contains("textfield") && subrole.contains("secure"))
     let label = firstText(element, [kAXTitleAttribute as CFString, kAXDescriptionAttribute as CFString,
                                     kAXHelpAttribute as CFString, "AXPlaceholderValue" as CFString])
-    let value = text(attribute(element, kAXValueAttribute as CFString))
+    // Never send a credential field's contents to the remote model, even if a
+    // control exposes its AXValue. The fact that a secure field exists is enough.
+    let value = secure ? nil : text(attribute(element, kAXValueAttribute as CFString))
     let actions = actionNames(element)
     let usable = !label.isEmpty || (value != nil && !(value ?? "").isEmpty) || !actions.isEmpty
     if usable {
@@ -206,6 +238,7 @@ func collectNodes(_ window: AXUIElement, query: String) -> (nodes: [Candidate], 
         if let focused = attribute(element, kAXFocusedAttribute as CFString) as? NSNumber, focused.boolValue {
           item["focused"] = true
         }
+        if secure { item["secure"] = true }
         all.append(Candidate(element: element, data: item))
         if all.count >= maxNodes { hitLimit = true; break }
       }
@@ -224,22 +257,43 @@ func treeResult(_ request: [String: Any]) -> [String: Any] {
     return ["ok": false, "error": "accessibility_required",
             "hint": "在系统设置 → 隐私与安全性 → 辅助功能里允许 BFace / Electron 后再试。"]
   }
-  let pid = integer(request["pid"])
+  let requestedPid = request["pid"]
+  let pid: pid_t?
+  if requestedPid == nil || requestedPid is NSNull {
+    pid = nil
+  } else {
+    guard let parsed = pidValue(requestedPid) else {
+      return ["ok": false, "error": "invalid_pid", "hint": "pid 必须是 list 返回的正整数。"]
+    }
+    pid = parsed
+  }
   guard let app = appLookup(pid: pid) else {
     return ["ok": false, "error": "app_not_found", "hint": "先调用 list 查看正在运行的 pid。"]
   }
   let appObject = AXUIElementCreateApplication(app.processIdentifier)
-  guard let (window, index, windows) = selectedWindow(appObject, requested: integer(request["window"])) else {
+  let requestedWindow = request["window"]
+  let windowIndex: Int?
+  if requestedWindow == nil || requestedWindow is NSNull {
+    windowIndex = nil
+  } else {
+    guard let parsed = integer(requestedWindow), parsed >= 0 else {
+      return ["ok": false, "error": "invalid_window", "hint": "window 必须是 tree 返回的从 0 开始的索引。"]
+    }
+    windowIndex = parsed
+  }
+  guard let (window, index, windows) = selectedWindow(appObject, requested: windowIndex) else {
     return ["ok": false, "error": "window_not_found", "hint": "这个 pid 没有可访问的窗口；先调用 list / activate。"]
   }
   let query = (request["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
   let result = collectNodes(window, query: query)
   refs.removeAll()
+  targetPid = app.processIdentifier
+  targetWindow = window
   var nodes: [[String: Any]] = []
   for candidate in result.nodes {
     nextRef += 1
     let id = "e\(nextRef)"
-    refs[id] = candidate.element
+    refs[id] = Ref(element: candidate.element, pid: app.processIdentifier, window: window)
     var item = candidate.data
     item["id"] = id
     nodes.append(item)
@@ -262,8 +316,13 @@ func treeResult(_ request: [String: Any]) -> [String: Any] {
 }
 
 func activateApp(_ request: [String: Any]) -> [String: Any] {
-  guard let pid = integer(request["pid"]) else { return ["ok": false, "error": "missing_pid"] }
-  guard let app = NSRunningApplication(processIdentifier: pid_t(pid)) else {
+  guard let raw = request["pid"], !(raw is NSNull) else {
+    return ["ok": false, "error": "missing_pid"]
+  }
+  guard let pid = pidValue(raw) else {
+    return ["ok": false, "error": "invalid_pid", "hint": "pid 必须是 list 返回的正整数。"]
+  }
+  guard let app = NSRunningApplication(processIdentifier: pid) else {
     return ["ok": false, "error": "app_not_found"]
   }
   guard let bundle = app.bundleURL else { return ["ok": false, "error": "app_has_no_bundle"] }
@@ -301,8 +360,44 @@ func activateApp(_ request: [String: Any]) -> [String: Any] {
     if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { break }
   }
   let front = NSWorkspace.shared.frontmostApplication
-  return ["ok": true, "pid": pid, "name": app.localizedName ?? "",
+  guard front?.processIdentifier == app.processIdentifier else {
+    let frontName = front?.localizedName ?? "未知应用"
+    let frontPid = Int(front?.processIdentifier ?? 0)
+    let targetName = app.localizedName ?? "目标应用"
+    return ["ok": false, "error": "activate_failed",
+            "message": "前台仍是 \(frontName)（pid \(frontPid)），未切到 \(targetName)。",
+            "hint": "重新调用 activate(pid) 确认成功后再输入；不要把输入发给旧前台应用。"]
+  }
+  targetPid = app.processIdentifier
+  targetWindow = focusedWindow(pid: app.processIdentifier)
+  return ["ok": true, "pid": Int(pid), "name": app.localizedName ?? "",
           "frontmost_pid": Int(front?.processIdentifier ?? 0)]
+}
+
+func focusedWindow(pid: pid_t) -> AXUIElement? {
+  let app = AXUIElementCreateApplication(pid)
+  return axElement(attribute(app, kAXFocusedWindowAttribute as CFString))
+}
+
+func requireFrontmost(_ pid: pid_t?, window: AXUIElement? = nil) -> [String: Any]? {
+  guard let pid = pid else {
+    return ["ok": false, "error": "no_active_target",
+            "hint": "先 list 找到 pid，再 activate(pid) 或 tree(pid) 选定目标应用。"]
+  }
+  let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+  guard front == pid else {
+    return ["ok": false, "error": "app_not_frontmost",
+            "message": "目标 pid \(pid) 不在前台（当前前台 pid \(front)）；输入和坐标点击未发送。",
+            "hint": "先 activate(pid) 并确认成功后重试；不会把输入发给旧前台应用。"]
+  }
+  if let expected = window {
+    guard let current = focusedWindow(pid: pid), CFEqual(current, expected) else {
+      return ["ok": false, "error": "window_not_focused",
+              "message": "目标进程在前台，但 tree 选定的窗口不是它当前的焦点窗口；输入和坐标点击未发送。",
+              "hint": "让目标窗口成为焦点窗口，或重新 tree 选择当前焦点窗口后再试。"]
+    }
+  }
+  return nil
 }
 
 func mouseClick(x: Double, y: Double, button: String, count: Int) -> [String: Any] {
@@ -333,44 +428,63 @@ func mouseClick(x: Double, y: Double, button: String, count: Int) -> [String: An
 
 func clickResult(_ request: [String: Any]) -> [String: Any] {
   let button = (request["button"] as? String ?? "left").lowercased()
-  let count = integer(request["count"]) ?? 1
+  let rawCount = request["count"]
+  let count: Int
+  if rawCount == nil || rawCount is NSNull {
+    count = 1
+  } else {
+    guard let parsed = integer(rawCount) else { return ["ok": false, "error": "invalid_count"] }
+    count = parsed
+  }
   guard button == "left" || button == "right" else { return ["ok": false, "error": "invalid_button"] }
   guard count == 1 || count == 2 else { return ["ok": false, "error": "invalid_count"] }
   if let target = request["target"] as? String, !target.isEmpty {
-    guard let element = refs[target] else {
+    guard let ref = refs[target] else {
       return ["ok": false, "error": "stale_ref", "hint": "重新调用 tree 获取新 id。"]
     }
-    if button == "left" && count == 1 && actionNames(element).contains("press") {
-      let error = AXUIElementPerformAction(element, "AXPress" as CFString)
+    if button == "left" && count == 1 && actionNames(ref.element).contains("press") {
+      let error = AXUIElementPerformAction(ref.element, "AXPress" as CFString)
       usleep(80_000)
       if error == .success { return ["ok": true, "via": "press", "target": target] }
       return ["ok": false, "error": "press_failed", "code": Int(error.rawValue)]
     }
-    guard let box = bounds(element) else { return ["ok": false, "error": "no_bounds", "target": target] }
+    if let blocked = requireFrontmost(ref.pid, window: ref.window) { return blocked }
+    guard let box = bounds(ref.element) else { return ["ok": false, "error": "no_bounds", "target": target] }
     return mouseClick(x: box[0] + box[2] / 2, y: box[1] + box[3] / 2, button: button, count: count)
   }
   guard let x = number(request["x"]), let y = number(request["y"]) else {
     return ["ok": false, "error": "missing_coordinates"]
   }
+  if let blocked = requireFrontmost(targetPid, window: targetWindow) { return blocked }
   return mouseClick(x: x, y: y, button: button, count: count)
 }
 
 func setValueResult(_ request: [String: Any]) -> [String: Any] {
-  guard let target = request["target"] as? String, let element = refs[target] else {
+  guard let target = request["target"] as? String, let ref = refs[target] else {
     return ["ok": false, "error": "stale_ref", "hint": "重新调用 tree 获取新 id。"]
   }
   guard let value = request["text"] as? String else { return ["ok": false, "error": "missing_text"] }
-  let error = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, value as CFString)
+  guard value.count <= maxValueCharacters else {
+    return ["ok": false, "error": "text_too_large", "hint": "set_value 文本最多 \(maxValueCharacters) 个字符。"]
+  }
+  let error = AXUIElementSetAttributeValue(ref.element, kAXValueAttribute as CFString, value as CFString)
   usleep(60_000)
   if error != .success { return ["ok": false, "error": "set_value_failed", "code": Int(error.rawValue)] }
-  return ["ok": true, "target": target, "value": clip(text(attribute(element, kAXValueAttribute as CFString)) ?? "", 240)]
+  return ["ok": true, "target": target, "value": clip(text(attribute(ref.element, kAXValueAttribute as CFString)) ?? "", 240)]
 }
 
-func typeText(_ value: String) {
+func typeText(_ value: String, expectedPid: pid_t, expectedWindow: AXUIElement?) -> (typed: Int, failure: [String: Any]?) {
   let source = CGEventSource(stateID: .hidSystemState)
   // One composed character per event. Multiple UTF-16 units in one event are
   // treated by some AppKit controls as a single keypress (dropping the rest).
+  var typed = 0
   for character in value {
+    // Typing can take seconds. Re-check the target for every character so a
+    // mid-type user takeover cannot redirect the remaining keystrokes.
+    let checkWindow = typed % 16 == 0 ? expectedWindow : nil
+    if let failure = requireFrontmost(expectedPid, window: checkWindow) {
+      return (typed, failure)
+    }
     let units = Array(String(character).utf16)
     let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
     down?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
@@ -379,7 +493,9 @@ func typeText(_ value: String) {
     let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
     up?.post(tap: .cghidEventTap)
     usleep(5_000)
+    typed += 1
   }
+  return (typed, nil)
 }
 
 let keyCodes: [String: CGKeyCode] = [
@@ -400,11 +516,11 @@ let keyAliases: [String: CGKeyCode] = [
 func keyResult(_ request: [String: Any]) -> [String: Any] {
   let raw = (request["key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
   guard !raw.isEmpty else { return ["ok": false, "error": "missing_key"] }
-  let parts = raw.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-  guard let last = parts.last, !last.isEmpty else { return ["ok": false, "error": "invalid_key"] }
+  let parts = raw.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+  guard let rawLast = parts.last, !rawLast.isEmpty else { return ["ok": false, "error": "invalid_key"] }
   var flags: CGEventFlags = []
   for modifier in parts.dropLast() {
-    switch modifier {
+    switch modifier.lowercased() {
       case "cmd", "command", "⌘": flags.insert(.maskCommand)
       case "ctrl", "control", "⌃": flags.insert(.maskControl)
       case "alt", "opt", "option", "⌥": flags.insert(.maskAlternate)
@@ -412,11 +528,16 @@ func keyResult(_ request: [String: Any]) -> [String: Any] {
       default: return ["ok": false, "error": "invalid_modifier", "modifier": modifier]
     }
   }
-  var key = last
-  if key.count == 1 && key != key.lowercased() { flags.insert(.maskShift); key = key.lowercased() }
+  let rawKey = rawLast
+  var key = rawLast.lowercased()
+  if rawKey.count == 1 && rawKey != rawKey.lowercased() {
+    flags.insert(.maskShift)
+    key = rawKey.lowercased()
+  }
   guard let code = keyCodes[key] ?? keyAliases[key] else {
     return ["ok": false, "error": "unknown_key", "key": key]
   }
+  if let blocked = requireFrontmost(targetPid, window: targetWindow) { return blocked }
   let source = CGEventSource(stateID: .hidSystemState)
   let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
   let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
@@ -430,10 +551,22 @@ func keyResult(_ request: [String: Any]) -> [String: Any] {
 }
 
 func scrollResult(_ request: [String: Any]) -> [String: Any] {
-  let dy = Int32(clamping: integer(request["dy"]) ?? 0)
-  let dx = Int32(clamping: integer(request["dx"]) ?? 0)
+  let rawDy = request["dy"]
+  let rawDx = request["dx"]
+  guard (rawDy == nil || rawDy is NSNull || integer(rawDy) != nil),
+        (rawDx == nil || rawDx is NSNull || integer(rawDx) != nil) else {
+    return ["ok": false, "error": "invalid_scroll_delta"]
+  }
+  let dy = Int32(clamping: integer(rawDy) ?? 0)
+  let dx = Int32(clamping: integer(rawDx) ?? 0)
   guard dy != 0 || dx != 0 else { return ["ok": false, "error": "missing_scroll_delta"] }
-  if let x = number(request["x"]), let y = number(request["y"]) {
+  let x = number(request["x"])
+  let y = number(request["y"])
+  guard (x == nil) == (y == nil) else {
+    return ["ok": false, "error": "invalid_scroll_point", "hint": "x 和 y 要一起传。"]
+  }
+  if let blocked = requireFrontmost(targetPid, window: targetWindow) { return blocked }
+  if let x = x, let y = y {
     CGWarpMouseCursorPosition(CGPoint(x: x, y: y))
     usleep(50_000)
   }
@@ -454,13 +587,23 @@ func imageSize(_ path: String) -> (Int, Int)? {
   return width > 0 && height > 0 ? (width, height) : nil
 }
 
-func runProcess(_ path: String, _ arguments: [String]) -> Bool {
+func runProcess(_ path: String, _ arguments: [String], timeout: TimeInterval = 8) -> Bool {
   let process = Process()
   process.executableURL = URL(fileURLWithPath: path)
   process.arguments = arguments
   process.standardOutput = FileHandle.nullDevice
   process.standardError = FileHandle.nullDevice
   do { try process.run() } catch { return false }
+  let deadline = Date().addingTimeInterval(timeout)
+  while process.isRunning && Date() < deadline { usleep(20_000) }
+  if process.isRunning {
+    process.terminate()
+    let grace = Date().addingTimeInterval(0.25)
+    while process.isRunning && Date() < grace { usleep(20_000) }
+    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    process.waitUntilExit()
+    return false
+  }
   process.waitUntilExit()
   return process.terminationStatus == 0
 }
@@ -471,6 +614,10 @@ func screenshotResult() -> [String: Any] {
             "hint": "在系统设置 → 隐私与安全性 → 屏幕录制里允许 BFace / Electron 后再试。"]
   }
   let path = NSTemporaryDirectory() + "bface-computer-" + UUID().uuidString + ".png"
+  var kept = false
+  defer {
+    if !kept { try? FileManager.default.removeItem(atPath: path) }
+  }
   guard runProcess("/usr/sbin/screencapture", ["-x", "-m", "-t", "png", path]),
         let original = imageSize(path) else {
     return ["ok": false, "error": "screenshot_failed"]
@@ -479,10 +626,17 @@ func screenshotResult() -> [String: Any] {
   let width = Int(screen.width.rounded())
   let height = Int(screen.height.rounded())
   var final = original
+  guard width > 0 && height > 0 else { return ["ok": false, "error": "screen_bounds_unavailable"] }
   if width > 0 && height > 0 && (original.0 != width || original.1 != height) {
     if runProcess("/usr/bin/sips", ["-z", String(height), String(width), path]),
-       let resized = imageSize(path) { final = resized }
+       let resized = imageSize(path), resized.0 == width, resized.1 == height {
+      final = resized
+    } else {
+      return ["ok": false, "error": "screenshot_resize_failed",
+              "hint": "截图已生成，但没能缩放到屏幕点分辨率；未返回坐标系不一致的图片。"]
+    }
   }
+  kept = true
   return [
     "ok": true,
     "file": path,
@@ -502,8 +656,22 @@ func dispatch(_ request: [String: Any]) -> [String: Any] {
     case "set_value": return setValueResult(request)
     case "type":
       guard let value = request["text"] as? String, !value.isEmpty else { return ["ok": false, "error": "missing_text"] }
-      typeText(value)
+      guard value.count <= maxTypeCharacters else {
+        return ["ok": false, "error": "text_too_large",
+                "hint": "type 最多 \(maxTypeCharacters) 个字符；长文本请用 set_value 或分段输入。"]
+      }
+      if let blocked = requireFrontmost(targetPid, window: targetWindow) { return blocked }
+      guard let expectedPid = targetPid else {
+        return ["ok": false, "error": "no_active_target"]
+      }
+      let outcome = typeText(value, expectedPid: expectedPid, expectedWindow: targetWindow)
       usleep(80_000)
+      if let failure = outcome.failure {
+        var result = failure
+        let why = result["message"] as? String ?? "目标前台已改变，输入已停止。"
+        result["message"] = "已输入 \(outcome.typed)/\(value.count) 个字符；" + why
+        return result
+      }
       return ["ok": true, "typed": value.count]
     case "key": return keyResult(request)
     case "scroll": return scrollResult(request)
@@ -527,6 +695,6 @@ while let line = readLine() {
     send(succeed(id, body))
   } else {
     send(fail(id, result["error"] as? String ?? "error",
-              result["message"] as? String, result["hint"] as? String))
+              result["message"] as? String, result["hint"] as? String, result["code"] as? Int))
   }
 }

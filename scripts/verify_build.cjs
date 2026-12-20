@@ -116,6 +116,23 @@ if (!fs.existsSync(asarPath)) {
   }
 }
 
+if (platform === 'darwin') {
+  const helper = path.join(appPath, 'Contents', 'Resources', 'computer-use-helper');
+  if (!fs.existsSync(helper)) {
+    problems.push('macOS computer-use helper 不在 app Resources 中');
+    fail('缺少 Contents/Resources/computer-use-helper');
+  } else {
+    const r = require('node:child_process').spawnSync('lipo', ['-archs', helper], { encoding: 'utf8' });
+    const got = (r.stdout || '').trim();
+    const want = arch === 'x64' ? 'x86_64' : arch;
+    if (got.split(/\s+/).includes(want)) ok(`computer-use helper 架构 ${got}`);
+    else {
+      problems.push(`computer-use helper 架构 ${got || '?'} ≠ 期望 ${want}`);
+      fail(`computer-use helper 架构 ${got || '?'} ≠ 期望 ${want}`);
+    }
+  }
+}
+
 // ---- 2. 版本一致 -----------------------------------------------------------
 // macOS 读 bundle 的 Info.plist（用户在"关于"里看到的就是它）；Windows/Linux
 // 没有 plist，读 asar 里 package.json 的 version —— 都是"产物自己声明的版本"。

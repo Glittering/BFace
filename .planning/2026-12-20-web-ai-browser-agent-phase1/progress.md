@@ -328,3 +328,46 @@
   改用 NSWorkspace.openApplication(activates:true) + RunLoop pump 等前台真正切过去。
   type 改为每 grapheme 一个 unicode 事件（之前一次带多字符 Calculator 只吃第一个）。
   重新编译/安装/npm start（pid 83309）；build helper 与 app Resources 的 hash 一致。
+
+### Phase 22：全面审计（2026-12-21）
+- 开始读全链：豆包 preload 控件/注入、reply 程序、监听状态机、提示词与 parser、发送、
+  shell、原生 computer-use helper 与打包。
+- 已确认高危：
+  - `/chat` → 已有会话、`local_…` → 另一个已有会话的 URL 变化跳过消息锚点检查，
+    会把历史工具 JSON 当新回复执行（H1）。
+  - sendAiPrompt / 登录门禁只查 hostname，不查聊天 path；在豆包其它页面会往
+    页面里任意 textarea 写 BFace 内容（H2）。
+  - 对话切换时清 pendingInject，用户刚点的「注入」被静默吞掉（M3）。
+  - 切换对话后 systemEnabled / computerEnabled 仍保留，新对话不需重新授权（M5）。
+  - 可信点击/回车结果被忽略，发送失败仍报 ok（M6）。
+- 生命周期/可靠性：停监听不取消已启动的 shell；旧 helper 的 exit/error 事件会清掉
+  新 helper 的 pending；activate 未切到前台仍报成功，后续 type/key 会进旧 app；
+  长时间 type 必然超过 30s 请求超时；截图失败/取消路径遗漏临时文件；工具结果截断
+  不是合法 JSON；session 在非监听 tab 关闭后不回收；UI destroy 不清导航监听。
+- 下一步按上面排序做修复并用回归测试钉住。
+- 已落地修复：
+  - 拆出 `ai_agent_protocol.js`（纯提示词/JSON 协议）与 `ai_agent_tools.js`（页面观察与工具
+    路由）；`ai_agent.js` 只留每 tab 的会话状态机。豆包 URL / DOM 规则收回 provider 配置。
+  - 严格整条 JSON 解析（不再从坏 JSON 里挑子对象执行）；截断结果仍是合法 JSON；
+    对话切换全走消息锚点；新增带随机标记的提示词原文锚点，解决真实豆包
+    `local_… → 永久数字 id` 时消息 id 尚不存在、误判切换的问题。
+  - 切换/离开对话撤销 system + computer 授权；/chat/ 空白新对话保留排队 inject；
+    SPA 路由变化（popstate / pushState+DOM 更新）向主进程 hello 重新同步空闲会话。
+  - tool 执行中 URL 规范化不会丢回填；旧滚动历史插到已见锚点前只入基线不执行；回复
+    扫描仅取尾部 80 条，会话文本缓存只留当前 prompt。
+  - 自动发送改走 PageManager 共享 CDP（不再私自 attach），CDP 准备有 1s 上限；
+    发送前校验 provider chat path；click/Enter 真实失败返回 send_failed。
+  - shell 支持 AbortSignal；timeout/abort 杀进程组 + 事先抓到的 setsid 后代，等
+    后代退出后再回执；正常退出+后台占 stdout 不再吊住；stale helper exit 不污染新
+    helper；工具结果 18k 截断保持合法 JSON。
+  - 原生 helper：type 最多 2000 字；激活未成功不再报 ok；type/key/scroll/坐标 click
+    校验 PID 与焦点窗口，type 期间每字符重验前台；安全字段不读 AXValue；错误 code
+    保留；截图失败/缩放失败清理临时文件；helper 打包按 arch 独立并稳定 ad-hoc 签名。
+- 验证：全量 159 files / **2687 tests** 通过（S-5..S-8 多次单跑复验）；build+安装成功，
+  dmg 143.2MB，`verify_build` 全绿（asar 内 130 文件一致，helper arm64）。
+- 真实验收：豆包标题栏控件位置/尺寸正常；真实 `/chat/` 注入后 `local_… → 永久 id`
+  仍保持 computer 授权；豆包真实发起 7 次 computer 调用。当前桌面在 loginwindow
+  （锁屏，前台 pid 612），所以第三次 activate 被新安全闸拒绝，未向锁屏/旧前台输入；
+  计算器成功路径本轮因锁屏无法再人工确认（上一轮已验证 7+8=15）。
+- 安装版从 app 内启动 helper list：accessibility/screen_recording 均 true。
+- 收尾：停监听、computer_off，9229 关闭；最终源码 npm start pid 94589 在 about:blank。

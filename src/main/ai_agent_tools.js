@@ -1,0 +1,277 @@
+// main/ai_agent_tools.js — page observations and tool dispatch for Web AI.
+// This layer knows PageManager and provider DOM contracts; it has no session state.
+import aiProviders from '../shared/ai_providers.cjs';
+import { runShell } from './system_shell.js';
+import { ACT_ACTION_NAMES, oneLine, MAX_PAGE_TEXT, MAX_TREE_NODES, MAX_TREE_QUERY, MAX_JS_LENGTH } from './ai_agent_protocol.js';
+
+export function liveWebContents(pageManager, tabId) {
+  try {
+    const view = pageManager && pageManager.tabs && pageManager.tabs.get(tabId);
+    const wc = view && view.webContents;
+    if (!wc) return null;
+    if (typeof wc.isDestroyed === 'function' && wc.isDestroyed()) return null;
+    return wc;
+  } catch (_) { return null; }
+}
+
+function replyListScript(reply) {
+  const cfg = JSON.stringify(reply || {});
+  return `/*bface-agent-replies*/ (() => {
+    const cfg = ${cfg};
+    const nodes = document.querySelectorAll(cfg.message);
+    const out = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const message = nodes[i];
+      const idEl = (message.matches && message.matches(cfg.id)) ? message : message.querySelector(cfg.id);
+      const text = Array.from(message.querySelectorAll(cfg.text))
+        .map((el) => (el.innerText || el.textContent || ''))
+        .filter(Boolean)
+        .join('\\n');
+      out.push({
+        id: idEl ? (idEl.getAttribute('data-message-id') || '') : '',
+        text,
+        streaming: (message.getAttribute && message.getAttribute('data-streaming') === 'true') || !!message.querySelector(cfg.streaming),
+      });
+    }
+    // A long conversation can contain hundreds of assistant messages. Only
+    // the tail can contain a fresh reply; don't serialize the whole history
+    // every 300 ms while a persistent listener is idle.
+    return out.length > 80 ? out.slice(out.length - 80) : out;
+  })()`;
+}
+
+export async function readAgentReplies(pageManager, tabId, provider) {
+  const wc = liveWebContents(pageManager, tabId);
+  if (!wc) return null;
+  if (!aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) return null;
+  try {
+    const list = await wc.executeJavaScript(replyListScript(provider.agentReply));
+    return Array.isArray(list) ? list : [];
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function readAgentMessageIds(pageManager, tabId, provider) {
+  const wc = liveWebContents(pageManager, tabId);
+  if (!wc) return null;
+  if (!aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) return null;
+  try {
+    const ids = await wc.executeJavaScript(`/*bface-agent-message-ids*/ (() => Array.from(document.querySelectorAll('[data-message-id]'))
+      .map((el) => el.getAttribute('data-message-id'))
+      .filter(Boolean))()`);
+    return Array.isArray(ids) ? ids : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Recent user messages, used only to recognise the site's temporary->permanent
+ * conversation-id canonicalisation when the DOM has not exposed message ids
+ * yet. Assistant replies are never accepted through this path.
+ */
+export async function readAgentUserTexts(pageManager, tabId, provider) {
+  const wc = liveWebContents(pageManager, tabId);
+  if (!wc) return null;
+  if (!aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) return null;
+  const selector = provider && provider.agentReply && provider.agentReply.userMessage
+    || '[data-message-role="user"]';
+  try {
+    const rows = await wc.executeJavaScript(
+      `(() => Array.from(document.querySelectorAll(${JSON.stringify(selector)})).slice(-2)`
+      + `.map((node) => String((node && (node.innerText || node.textContent)) || '')))()`
+    );
+    return Array.isArray(rows) ? rows : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function readPageScript() {
+  // 固定表达式，不接受模型提供的 JS；页面内容只作为数据返回。
+  return `/*bface-agent-page*/ (() => {
+    try {
+      return {
+        ok: true,
+        title: document.title || '',
+        url: location.href || '',
+        text: document.body ? (document.body.innerText || '') : '',
+      };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  })()`;
+}
+
+export async function readAgentPage(pageManager, tabId) {
+  const wc = liveWebContents(pageManager, tabId);
+  if (!wc) return { ok: false, error: 'tab_closed' };
+  try {
+    const page = await wc.executeJavaScript(readPageScript());
+    if (!page || page.ok === false) {
+      return { ok: false, error: String((page && page.error) || 'read_failed').slice(0, 200) };
+    }
+    const raw = String(page.text || '');
+    return {
+      ok: true,
+      title: String(page.title || ''),
+      url: String(page.url || ''),
+      text: raw.slice(0, MAX_PAGE_TEXT).trim(),
+      truncated: raw.length > MAX_PAGE_TEXT,
+    };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 200) };
+  }
+}
+
+function hintFromAttributes(node) {
+  try {
+    const attrs = node && node.attributes;
+    if (!attrs) return '';
+    return oneLine(attrs['aria-label'] || attrs.placeholder || attrs['data-placeholder'] || attrs.title || '');
+  } catch (_) { return ''; }
+}
+
+/**
+ * BFace's DOM tree is rich but far too large for a text chat turn. Keep only
+ * the facts the remote model needs to choose a target (stable id, role, label,
+ * supported actions), in DOM order. This is a lossy view, not a second tree.
+ */
+export function compactTreeNodes(tree, options = {}) {
+  const query = oneLine(options.query == null ? '' : options.query).slice(0, MAX_TREE_QUERY).toLowerCase();
+  const limit = Math.max(1, Math.min(MAX_TREE_NODES, Number(options.limit) || MAX_TREE_NODES));
+  const nodes = [];
+  let total = 0;
+
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    const id = typeof node.id === 'string' ? node.id : '';
+    const actions = Array.isArray(node.actions)
+      ? Array.from(new Set(node.actions.filter((a) => typeof a === 'string' && a)))
+      : [];
+    const states = Array.isArray(node.states) ? node.states.map(String) : [];
+    const usable = id && actions.length && states.indexOf('visible') !== -1
+      && states.indexOf('screen_reader_only') === -1;
+    if (usable) {
+      let label = oneLine(node.label || '');
+      if (!label) label = hintFromAttributes(node);
+      if (!label && Array.isArray(node.children)) {
+        for (const child of node.children.slice(0, 3)) {
+          label = hintFromAttributes(child);
+          if (label) break;
+        }
+      }
+      const value = node.value === null || node.value === undefined ? '' : oneLine(String(node.value));
+      const haystack = (label + ' ' + String(node.role || '') + ' ' + value).toLowerCase();
+      if (!query || haystack.indexOf(query) !== -1) {
+        total++;
+        if (nodes.length < limit) {
+          const item = {
+            id,
+            role: String(node.role || ''),
+            label: label.slice(0, 100),
+            actions,
+          };
+          if (value) item.value = value.slice(0, 160);
+          const extraStates = states.filter((s) => s !== 'visible' && s !== 'screen_reader_only');
+          if (extraStates.length) item.states = extraStates;
+          nodes.push(item);
+        }
+      }
+    }
+    if (Array.isArray(node.children)) for (const child of node.children) walk(child);
+    if (Array.isArray(node.extra_iframes)) for (const frame of node.extra_iframes) walk(frame);
+  }
+
+  walk(tree);
+  return { nodes, total, truncated: total > nodes.length };
+}
+
+export async function readAgentTree(pageManager, tabId, args = {}) {
+  if (!pageManager || typeof pageManager.getTree !== 'function') {
+    return { ok: false, error: 'get_tree_unsupported' };
+  }
+  let result;
+  try {
+    result = await pageManager.getTree(false, tabId, { subset: 'interactive' });
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 200) };
+  }
+  if (!result || !result.tree) return { ok: false, error: 'tree_unavailable' };
+  const compact = compactTreeNodes(result.tree, { query: args.query });
+  const context = result.context || {};
+  const out = {
+    ok: true,
+    title: String(context.title || ''),
+    url: String(context.url || ''),
+    nodes: compact.nodes,
+    total: compact.total,
+  };
+  if (compact.truncated) out.truncated = true;
+  if (args.query) out.query = String(args.query).slice(0, MAX_TREE_QUERY);
+  return out;
+}
+
+export async function runAgentAct(pageManager, tabId, args = {}) {
+  const action = String(args.action || '');
+  if (!ACT_ACTION_NAMES.has(action)) return { ok: false, error: 'invalid_action' };
+  if (typeof pageManager.executeAction !== 'function') return { ok: false, error: 'act_unsupported' };
+  const target = args.target === undefined || args.target === null ? '' : args.target;
+  if (typeof target !== 'string') return { ok: false, error: 'invalid_target' };
+  const params = {};
+  for (const [key, value] of Object.entries(args)) {
+    if (key === 'action' || key === 'target' || key === 'tab' || key === 'tab_id' || key === 'tabId') continue;
+    params[key] = value;
+  }
+  try {
+    return await pageManager.executeAction(action, target, params, tabId);
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 200) };
+  }
+}
+
+export async function runAgentFill(pageManager, tabId, args = {}) {
+  const field = typeof args.field === 'string' ? args.field.trim() : '';
+  if (!field) return { ok: false, error: 'missing_field' };
+  if (args.value === undefined || args.value === null) return { ok: false, error: 'missing_value' };
+  if (typeof pageManager.fill !== 'function') return { ok: false, error: 'fill_unsupported' };
+  try {
+    return await pageManager.fill(field, String(args.value), tabId);
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 200) };
+  }
+}
+
+export async function runAgentEvaluate(pageManager, tabId, args = {}) {
+  const js = typeof args.js === 'string' ? args.js : '';
+  if (!js.trim()) return { ok: false, error: 'empty_js' };
+  if (js.length > MAX_JS_LENGTH) return { ok: false, error: 'js_too_long' };
+  if (typeof pageManager.evaluate !== 'function') return { ok: false, error: 'evaluate_unsupported' };
+  try {
+    const value = await pageManager.evaluate(js, tabId, args.frame_ref ? { frameRef: args.frame_ref } : {});
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).slice(0, 500) };
+  }
+}
+
+export async function executeAgentTool(pageManager, targetTab, action, options = {}) {
+  if (action.name === 'read_page') return readAgentPage(pageManager, targetTab);
+  if (action.name === 'get_tree') return readAgentTree(pageManager, targetTab, action.args);
+  if (action.name === 'act') return runAgentAct(pageManager, targetTab, action.args);
+  if (action.name === 'fill') return runAgentFill(pageManager, targetTab, action.args);
+  if (action.name === 'evaluate') return runAgentEvaluate(pageManager, targetTab, action.args);
+  if (action.name === 'shell') return runShell(action.args, { signal: options.signal });
+  if (action.name === 'open_url' || action.name === 'navigate') {
+    if (!liveWebContents(pageManager, targetTab)) return { ok: false, error: 'tab_closed' };
+    try {
+      const nav = await pageManager.navigate(action.args.url, targetTab);
+      if (nav && nav.ok === false) return { ok: false, error: String(nav.error || 'navigation_failed') };
+      return { ok: true, url: action.args.url };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e).slice(0, 200) };
+    }
+  }
+  return { ok: false, error: 'unknown_tool' };
+}

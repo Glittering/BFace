@@ -379,6 +379,20 @@ describe('screenshot 附属元数据探测', () => {
 });
 
 describe('关 tab 的 per-tab 清理（Bug 5 / tab_state.cjs 的真实行为）', () => {
+  it('PM-3b closeTab 在资源清理后通知 onTabClosed；观察者抛错也不阻止关页', () => {
+    const calls = [];
+    pm.onTabClosed = (tabId) => calls.push(tabId);
+    const first = pm.newTab('https://a.example/');
+    pm.closeTab(first);
+    expect(calls).toEqual([first]);
+    expect(pm.tabs.has(first)).toBe(false);
+
+    pm.onTabClosed = () => { throw new Error('observer failed'); };
+    const second = pm.newTab('https://b.example/');
+    expect(() => pm.closeTab(second)).not.toThrow();
+    expect(pm.tabs.has(second)).toBe(false);
+  });
+
   it('PM-3 closeTab 之后，所有 Map/Set 容器里都不再有这个 tabId', () => {
     const tid = pm.newTab('https://a.example/');
 
@@ -417,6 +431,36 @@ describe('关 tab 的 per-tab 清理（Bug 5 / tab_state.cjs 的真实行为）'
     pm._paintState.set(tid, 'already-healed');   // 模拟"上一任已经自救过两步"
     pm.closeTab(tid);
     expect(pm._paintState.has(tid)).toBe(false);
+  });
+});
+
+describe('Web AI 受信输入的 CDP 归属', () => {
+  it('PM-WA-1 sendCdpInput 复用 PageManager owner 发命令，拒绝未附着/坏参数', async () => {
+    const commands = [];
+    const wc = {
+      isDestroyed: () => false,
+      debugger: {
+        isAttached: () => true,
+        sendCommand: async (method, params) => { commands.push([method, params]); },
+      },
+    };
+    const fake = {
+      _getView: () => ({ webContents: wc }),
+      _ensureCdp: async () => undefined,
+    };
+    const result = await PageManager.prototype.sendCdpInput.call(fake, 1, [
+      { method: 'Input.dispatchMouseEvent', params: { type: 'mouseMoved', x: 2, y: 3 } },
+    ]);
+    expect(result).toEqual({ ok: true });
+    expect(commands).toEqual([['Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 3 }]]);
+
+    wc.debugger.isAttached = () => false;
+    expect(await PageManager.prototype.sendCdpInput.call(fake, 1, [])).toEqual({
+      ok: false, error: 'cdp_unavailable',
+    });
+    expect(await PageManager.prototype.sendCdpInput.call(
+      { _getView: () => null }, 1, []
+    )).toEqual({ ok: false, error: 'tab_closed' });
   });
 });
 

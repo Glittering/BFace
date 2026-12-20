@@ -266,6 +266,7 @@ class PageManager {
     // 浏览器壳只通过这两个窄回调订阅可见交互；PageManager 不依赖标签栏视图。
     this.onPageFocus = null;
     this.onTabCreated = null;
+    this.onTabClosed = null;
     // 挡在"后台标签页"和"活动标签页"之间的不透明背板（index.js 注入）。
     // 为什么必须有：所有标签页视图都挂在同一块 bounds 上、靠 z 序决定谁可见。
     // 导航刚开始时活动视图可能一帧都不给，合成器就拿**它下面那张视图**的像素
@@ -4216,6 +4217,49 @@ class PageManager {
     return true;
   }
 
+  /**
+   * One-shot trusted input for the Web AI sender. It goes through the same
+   * per-tab CDP owner as every other PageManager input path: ai_ask must not
+   * call webContents.debugger.attach() itself, because that would permanently
+   * lock PageManager out of the tab's shared debugger.
+   */
+  async sendCdpInput(tabId, commands) {
+    const view = this._getView(tabId);
+    if (!view || !isAlive(view)) return { ok: false, error: 'tab_closed' };
+    const wc = view.webContents;
+    if (!wc || !wc.debugger || typeof wc.debugger.sendCommand !== 'function') {
+      return { ok: false, error: 'cdp_unavailable' };
+    }
+    // A managed enable attempt can be parked by the CDP owner for a long
+    // time; this one-shot input has its own deadline. Wait at most 1s and then
+    // decide from the actual attached state instead of hanging the listener.
+    let prepTimer = null;
+    try {
+      const enable = Promise.resolve()
+        .then(() => this._ensureCdp(tabId, view, 'Page'))
+        .catch(() => undefined);
+      await Promise.race([
+        enable,
+        new Promise((resolve) => { prepTimer = setTimeout(resolve, 1000); }),
+      ]);
+    } finally {
+      if (prepTimer) clearTimeout(prepTimer);
+    }
+    try {
+      if (typeof wc.debugger.isAttached === 'function' && !wc.debugger.isAttached()) {
+        return { ok: false, error: 'cdp_unavailable' };
+      }
+      if (!Array.isArray(commands)) return { ok: false, error: 'invalid_input' };
+      for (const command of commands) {
+        if (!command || typeof command.method !== 'string') continue;
+        await wc.debugger.sendCommand(command.method, command.params || {});
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'cdp_input_failed', message: String((e && e.message) || e).slice(0, 300) };
+    }
+  }
+
   /** 焦点策略（如实失败时要把原因说给调用方）。 */
   _focusPolicy() {
     return String(process.env.AI_BROWSER_FOCUS || 'auto').toLowerCase();
@@ -5981,6 +6025,9 @@ class PageManager {
     // 2026-10-30 评估各漏一次，就是这么漏的。有副作用的步骤（detach 调试器、
     // 释放抓包内存、canvas 账本）也在同一个函数里，但**晚于**纯删除。
     this._cleanupTabResources(tabId);
+    if (typeof this.onTabClosed === 'function') {
+      try { this.onTabClosed(tabId); } catch (_) { /* 观察者的清理失败不影响关页 */ }
+    }
 
     if (this.activeTab === tabId || this.activeTab === null) {
       // 关掉之后落在哪一页：判据在 shared/tab_activation.cjs（有单测）。

@@ -110,4 +110,69 @@ describe('本机 shell 执行器', () => {
     try { process.kill(pid, 0); } catch (_) { alive = false; }
     expect(alive, '超时后子进程仍存活，进程组未被杀掉').toBe(false);
   });
+
+  it('S-6 AbortSignal 会中止仍在运行的命令并返回 aborted', async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = runShell({
+      command: nodeScript('process.stdout.write(String(process.pid)); setInterval(() => {}, 1000);'),
+      timeout_ms: 10000,
+    }, { signal: controller.signal });
+    await wait(200);
+    controller.abort();
+    const r = await pending;
+    expect(r.ok).toBe(true);
+    expect(r.aborted).toBe(true);
+    expect(r.timed_out).toBe(false);
+    expect(Date.now() - started).toBeLessThan(4000);
+
+    const pid = Number(String(r.stdout || '').trim());
+    expect(Number.isInteger(pid) && pid > 0).toBe(true);
+    await wait(100);
+    let alive = true;
+    try { process.kill(pid, 0); } catch (_) { alive = false; }
+    expect(alive).toBe(false);
+  });
+
+  it('S-7 超时会杀掉忽略 SIGTERM、且 setsid 脱离进程组的后代', async () => {
+    const childFile = path.join(root, 'linger-' + process.pid + '.cjs');
+    writeFileSync(childFile, 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);');
+    const command = nodeScript(
+      'const {spawn}=require("node:child_process");' +
+      'process.on("SIGTERM", () => {});' +
+      'const c=spawn(process.execPath, [' + JSON.stringify(childFile) + '], {detached:true,stdio:"inherit"});' +
+      'c.unref();' +
+      'process.stdout.write(JSON.stringify({root:process.pid,child:c.pid}));' +
+      'setInterval(() => {}, 1000);'
+    );
+    const started = Date.now();
+    const r = await runShell({ command, timeout_ms: 300 });
+    expect(r.ok).toBe(true);
+    expect(r.timed_out).toBe(true);
+    expect(Date.now() - started).toBeLessThan(4000);
+    const pids = JSON.parse(r.stdout);
+    for (const pid of [pids.root, pids.child]) {
+      let alive = true;
+      try { process.kill(pid, 0); } catch (_) { alive = false; }
+      expect(alive, 'pid ' + pid + ' 仍在运行').toBe(false);
+    }
+  });
+
+  it('S-8 正常命令退出后，不因后台后代还占着 stdout 而吊到超时', async () => {
+    const childFile = path.join(root, 'holder-' + process.pid + '.cjs');
+    writeFileSync(childFile, 'setInterval(() => {}, 1000);');
+    const command = nodeScript(
+      'const {spawn}=require("node:child_process");' +
+      'const c=spawn(process.execPath, [' + JSON.stringify(childFile) + '], {stdio:"inherit"});' +
+      'c.unref();' +
+      'process.stdout.write(JSON.stringify({child:c.pid}), () => process.exit(0));'
+    );
+    const started = Date.now();
+    const r = await runShell({ command, timeout_ms: 5000 });
+    expect(r.ok).toBe(true);
+    expect(r.timed_out).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1500);
+    const pid = JSON.parse(r.stdout).child;
+    try { process.kill(pid, 'SIGKILL'); } catch (_) { /* 已经退出 */ }
+  });
 });

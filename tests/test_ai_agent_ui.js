@@ -267,4 +267,52 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_off' } });
     mounted.destroy();
   });
+
+  it('UI-8 install.destroy 清掉排队的挂载、导航监听与观察器，不会在销毁后重挂', async () => {
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + HEADER_HTML + '</body>', {
+      url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously',
+    });
+    const { window } = dom;
+    const doc = window.document;
+    const controller = ui.installAiAgentUi({ win: window, doc, ipc: fake.ipc });
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    // popstate synchronously queues the 80ms remount timer; destroy must win.
+    window.dispatchEvent(new window.Event('popstate'));
+    controller.destroy();
+    await wait(180);
+    expect(doc.getElementById(ui.HOST_ID)).toBeNull();
+    expect(controller.mounted).toBeNull();
+    controller.destroy(); // idempotent
+  });
+
+  it('UI-9 SPA 导航时向主进程要一次状态同步，不能继续显示旧对话的授权', async () => {
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + HEADER_HTML + '</body>', {
+      url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously',
+    });
+    const controller = ui.installAiAgentUi({
+      win: dom.window, doc: dom.window.document, ipc: fake.ipc,
+    });
+    if (dom.window.document.readyState === 'loading') {
+      dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    }
+    await until(() => !!dom.window.document.getElementById(ui.HOST_ID), 1500);
+    const before = fake.sent.filter((row) => row.payload && row.payload.action === 'hello').length;
+    dom.window.history.pushState({}, '', '/chat/conv-a-back');
+    dom.window.dispatchEvent(new dom.window.Event('popstate'));
+    await until(
+      () => fake.sent.filter((row) => row.payload && row.payload.action === 'hello').length >= before + 1,
+      800
+    );
+    // history.pushState fires neither popstate nor navigation 'navigate';
+    // the rendered-route MutationObserver path must still resync.
+    dom.window.history.pushState({}, '', '/chat/conv-b');
+    dom.window.document.body.appendChild(dom.window.document.createElement('span'));
+    await until(
+      () => fake.sent.filter((row) => row.payload && row.payload.action === 'hello').length >= before + 2,
+      800
+    );
+    controller.destroy();
+  });
 });

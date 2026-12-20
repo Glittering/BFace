@@ -23,7 +23,9 @@ export {
   MAX_SHELL_OUTPUT_BYTES,
 };
 
-const KILL_GRACE_MS = 1000;
+const KILL_GRACE_MS = 500;
+const EXIT_DRAIN_MS = 100;
+const FORCE_SETTLE_MS = 300;
 
 function invalid(error) {
   return { ok: false, error };
@@ -82,7 +84,50 @@ function shellFor(command) {
   return { file, args: ['-lc', command] };
 }
 
-function terminateTree(child, force) {
+function collectDescendants(rootPid) {
+  if (process.platform === 'win32' || !Number.isInteger(rootPid) || rootPid <= 0) {
+    return Promise.resolve([]);
+  }
+  return new Promise((resolve) => {
+    let proc;
+    try {
+      proc = spawn('ps', ['-axo', 'pid=,ppid='], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
+    } catch (_) { resolve([]); return; }
+    let text = '';
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', (chunk) => { text += chunk; });
+    proc.on('error', () => resolve([]));
+    proc.on('close', () => {
+      const children = new Map();
+      for (const line of text.split('\n')) {
+        const match = line.trim().match(/^(\d+)\s+(\d+)$/);
+        if (!match) continue;
+        const pid = Number(match[1]);
+        const ppid = Number(match[2]);
+        if (!Number.isSafeInteger(pid) || !Number.isSafeInteger(ppid)) continue;
+        if (!children.has(ppid)) children.set(ppid, []);
+        children.get(ppid).push(pid);
+      }
+      const found = [];
+      const seen = new Set([rootPid]);
+      const queue = [rootPid];
+      while (queue.length) {
+        for (const child of children.get(queue.shift()) || []) {
+          if (seen.has(child)) continue;
+          seen.add(child);
+          found.push(child);
+          queue.push(child);
+        }
+      }
+      resolve(found);
+    });
+  });
+}
+
+function terminateTree(child, force, extraPids = []) {
   if (!child || !child.pid) return;
   if (process.platform === 'win32') {
     try {
@@ -102,17 +147,37 @@ function terminateTree(child, force) {
   } catch (_) {
     try { child.kill(signal); } catch (_e) { /* 进程可能已经退出 */ }
   }
+  // A descendant that called setsid() left the shell's process group. We took
+  // the tree snapshot before signalling; kill those identities as well.
+  for (const pid of extraPids) {
+    if (!Number.isInteger(pid) || pid <= 0 || pid === child.pid) continue;
+    try { process.kill(pid, signal); } catch (_) { /* 已经退出 */ }
+  }
 }
 
 /**
  * Run one non-interactive shell command in the user's account.
  *
+ * `options.signal` is the cancellation boundary for the Web AI listener. An
+ * abort kills the same process tree as a timeout and returns `aborted:true`.
+ * A command that finishes normally is not killed because it left a background
+ * child; once the shell has exited, a background process holding stdout can no
+ * longer keep this call waiting forever.
+ *
  * @returns {Promise<{ok:boolean,error?:string,message?:string,exit_code?:number|null,
- *   stdout?:string,stderr?:string,timed_out?:boolean,truncated?:boolean}>}
+ *   stdout?:string,stderr?:string,timed_out?:boolean,truncated?:boolean,
+ *   aborted?:boolean}>}
  */
-export function runShell(args = {}) {
+export function runShell(args = {}, options = {}) {
   const input = normalizeShellArgs(args);
   if (!input.ok) return Promise.resolve(input);
+  const signal = options && options.signal;
+  if (signal && signal.aborted) {
+    return Promise.resolve({
+      ok: true, exit_code: null, stdout: '', stderr: '',
+      timed_out: false, truncated: false, aborted: true,
+    });
+  }
 
   const spec = shellFor(input.command);
   return new Promise((resolve) => {
@@ -136,9 +201,17 @@ export function runShell(args = {}) {
     let remaining = MAX_SHELL_OUTPUT_BYTES;
     let truncated = false;
     let timedOut = false;
+    let aborted = false;
     let settled = false;
-    let killTimer = null;
+    let timeoutTimer = null;
+    let normalDrainTimer = null;
     let hardKillTimer = null;
+    let forceSettleTimer = null;
+    let postKillTimer = null;
+    let exitInfo = null;
+    let terminating = false;
+    let hardKillDone = false;
+    let descendants = [];
 
     const collect = (chunks, chunk) => {
       if (remaining <= 0) {
@@ -159,13 +232,78 @@ export function runShell(args = {}) {
     const finish = (result) => {
       if (settled) return;
       settled = true;
-      if (killTimer) clearTimeout(killTimer);
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (normalDrainTimer) clearTimeout(normalDrainTimer);
       if (hardKillTimer) clearTimeout(hardKillTimer);
+      if (forceSettleTimer) clearTimeout(forceSettleTimer);
+      if (postKillTimer) clearTimeout(postKillTimer);
+      if (signal) {
+        try { signal.removeEventListener('abort', onAbort); } catch (_) { /* 非 AbortSignal */ }
+      }
       resolve(result);
     };
 
-    child.stdout.on('data', (chunk) => collect(outChunks, chunk));
-    child.stderr.on('data', (chunk) => collect(errChunks, chunk));
+    const normalResult = () => ({
+      ok: true,
+      exit_code: exitInfo ? exitInfo.code : null,
+      stdout: Buffer.concat(outChunks).toString('utf8'),
+      stderr: Buffer.concat(errChunks).toString('utf8'),
+      timed_out: timedOut,
+      truncated,
+      ...(aborted ? { aborted: true } : {}),
+      ...(exitInfo && exitInfo.signal ? { signal: exitInfo.signal } : {}),
+    });
+
+    const dropPipes = () => {
+      for (const stream of [child.stdout, child.stderr]) {
+        try { if (stream) stream.destroy(); } catch (_) { /* 已关闭 */ }
+      }
+    };
+
+    const finishTermination = (force = false) => {
+      if (settled || (!exitInfo && !force)) return;
+      if (!force) {
+        for (const pid of descendants) {
+          if (!Number.isInteger(pid) || pid <= 0) continue;
+          try {
+            process.kill(pid, 0);
+            postKillTimer = setTimeout(finishTermination, 25);
+            return;
+          } catch (_) { /* 已经退出 */ }
+        }
+      }
+      dropPipes();
+      finish(normalResult());
+    };
+
+    const hardKill = () => {
+      if (settled) return;
+      terminateTree(child, true, descendants);
+      hardKillDone = true;
+      forceSettleTimer = setTimeout(() => finishTermination(true), FORCE_SETTLE_MS);
+      if (exitInfo) finishTermination();
+    };
+
+    const beginTermination = async (reason) => {
+      if (settled || terminating) return;
+      terminating = true;
+      if (reason === 'aborted') aborted = true;
+      else timedOut = true;
+      // Take the snapshot while the parent still exists. A child that called
+      // setsid() would otherwise reparent after this shell exits and escape
+      // the process-group kill.
+      try { descendants = await collectDescendants(child.pid); } catch (_) { descendants = []; }
+      if (settled) return;
+      terminateTree(child, false, descendants);
+      hardKillTimer = setTimeout(hardKill, KILL_GRACE_MS);
+    };
+
+    function onAbort() {
+      beginTermination('aborted').catch(() => {});
+    }
+
+    child.stdout.on('data', (chunk) => { if (!settled) collect(outChunks, chunk); });
+    child.stderr.on('data', (chunk) => { if (!settled) collect(errChunks, chunk); });
     child.on('error', (e) => {
       finish({
         ok: false,
@@ -173,22 +311,35 @@ export function runShell(args = {}) {
         message: String((e && e.message) || e).slice(0, 500),
       });
     });
-    child.on('close', (code, signal) => {
-      finish({
-        ok: true,
-        exit_code: code,
-        stdout: Buffer.concat(outChunks).toString('utf8'),
-        stderr: Buffer.concat(errChunks).toString('utf8'),
-        timed_out: timedOut,
-        truncated,
-        ...(signal ? { signal } : {}),
-      });
+    child.on('exit', (code, exitSignal) => {
+      exitInfo = { code, signal: exitSignal };
+      if (terminating) {
+        if (hardKillDone) finishTermination();
+        return;
+      }
+      // The shell itself has completed. A background descendant may still
+      // hold stdout/stderr; do not turn a finished command into a timeout or
+      // wait forever for pipe EOF. Give the normal pipes a short drain window.
+      if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = null; }
+      normalDrainTimer = setTimeout(() => {
+        dropPipes();
+        finish(normalResult());
+      }, EXIT_DRAIN_MS);
+    });
+    child.on('close', (code, closeSignal) => {
+      if (!exitInfo) exitInfo = { code, signal: closeSignal };
+      if (terminating) {
+        if (hardKillDone) finishTermination();
+        return;
+      }
+      finish(normalResult());
     });
 
-    killTimer = setTimeout(() => {
-      timedOut = true;
-      terminateTree(child, false);
-      hardKillTimer = setTimeout(() => terminateTree(child, true), KILL_GRACE_MS);
+    if (signal) {
+      try { signal.addEventListener('abort', onAbort, { once: true }); } catch (_) { /* 非 AbortSignal */ }
+    }
+    timeoutTimer = setTimeout(() => {
+      beginTermination('timeout').catch(() => {});
     }, input.timeout_ms);
   });
 }

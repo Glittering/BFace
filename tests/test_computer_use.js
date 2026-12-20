@@ -35,4 +35,28 @@ describe('computer-use helper 桥', () => {
     expect(bad).toEqual({ ok: false, error: 'nope' });
     session.close();
   });
+
+  it('CU-3 超时后的旧 helper 晚退出，不会清掉新 helper 的 pending 请求', async () => {
+    const helper = path.join(tmp, 'slow-old-helper.cjs');
+    fs.writeFileSync(helper, [
+      '#!/usr/bin/env node',
+      "const readline = require('node:readline');",
+      'readline.createInterface({ input: process.stdin }).on(\'line\', (line) => {',
+      '  const q = JSON.parse(line);',
+      "  if (q.action === 'slow') return;",
+      "  if (q.action === 'ping') setTimeout(() => console.log(JSON.stringify({ id: q.id, ok: true, result: { pong: 'new' } })), 350);",
+      '});',
+      "process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300));",
+    ].join('\n'));
+    fs.chmodSync(helper, 0o755);
+    const session = createComputerUseSession({ helperPath: helper, requestTimeoutMs: 1000 });
+    try {
+      const first = await session.call({ action: 'slow' });
+      expect(first).toMatchObject({ ok: false, error: 'computer_timeout' });
+      const second = await session.call({ action: 'ping' });
+      expect(second).toMatchObject({ ok: true, pong: 'new' });
+    } finally {
+      session.close();
+    }
+  });
 });

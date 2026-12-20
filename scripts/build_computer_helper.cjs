@@ -17,8 +17,9 @@ function buildComputerHelper(options = {}) {
   const arch = options.arch || process.arch;
   if (platform !== 'darwin') return false;
   if (!fs.existsSync(source)) throw new Error('missing ' + source);
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  const temp = output + '.' + process.pid + '.tmp';
+  const destination = options.output || output;
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  const temp = destination + '.' + process.pid + '.tmp';
   const target = arch === 'x64' ? 'x86_64-apple-macos13.0' : `${arch}-apple-macos13.0`;
   const result = spawnSync('xcrun', [
     'swiftc', '-O', '-target', target, '-o', temp, source,
@@ -29,7 +30,15 @@ function buildComputerHelper(options = {}) {
     throw new Error('swiftc exited with ' + result.status);
   }
   fs.chmodSync(temp, 0o755);
-  fs.renameSync(temp, output);
+  fs.renameSync(temp, destination);
+  // swiftc names an ad-hoc signature after the temporary output path. Re-sign
+  // with a stable identifier so macOS sees the same helper identity across
+  // builds and TCC permission prompts do not alternate by build file name.
+  const signed = spawnSync('/usr/bin/codesign', [
+    '--force', '--sign', '-', '--identifier', 'com.glittering.bface.computer-use-helper', destination,
+  ], { cwd: root, stdio: 'inherit' });
+  if (signed.error) throw signed.error;
+  if (signed.status !== 0) throw new Error('codesign exited with ' + signed.status);
   return true;
 }
 

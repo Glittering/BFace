@@ -19,6 +19,7 @@ import {
   runAgentAct,
   runAgentEvaluate,
   runAgentFill,
+  serializeToolResult,
 } from '../src/main/ai_agent.js';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -48,16 +49,19 @@ function makeHarness() {
   const repliesByTab = new Map();
   const autoByTab = new Map();
   const messageIdsByTab = new Map();
+  const userTextsByTab = new Map();
   const groupByTab = new Map();
   const sent = [];
   const toolCalls = [];
   const computerCalls = [];
+  const shellSignals = [];
   const uploads = [];
   const notes = [];
   let nextTabId = 0;
   let nextReplyId = 0;
   let failNext = 0;
   let failure = 'login_required';
+  let toolHook = null;
 
   function makeWc() {
     let url = '';
@@ -84,6 +88,7 @@ function makeHarness() {
     repliesByTab.set(id, []);
     autoByTab.set(id, []);
     messageIdsByTab.set(id, new Set());
+    userTextsByTab.set(id, []);
     groupByTab.set(id, group);
     return id;
   }
@@ -119,6 +124,7 @@ function makeHarness() {
       repliesByTab.delete(id);
       autoByTab.delete(id);
       messageIdsByTab.delete(id);
+      userTextsByTab.delete(id);
       groupByTab.delete(id);
       return true;
     },
@@ -135,6 +141,13 @@ function makeHarness() {
   function reply(tabId, text, options = {}) {
     const id = options.id || ('r' + (++nextReplyId));
     repliesByTab.get(tabId).push({ id, text, streaming: !!options.streaming });
+    messageIdsByTab.get(tabId).add(id);
+    return id;
+  }
+
+  function prependReply(tabId, text, options = {}) {
+    const id = options.id || ('r' + (++nextReplyId));
+    repliesByTab.get(tabId).unshift({ id, text, streaming: !!options.streaming });
     messageIdsByTab.get(tabId).add(id);
     return id;
   }
@@ -161,9 +174,10 @@ function makeHarness() {
     return { ok: true, sent: true, via: 'enter' };
   }
 
-  async function runTool(targetTab, action) {
+  async function runTool(targetTab, action, context) {
     toolCalls.push({ targetTab, action });
     if (action.name === 'read_page') {
+      if (typeof toolHook === 'function') await toolHook(action);
       return { ok: true, title: '目标页', url: 'https://target.test/', text: '目标页正文' };
     }
     if (action.name === 'open_url' || action.name === 'navigate') {
@@ -175,6 +189,19 @@ function makeHarness() {
     if (action.name === 'fill') return { success: true, matched: true };
     if (action.name === 'evaluate') return { ok: true, value: '目标页标题' };
     if (action.name === 'shell') {
+      shellSignals.push(context && context.signal);
+      if (action.args.command === 'WAIT_FOR_ABORT') {
+        const signal = context && context.signal;
+        if (!signal) return { ok: false, error: 'missing_signal' };
+        if (signal.aborted) {
+          return { ok: true, exit_code: null, stdout: '', stderr: '', aborted: true };
+        }
+        return await new Promise((resolve) => {
+          signal.addEventListener('abort', () => resolve({
+            ok: true, exit_code: null, stdout: '', stderr: '', aborted: true,
+          }), { once: true });
+        });
+      }
       return { ok: true, exit_code: 0, stdout: 'SHELL_OK', stderr: '', timed_out: false, truncated: false };
     }
     return { ok: false, error: 'unknown_tool' };
@@ -194,6 +221,10 @@ function makeHarness() {
     recentActiveTabs: [chat, target],
     readReplies: async (tabId) => (repliesByTab.get(tabId) || []).map((r) => ({ ...r })),
     readMessageIds: async (tabId) => Array.from(messageIdsByTab.get(tabId) || []),
+    readUserTexts: async (tabId) => {
+      const texts = userTextsByTab.get(tabId);
+      return Array.isArray(texts) ? texts.slice() : null;
+    },
     sendPrompt,
     runTool,
     createComputer: () => computer,
@@ -212,15 +243,19 @@ function makeHarness() {
     sent,
     toolCalls,
     computerCalls,
+    shellSignals,
     uploads,
     setComputerResult: (result) => { computerResult = result; },
+    setToolHook: (fn) => { toolHook = fn; },
     notes,
     addTab,
     groupOf: (tabId) => groupByTab.get(tabId) || 'human',
     setGroup: (tabId, group) => groupByTab.set(tabId, group),
     reply,
+    prependReply,
     autoReply,
     setMessageIds: (tabId, ids) => { messageIdsByTab.set(tabId, new Set(ids)); },
+    setUserTexts: (tabId, texts) => { userTextsByTab.set(tabId, texts.slice()); },
     state: (tabId = chat) => runtime.getState(tabId),
     failNextSends: (count, error = 'login_required') => { failNext = count; failure = error; },
     wc: (tabId) => tabs.get(tabId).webContents,
@@ -256,6 +291,10 @@ describe('Web AI agent 文本协议', () => {
     // 真实第 4 次回复把 shell 的 \( 原样写进了 JSON 字符串；明确合法转义示例。
     expect(prompt).toContain('JSON 字符串里的反斜杠必须转义');
     expect(prompt).toContain('shell 里的 \\( 在 JSON 里要写成 \\\\(，反斜杠本身写成 \\\\');
+    expect(prompt).toContain('type(text，最多2000字)');
+    expect(prompt).toContain('app_not_frontmost');
+    expect(buildAgentPrompt(ai.getAiProvider('doubao'), '', 'tag_abc')).toContain('本机会话标记：tag_abc');
+    expect(prompt).not.toContain('本机会话标记');
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
@@ -905,6 +944,209 @@ describe('常驻会话状态机', () => {
     expect(h.sent.at(-1).text).not.toContain(file);
     await until(() => !fs.existsSync(file), 'temp screenshot cleaned');
     expect(h.state().toolCalls).toBe(1);
+    h.runtime.dispose();
+  });
+
+  it('A-30 协议只执行整条 JSON；超长工具结果仍是合法 JSON 并带截断标记', () => {
+    expect(parseAgentAction('说明 {"tool":"read_page","args":{}}'))
+      .toMatchObject({ ok: false, error: 'invalid_json' });
+    expect(parseListenableReply('{坏} {"tool":"read_page","args":{}}'))
+      .toMatchObject({ kind: 'invalid', error: 'invalid_json' });
+    expect(parseListenableReply('{坏} {"tool":"read_page","args":{}}').detail).toBeTruthy();
+
+    const normal = serializeToolResult({ ok: true, value: 1 });
+    expect(JSON.parse(normal)).toEqual({ ok: true, value: 1 });
+
+    const huge = serializeToolResult({ ok: true, stdout: 'x'.repeat(30000), stderr: '' });
+    expect(huge.length).toBeLessThanOrEqual(18000);
+    expect(JSON.parse(huge)).toMatchObject({
+      truncated: true,
+      original_chars: expect.any(Number),
+      preview: expect.stringContaining('"ok":true'),
+    });
+  });
+
+  it('A-31 从 /chat 或 local_… 切到旧会话时，历史工具调用只入基线，不执行', async () => {
+    for (const start of [
+      'https://www.doubao.com/chat',
+      'https://www.doubao.com/chat/local_temp_history',
+    ]) {
+      const h = makeHarness();
+      h.wc(h.chat)._setURL(start);
+      h.runtime.startListening(h.chat);
+      await until(() => h.sent.length === 1, 'prompt sent before switch');
+
+      h.setMessageIds(h.chat, ['old-history']);
+      h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'old-history' });
+      h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-old');
+      await until(() => h.state().status.includes('切换'), 'history conversation detected');
+      await wait(20);
+      expect(h.toolCalls).toHaveLength(0);
+      expect(h.state().injected).toBe(false);
+      h.runtime.dispose();
+    }
+  });
+
+  it('A-32 对话刚切换时用户点下的 inject 不被吞，基线后仍会往新对话注入', async () => {
+    const h = makeHarness();
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'initial prompt sent');
+    h.runtime.stopListening(h.chat);
+    const before = h.sent.length;
+    h.setMessageIds(h.chat, ['b-old']);
+    h.reply(h.chat, '上一段对话的普通回答', { id: 'b-old' });
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-b');
+    h.runtime.injectPrompt(h.chat);
+    await until(() => h.sent.length > before, 'queued prompt delivered in new chat');
+    await wait(20);
+    expect(h.sent.at(-1).text).toContain('持续会话');
+    expect(h.state().injected).toBe(true);
+    expect(h.state().listening).toBe(true);
+    expect(h.toolCalls).toHaveLength(0);
+    h.runtime.dispose();
+  });
+
+  it('A-33 切到另一个对话会撤销本机命令/电脑操作授权并关闭 helper', async () => {
+    const h = makeHarness();
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'initial prompt sent');
+    h.runtime.handleUi(h.chat, { action: 'system_on' });
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    h.reply(h.chat, '{"tool":"computer","args":{"action":"list"}}', { id: 'use-computer' });
+    await until(() => h.computerCalls.filter((x) => !x.__close).length === 1, 'computer started');
+    await until(() => h.sent.some((x) => x.text.includes('"text":"COMPUTER_OK"')), 'computer result sent');
+
+    h.setMessageIds(h.chat, ['other-history']);
+    h.reply(h.chat, '旧对话回答', { id: 'other-history' });
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-other');
+    await until(() => h.state().status.includes('切换'), 'other conversation detected');
+    expect(h.state().systemEnabled).toBe(false);
+    expect(h.state().computerEnabled).toBe(false);
+    expect(h.computerCalls.some((x) => x.__close)).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-34 关闭本机命令、停监听或关 tab 会中止正在等待的 shell', async () => {
+    const off = makeHarness();
+    off.runtime.handleUi(off.chat, { action: 'system_on' });
+    off.runtime.startListening(off.chat);
+    await until(() => off.sent.length === 1, 'system prompt');
+    off.reply(off.chat, '{"tool":"shell","args":{"command":"WAIT_FOR_ABORT"}}');
+    await until(() => off.shellSignals.length === 1, 'shell started');
+    off.runtime.handleUi(off.chat, { action: 'system_off' });
+    expect(off.shellSignals[0].aborted).toBe(true);
+    await until(() => off.sent.at(-1).text.includes('"aborted":true'), 'abort result delivered');
+
+    const stopped = makeHarness();
+    stopped.runtime.handleUi(stopped.chat, { action: 'system_on' });
+    stopped.runtime.startListening(stopped.chat);
+    await until(() => stopped.sent.length === 1, 'stop prompt');
+    stopped.reply(stopped.chat, '{"tool":"shell","args":{"command":"WAIT_FOR_ABORT"}}');
+    await until(() => stopped.shellSignals.length === 1, 'stopped shell started');
+    const sentBeforeStop = stopped.sent.length;
+    stopped.runtime.stopListening(stopped.chat);
+    expect(stopped.shellSignals[0].aborted).toBe(true);
+    await wait(30);
+    expect(stopped.sent).toHaveLength(sentBeforeStop);
+    expect(stopped.state().busy).toBe(false);
+
+    const closed = makeHarness();
+    closed.runtime.handleUi(closed.chat, { action: 'system_on' });
+    closed.runtime.startListening(closed.chat);
+    await until(() => closed.sent.length === 1, 'close prompt');
+    closed.reply(closed.chat, '{"tool":"shell","args":{"command":"WAIT_FOR_ABORT"}}');
+    await until(() => closed.shellSignals.length === 1, 'closed shell started');
+    closed.runtime.closeTabSession(closed.chat);
+    expect(closed.shellSignals[0].aborted).toBe(true);
+    expect(closed.runtime._sessions.has(closed.chat)).toBe(false);
+  });
+
+  it('A-35 虚拟滚动把旧回复插到已见锚点之前时，不把它当新工具调用', async () => {
+    const h = makeHarness();
+    h.reply(h.chat, '对话基线里的旧回答', { id: 'baseline-a' });
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt after baseline');
+
+    // Simulate an older, virtualized reply surfacing above the baseline anchor.
+    h.prependReply(h.chat, '{"tool":"read_page","args":{}}', { id: 'older-unseen' });
+    await wait(30);
+    expect(h.toolCalls).toHaveLength(0);
+
+    // A genuinely new reply appends after the visible anchor and is consumed.
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'new-after-anchor' });
+    await until(() => h.toolCalls.length === 1, 'new reply after anchor');
+    expect(h.toolCalls[0].action.name).toBe('read_page');
+    h.runtime.dispose();
+  });
+
+  it('A-36 local_… 变永久 id 时即使消息 id 全新，仍用刚发送的用户原文认作同一对话', async () => {
+    const h = makeHarness();
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/local_temp_final');
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent in local conversation');
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    const prompt = h.sent[0].text;
+    h.setMessageIds(h.chat, ['new-id-only-seen-after-final']);
+    h.setUserTexts(h.chat, [prompt]);
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/38461321020279810');
+    const session = h.runtime._sessions.get(h.chat);
+    await until(() => session.lastChatKey === '38461321020279810', 'canonical id accepted');
+    expect(session.computerEnabled).toBe(true);
+    expect(session.injected).toBe(true);
+    expect(h.state().status).not.toContain('切换');
+    h.runtime.dispose();
+  });
+
+  it('A-37 从对话回到 /chat/ 新空白页时，刚排队的 inject 不被清掉', async () => {
+    const h = makeHarness();
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'first prompt');
+    h.runtime.stopListening(h.chat);
+    const before = h.sent.length;
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/');
+    h.runtime.injectPrompt(h.chat);
+    await until(() => h.sent.length > before, 'inject delivered after blank chat switch');
+    expect(h.sent.at(-1).text).toContain('持续会话');
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-38 停监听后 SPA 切到别的对话：hello 会同步并撤销旧授权，不等用户再操作', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'system_on' });
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    expect(h.state().systemEnabled).toBe(true);
+    expect(h.state().computerEnabled).toBe(true);
+
+    h.setMessageIds(h.chat, ['other-conversation-id']);
+    h.reply(h.chat, '别的对话里的旧回答', { id: 'other-conversation-id' });
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-other');
+    h.runtime.handleUi(h.chat, { action: 'hello' });
+    await until(() => h.state().systemEnabled === false && h.state().computerEnabled === false,
+      'idle navigation resync');
+    expect(h.state().status).toContain('切换');
+    expect(h.toolCalls).toHaveLength(0);
+    h.runtime.dispose();
+  });
+
+  it('A-39 工具执行期间 local_… 规范化成永久 id，不丢工具结果', async () => {
+    const h = makeHarness();
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/local_temp_tool');
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+    const prompt = h.sent[0].text;
+    h.setToolHook(async () => {
+      h.setMessageIds(h.chat, ['new-id-after-final']);
+      h.setUserTexts(h.chat, [prompt]);
+      h.wc(h.chat)._setURL('https://www.doubao.com/chat/38461304129971202');
+    });
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'tool-call' });
+    await until(() => h.sent.some((row) => row.text.includes('目标页正文'))
+      && h.state().status.includes('已回填 read_page'), 'tool result after canonicalization');
+    expect(h.state().status).toContain('已回填 read_page');
+    expect(h.state().computerEnabled).toBe(true);
+    expect(h.toolCalls).toHaveLength(1);
     h.runtime.dispose();
   });
 

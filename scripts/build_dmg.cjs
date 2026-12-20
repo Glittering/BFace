@@ -117,11 +117,11 @@ function installChineseLocalization(appPath) {
   }
 }
 
-function installComputerHelper(appPath) {
-  const src = path.join(root, 'build', 'computer-use-helper');
+function installComputerHelper(appPath, src) {
+  const source = src || path.join(root, 'build', 'computer-use-helper');
   const dst = path.join(appPath, 'Contents', 'Resources', 'computer-use-helper');
-  if (!fs.existsSync(src)) throw new Error('missing native computer-use helper: ' + src);
-  fs.copyFileSync(src, dst);
+  if (!fs.existsSync(source)) throw new Error('missing native computer-use helper: ' + source);
+  fs.copyFileSync(source, dst);
   fs.chmodSync(dst, 0o755);
   console.log('[build] computer-use helper: Contents/Resources/computer-use-helper');
 }
@@ -275,7 +275,8 @@ function build(packager, args) {
     console.log(`[build] electron zip: 本地无缓存，将从 GitHub 下载 v${electronVersion}`);
   }
 
-  require('./build_computer_helper.cjs').buildComputerHelper({ arch: args.arch });
+  const helperForArch = path.join(root, 'build', `computer-use-helper-${args.arch}`);
+  require('./build_computer_helper.cjs').buildComputerHelper({ arch: args.arch, output: helperForArch });
   console.log('[build] 已编译 native computer-use helper（macOS）');
 
   packager({
@@ -329,7 +330,7 @@ function build(packager, args) {
       console.log(`[build] app size:   ${mb(size)}`);
       installIcon(appPath);
       installChineseLocalization(appPath);
-      installComputerHelper(appPath);
+      installComputerHelper(appPath, helperForArch);
       unregisterBundle(appPath);
 
       if (args.skipDmg) {

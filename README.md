@@ -306,10 +306,16 @@ The Web AI `computer` tool takes an `action`: `list` (running apps and permissio
 `tree` (accessibility id/role/label/value/actions/bounds), `click` (element id or screen-point
 x,y), `set_value`, `type`, `key` (like `cmd+l`), `scroll`, `screenshot`. Screenshots are resampled
 to screen-point dimensions and attached to the next tool-result message in the chat, so image
-coordinates are 1:1 with click coordinates. Each `tree` replaces the previous ids.
+coordinates are 1:1 with click coordinates. Each `tree` replaces the previous ids. Text input is
+bounded to 2000 characters. `type`, `key`, `scroll`, and coordinate clicks are sent only while the
+app selected by the latest `activate`/`tree` is still frontmost; otherwise they return
+`app_not_frontmost` instead of going to whichever app happens to be active.
 
-The switch is off by default, scoped to a conversation, and independent of **本机命令**. Grant
-BFace / Electron Accessibility and Screen Recording on first use. macOS only for now.
+The switch is off by default, scoped to a conversation, and independent of **本机命令**. Switching
+to another conversation revokes both switches. Stopping the listener, disabling **本机命令**, or
+closing the tab cancels an in-flight shell; stopping or switching conversations also closes the
+computer helper. Grant BFace / Electron Accessibility and Screen Recording on first use. macOS
+only for now.
 
 ### Reading receipts honestly: sources, wait, auth, coverage
 

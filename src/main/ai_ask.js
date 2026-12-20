@@ -1,4 +1,5 @@
 import aiProviders from '../shared/ai_providers.cjs';
+import { liveWebContents } from './ai_agent_tools.js';
 
 const DEFAULT_TIMEOUT_MS = 25000;
 const DEFAULT_POLL_MS = 250;
@@ -6,43 +7,23 @@ const LOGIN_GATE_TIMEOUT_MS = 12000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function hostOf(url) {
-  try { return new URL(String(url || '')).hostname.toLowerCase(); } catch (_) { return ''; }
-}
-
-function liveWebContents(pageManager, tabId) {
+async function dispatchCdpInput(pageManager, tabId, commands) {
+  if (!pageManager || typeof pageManager.sendCdpInput !== 'function') return false;
   try {
-    const view = pageManager && pageManager.tabs && pageManager.tabs.get(tabId);
-    const wc = view && view.webContents;
-    if (!wc) return null;
-    if (typeof wc.isDestroyed === 'function' && wc.isDestroyed()) return null;
-    return wc;
-  } catch (_) { return null; }
-}
-
-function ensureDebugger(wc) {
-  try {
-    const dbg = wc && wc.debugger;
-    if (!dbg || typeof dbg.sendCommand !== 'function') return null;
-    if (typeof dbg.isAttached !== 'function' || !dbg.isAttached()) {
-      try { dbg.attach('1.3'); } catch (_) { /* 可能已被网络监控等占用，复用同一会话 */ }
-    }
-    if (typeof dbg.isAttached === 'function' && !dbg.isAttached()) return null;
-    return dbg;
-  } catch (_) { return null; }
-}
-
-async function pressEnter(wc) {
-  // 与项目里 ui.act press Enter 同口径：keyDown 必须带 text:'\\r' 才会产生 keypress 默认动作
-  const dbg = ensureDebugger(wc);
-  if (dbg) {
-    try {
-      const base = { windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, code: 'Enter', key: 'Enter', text: '\r', modifiers: 0 };
-      await dbg.sendCommand('Input.dispatchKeyEvent', { ...base, type: 'keyDown' });
-      await dbg.sendCommand('Input.dispatchKeyEvent', { ...base, type: 'keyUp', text: '' });
-      return true;
-    } catch (_) { /* 退回 Electron 输入事件 */ }
+    const result = await pageManager.sendCdpInput(tabId, commands);
+    return !!(result && result.ok === true);
+  } catch (_) {
+    return false;
   }
+}
+
+async function pressEnter(pageManager, tabId, wc) {
+  // 与项目里 ui.act press Enter 同口径：keyDown 必须带 text:'\\r' 才会产生 keypress 默认动作
+  const base = { windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, code: 'Enter', key: 'Enter', text: '\r', modifiers: 0 };
+  if (await dispatchCdpInput(pageManager, tabId, [
+    { method: 'Input.dispatchKeyEvent', params: { ...base, type: 'keyDown' } },
+    { method: 'Input.dispatchKeyEvent', params: { ...base, type: 'keyUp', text: '' } },
+  ])) return true;
   try {
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
     wc.sendInputEvent({ type: 'char', keyCode: 'Enter' });
@@ -51,18 +32,15 @@ async function pressEnter(wc) {
   } catch (_) { return false; }
 }
 
-async function clickAt(wc, x, y) {
+async function clickAt(pageManager, tabId, wc, x, y) {
   // 优先 CDP 可信鼠标事件：和页面真实点击同一条输入管线（含 pointer/mouse/click），
-  // webContents.sendInputEvent 在部分站点上点不动 React 按钮。
-  const dbg = ensureDebugger(wc);
-  if (dbg) {
-    try {
-      await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-      await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
-      return true;
-    } catch (_) { /* 退回 Electron 输入事件 */ }
-  }
+  // webContents.sendInputEvent 在部分站点上点不动 React 按钮。CDP 必须走
+  // PageManager 的共享 owner，绝不在这里直接 attach（会把它锁在 debugger 外）。
+  if (await dispatchCdpInput(pageManager, tabId, [
+    { method: 'Input.dispatchMouseEvent', params: { type: 'mouseMoved', x, y } },
+    { method: 'Input.dispatchMouseEvent', params: { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 } },
+    { method: 'Input.dispatchMouseEvent', params: { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 } },
+  ])) return true;
   try {
     wc.sendInputEvent({ type: 'mouseMove', x, y });
     wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
@@ -93,20 +71,25 @@ async function authCookieState(wc, provider) {
  */
 async function waitForLoginEntry(options) {
   const { pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue } = options;
-  const wantHost = hostOf(provider.chatUrl);
+  let sawProviderPage = false;
+  let loginProbeUntil = 0;
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return 'cancelled';
     const wc = liveWebContents(pageManager, tabId);
     if (!wc) return 'tab_closed';
-    const host = hostOf(wc.getURL ? wc.getURL() : '');
-    if (host === wantHost) {
+    const onProvider = aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider);
+    if (onProvider) {
+      sawProviderPage = true;
       let status = '';
       try {
-        status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, '', { loginOnly: true }));
+        status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(
+          provider.id, '', { loginOnly: true, loginProbeOnly: Date.now() < loginProbeUntil }
+        ));
       } catch (_) { /* 页面还在加载，下一轮再试 */ }
-      if (status === 'login_required') {
-        return 'login_required';
-      }
+      if (status === 'login_required') return 'login_required';
+      if (status === 'login_clicked') loginProbeUntil = Date.now() + 1200;
+    } else if (sawProviderPage) {
+      return 'navigated_away';
     }
     await wait(Math.min(pollMs, 150));
   }
@@ -162,27 +145,30 @@ export async function sendAiPrompt(options) {
     pageManager, provider, tabId, deadline, pollMs, wait, shouldContinue,
   });
   if (!gate.ok) return gate;
-  // 输入只需要页面“自认为有焦点”。复用 PageManager 的焦点策略（auto = CDP
-  // focus emulation，never = 不做，always = 旧行为），绝不能自己另造一套或直接
-  // 调 wc.focus() —— 那会把窗口带到前台。
-  try {
-    if (pageManager && typeof pageManager._emulatePageFocus === 'function') {
-      pageManager._emulatePageFocus(tabId);
-    }
-  } catch (_) { /* 拿不到焦点仿真时仍继续尝试普通输入 */ }
-  const wantHost = hostOf(provider.chatUrl);
   let sawProviderPage = false;
+  let focusEmulated = false;
   let typedAttempts = 0;
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
     const wc = liveWebContents(pageManager, tabId);
     if (!wc) return { ok: false, error: 'tab_closed' };
-    const host = hostOf(wc.getURL ? wc.getURL() : '');
-    if (host && host === wantHost) sawProviderPage = true;
-    else if (sawProviderPage && host && host !== wantHost) return { ok: false, error: 'navigated_away' };
-    if (host !== wantHost) {
+    const url = wc.getURL ? wc.getURL() : '';
+    const onProvider = aiProviders.isProviderChatUrl(url, provider);
+    if (onProvider) sawProviderPage = true;
+    else if (sawProviderPage) return { ok: false, error: 'navigated_away' };
+    if (!onProvider) {
       await wait(Math.min(pollMs, 100));
       continue;
+    }
+    if (!focusEmulated) {
+      // 输入只需要页面“自认为有焦点”。复用 PageManager 的焦点策略（auto =
+      // CDP focus emulation，never = 不做，always = 旧行为），绝不自己另造
+      // 一套或直接调 wc.focus() —— 那会把窗口带到前台。只在确认已回到
+      // 聊天 path 后调用，不碰豆包首页/其它页面。
+      try {
+        if (typeof pageManager._emulatePageFocus === 'function') pageManager._emulatePageFocus(tabId);
+      } catch (_) { /* 拿不到焦点仿真时仍继续尝试普通输入 */ }
+      focusEmulated = true;
     }
     let status = '';
     try {
@@ -195,7 +181,14 @@ export async function sendAiPrompt(options) {
       const pos = status.slice(6).split(',');
       const x = Number(pos[0]);
       const y = Number(pos[1]);
-      if (Number.isFinite(x) && Number.isFinite(y)) await clickAt(wc, x, y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: 'send_failed' };
+      if (liveWebContents(pageManager, tabId) !== wc
+        || !aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) {
+        return { ok: false, error: 'navigated_away' };
+      }
+      if (!(await clickAt(pageManager, tabId, wc, x, y))) {
+        return { ok: false, error: 'send_failed' };
+      }
       return { ok: true, sent: true, via: 'button' };
     }
     if (status === 'need_type') {
@@ -208,7 +201,11 @@ export async function sendAiPrompt(options) {
       continue;
     }
     if (status === 'press_enter') {
-      await pressEnter(wc);
+      if (liveWebContents(pageManager, tabId) !== wc
+        || !aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) {
+        return { ok: false, error: 'navigated_away' };
+      }
+      if (!(await pressEnter(pageManager, tabId, wc))) return { ok: false, error: 'send_failed' };
       return { ok: true, sent: true, via: 'enter' };
     }
     if (status === 'login_required') {

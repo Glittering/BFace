@@ -393,6 +393,37 @@ describe('页面注入脚本', () => {
     expect(closed).toBe(0);
   });
 
+  it('AI-28 loginProbeOnly 只等扫码框，不重复点击尚未响应的登录入口', () => {
+    const dom = new JSDOM(
+      '<textarea placeholder="发消息..."></textarea><button class="login-btn-header-X">登录</button>',
+      { url: 'https://www.doubao.com/chat/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const ta = window.document.querySelector('textarea');
+    const btn = window.document.querySelector('button');
+    patchRect(ta); patchRect(btn);
+    let clicks = 0;
+    btn.addEventListener('click', () => { clicks++; });
+    expect(window.eval(ai.buildAutoSendScript('doubao', '', { loginOnly: true }))).toBe('login_clicked');
+    expect(window.eval(ai.buildAutoSendScript('doubao', '', {
+      loginOnly: true, loginProbeOnly: true,
+    }))).toBe('waiting');
+    expect(clicks).toBe(1);
+    expect(ta.value).toBe('');
+  });
+
+  it('AI-29 填充缓存只保留当前提示词，不在页面全局累积整段会话文本', () => {
+    const dom = new JSDOM('<textarea placeholder="发消息..."></textarea>', {
+      url: 'https://www.doubao.com/chat/', runScripts: 'dangerously',
+    });
+    const { window } = dom;
+    patchRect(window.document.querySelector('textarea'));
+    expect(window.eval(ai.buildAutoSendScript('doubao', '第一段'))).toBe('filled');
+    expect(Object.keys(window.__aiBrowserAsk)).toEqual(['doubao\u0000第一段']);
+    expect(window.eval(ai.buildAutoSendScript('doubao', '第二段'))).toBe('filled');
+    expect(Object.keys(window.__aiBrowserAsk)).toEqual(['doubao\u0000第二段']);
+  });
+
 });
 
 describe('自动发送编排（askAi）', () => {
@@ -676,5 +707,83 @@ describe('自动发送编排（askAi）', () => {
     });
     expect(r2).toEqual({ ok: false, error: 'timeout' });
     expect(notes2.join('')).toContain('没有找到输入框');
+  });
+
+  it('AI-30 自动发送走 PageManager 共享 CDP；CDP 失败才退回 Electron 输入事件', async () => {
+    for (const statuses of [
+      ['filled', 'click:50,60'],
+      ['filled', 'press_enter'],
+    ]) {
+      const { pageManager, calls } = makeFakePage({
+        url: 'https://www.doubao.com/chat/', statuses,
+      });
+      const sentCommands = [];
+      pageManager.sendCdpInput = async (tabId, commands) => {
+        sentCommands.push({ tabId, commands });
+        return { ok: true };
+      };
+      const r = await sendAiPrompt({
+        pageManager, provider: mkProvider('doubao'), tabId: 1, text: '你好', wait: async () => {},
+      });
+      expect(r).toMatchObject({ ok: true, sent: true });
+      expect(sentCommands).toHaveLength(1);
+      expect(sentCommands[0].tabId).toBe(1);
+      expect(sentCommands[0].commands.every((c) => c.method.startsWith('Input.'))).toBe(true);
+      expect(calls.input).toHaveLength(0);
+    }
+  });
+
+  it('AI-31 找不到可信输入路径时如实报 send_failed，不假装已发送', async () => {
+    for (const statuses of [
+      ['filled', 'click:50,60'],
+      ['filled', 'press_enter'],
+    ]) {
+      const { pageManager, wc, calls } = makeFakePage({
+        url: 'https://www.doubao.com/chat/', statuses,
+      });
+      wc.sendInputEvent = () => { throw new Error('input unavailable'); };
+      const r = await sendAiPrompt({
+        pageManager, provider: mkProvider('doubao'), tabId: 1, text: '你好', wait: async () => {},
+      });
+      expect(r).toEqual({ ok: false, error: 'send_failed' });
+      expect(calls.input).toHaveLength(0);
+    }
+  });
+
+  it('AI-32 豆包非聊天页不执行填表/发送脚本；聊天页中途离开则 navigated_away', async () => {
+    const off = makeFakePage({ url: 'https://www.doubao.com/', statuses: ['filled'] });
+    const rOff = await sendAiPrompt({
+      pageManager: off.pageManager,
+      provider: mkProvider('doubao'),
+      tabId: 1,
+      text: '不应写入',
+      deadline: Date.now() + 30,
+      pollMs: 1,
+      wait: async () => {},
+    });
+    expect(rOff.ok).toBe(false);
+    expect(rOff.error).toBe('timeout');
+    expect(off.calls.eval).toHaveLength(0);
+    expect(off.calls.input).toHaveLength(0);
+
+    let current = 'https://www.doubao.com/chat/abc';
+    const moved = makeFakePage({ url: current, statuses: ['filled'] });
+    moved.wc.getURL = () => current;
+    moved.wc.executeJavaScript = async (js) => {
+      moved.calls.eval.push(js);
+      current = 'https://www.doubao.com/';
+      return 'filled';
+    };
+    const rMoved = await sendAiPrompt({
+      pageManager: moved.pageManager,
+      provider: mkProvider('doubao'),
+      tabId: 1,
+      text: '也不应写入首页',
+      deadline: Date.now() + 100,
+      pollMs: 1,
+      wait: async () => {},
+    });
+    expect(rMoved).toEqual({ ok: false, error: 'navigated_away' });
+    expect(moved.calls.input).toHaveLength(0);
   });
 });
