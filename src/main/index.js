@@ -1711,6 +1711,10 @@ function createWindow() {
     } catch (_) { /* tab bar 正在重建 */ }
     pushNavState();
   };
+  pageManager.onTabClosed = (tabId) => {
+    if (!aiAgentRuntime) return;
+    try { aiAgentRuntime.closeTabSession(tabId); } catch (_) { /* 关页收尾不阻塞 */ }
+  };
   pageManager.onTabCreated = (tabId) => {
     const view = pageManager.tabs.get(tabId);
     if (view && view.webContents) {

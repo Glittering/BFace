@@ -248,9 +248,9 @@ function makeState(providerId) {
   };
 }
 
-function isInsideSidebar(el) {
+function isInsideSidebar(el, selector) {
   try {
-    return !!(el && typeof el.closest === 'function' && el.closest('[data-testid="sidebar-skills"]'));
+    return !!(selector && el && typeof el.closest === 'function' && el.closest(selector));
   } catch (_) {
     return false;
   }
@@ -260,24 +260,29 @@ function isInsideSidebar(el) {
  * 豆包标题栏的插入点：在“收起侧栏/新建对话”所在的左容器右侧，且作为标题栏
  * 的直接子节点（不能放进带 overflow-hidden 的按钮组，否则展开面板会被裁掉）。
  */
-function findHeaderAnchor(doc) {
+function findHeaderAnchor(doc, options) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+  const config = options && typeof options === 'object' ? options : {};
   // 新对话空页面没有标题栏的「新建对话」图标，只有侧栏开关；普通对话两个都在。
   // 侧栏开关是两态共同拥有的那个锚点，所以先找它，再用新建按钮兜底。两个
   // 都是标题栏左组的成员，不需要依赖某一个图标是否出现。
-  const selectors = [
-    '[data-testid="siderbar_close_btn"]',
-    '[data-testid="siderbar_closed_status_btn"]',
-    '[data-testid="create_conversation_button"]',
-  ];
+  const selectors = Array.isArray(config.headerAnchorSelectors) && config.headerAnchorSelectors.length
+    ? config.headerAnchorSelectors
+    : [
+        '[data-testid="siderbar_close_btn"]',
+        '[data-testid="siderbar_closed_status_btn"]',
+        '[data-testid="create_conversation_button"]',
+      ];
+  const headerSelector = config.headerSelector || '[class*="h-header-height"]';
+  const sidebarSelector = config.sidebarSelector || '[data-testid="sidebar-skills"]';
   let anchor = null;
   let header = null;
   for (const selector of selectors) {
     const nodes = Array.from(doc.querySelectorAll(selector));
     for (const node of nodes) {
-      if (isInsideSidebar(node)) continue;
+      if (isInsideSidebar(node, sidebarSelector)) continue;
       let found = null;
-      try { found = typeof node.closest === 'function' ? node.closest('[class*="h-header-height"]') : null; } catch (_) {}
+      try { found = typeof node.closest === 'function' ? node.closest(headerSelector) : null; } catch (_) {}
       if (found) { anchor = node; header = found; break; }
     }
     if (anchor) break;
@@ -295,7 +300,8 @@ function findHeaderAnchor(doc) {
 function createAiAgentUi({ doc, ipc, providerId, initial }) {
   if (!doc || !ipc) return null;
   if (doc.getElementById(HOST_ID)) return null;
-  const anchor = findHeaderAnchor(doc);
+  const providerConfig = aiProviders.getAiProvider(providerId);
+  const anchor = findHeaderAnchor(doc, providerConfig && providerConfig.agentUi);
   if (!anchor) return null;
 
   const host = doc.createElement('div');
@@ -467,14 +473,31 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
 
   let mounted = null;
   let scheduled = false;
+  let scheduledTimer = null;
+  let destroyed = false;
   let observer = null;
+  let lastHref = '';
+  try { lastHref = String((w.location && w.location.href) || ''); } catch (_) { /* 忽略 */ }
 
   function currentProvider() {
     try { return aiProviders.getAgentProviderForUrl(w.location && w.location.href || ''); } catch (_) { return null; }
   }
 
   function apply() {
+    if (destroyed) return;
     const provider = currentProvider();
+    let href = '';
+    try { href = String((w.location && w.location.href) || ''); } catch (_) { /* 忽略 */ }
+    if (href && href !== lastHref) {
+      lastHref = href;
+      // pushState/replaceState do not fire the Navigation API event. The DOM
+      // observer still schedules this after the route has rendered and the URL
+      // has committed, so this is the reliable point to ask the main process
+      // to reclassify the idle session.
+      if (provider) {
+        try { ipc.send('ai:agent-ui', { action: 'hello' }); } catch (_) { /* 页面正在销毁 */ }
+      }
+    }
     if (mounted) {
       if (!provider) {
         mounted.host.style.display = 'none';
@@ -482,7 +505,7 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
       }
       mounted.host.style.display = '';
       if (!mounted.host.isConnected) {
-        const spot = findHeaderAnchor(d);
+        const spot = findHeaderAnchor(d, provider && provider.agentUi);
         if (spot) spot.header.insertBefore(mounted.host, spot.after.nextSibling);
       }
       return;
@@ -492,12 +515,18 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
   }
 
   function schedule() {
-    if (scheduled) return;
+    if (destroyed || scheduled) return;
     scheduled = true;
-    w.setTimeout(() => {
+    scheduledTimer = w.setTimeout(() => {
       scheduled = false;
+      scheduledTimer = null;
+      if (destroyed) return;
       try { apply(); } catch (_) { /* 页面重排时下一拍再试 */ }
     }, 80);
+  }
+
+  function onNavigate() {
+    schedule();
   }
 
   if (d.readyState === 'loading') {
@@ -515,15 +544,27 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
 
   try {
     if (w.navigation && typeof w.navigation.addEventListener === 'function') {
-      w.navigation.addEventListener('navigate', schedule);
+      w.navigation.addEventListener('navigate', onNavigate);
     }
   } catch (_) { /* 旧内核没有 Navigation API */ }
-  try { w.addEventListener('popstate', schedule); } catch (_) { /* 忽略 */ }
+  try { w.addEventListener('popstate', onNavigate); } catch (_) { /* 忽略 */ }
 
   return {
     get mounted() { return mounted; },
     destroy() {
+      destroyed = true;
+      if (scheduledTimer) {
+        try { w.clearTimeout(scheduledTimer); } catch (_) { /* 已销毁 */ }
+        scheduledTimer = null;
+      }
+      scheduled = false;
       if (observer) { try { observer.disconnect(); } catch (_) {} observer = null; }
+      try {
+        if (w.navigation && typeof w.navigation.removeEventListener === 'function') {
+          w.navigation.removeEventListener('navigate', onNavigate);
+        }
+      } catch (_) { /* 旧内核 */ }
+      try { w.removeEventListener('popstate', onNavigate); } catch (_) { /* 忽略 */ }
       if (mounted) mounted.destroy();
       mounted = null;
     },

@@ -16,6 +16,7 @@ build/icon.iconset/
 # 本机编译的 macOS 电脑操作助手：由 `npm run build:computer` / build_dmg 生成，
 # 不入库（同一份源码按当前架构编译）。
 build/computer-use-helper
+build/computer-use-helper-*
 build/computer-use-helper.*.tmp
 # 验证过程落盘的截图等证据产物（outputs/verify-YYYY-MM-DD/）。只作当场取证用，
 # 不进仓库 —— 一次验收就能到几十 MB。

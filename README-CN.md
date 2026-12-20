@@ -132,9 +132,13 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 Web AI 的 `computer` 工具用 `action` 选操作：`list`（运行应用 pid 和权限）、`activate`、
 `tree`（无障碍元素 id/role/label/value/actions/bounds）、`click`（元素 id 或屏幕点 x,y）、
 `set_value`、`type`、`key`（如 `cmd+l`）、`scroll`、`screenshot`。截图会按屏幕点分辨率附到
-当前对话的下一条工具结果消息里，坐标 1:1；每次 `tree` 会替换旧 id。
+当前对话的下一条工具结果消息里，坐标 1:1；每次 `tree` 会替换旧 id。`type` 最多 2000 字。
+`type`、`key`、`scroll` 和坐标点击只发给最近一次 `activate` 或 `tree` 选定的应用；前台已经
+变了就返回 `app_not_frontmost`，不会发给碰巧在前面的旧应用。
 
 「电脑操作」默认关闭、按会话授权，和「本机命令」独立（豆包读网页时不得默认获得桌面控制）。
+切到另一个对话会同时撤销这两个开关。停监听、关闭本机命令或关页会中止正在运行的 shell；
+停监听和切换对话还会关闭电脑助手进程。
 首次使用需在 macOS 系统设置 → 隐私与安全性里给 BFace / Electron 开「辅助功能」和「屏幕录制」。
 当前只实现 macOS。
 
