@@ -10,10 +10,12 @@ Phase 8 起按用户直接要求改为**豆包页内常驻会话**：页内按�
 直到用户停止或关页。
 
 ## Current Phase
-Phase 14
+Phase 15 (complete)
 
 ## Constraints
 - 第一版只做低风险浏览器阶段：先导航、读页面；不做任意 JS、点击/填写、桌面控制。
+  **（Phase 15 用户明确覆盖：允许 Web AI 通过既有 PageManager getTree/executeAction/
+  fill/evaluate 做网页的点击、输入、选择、滚动、JS 等操作；仍然不做桌面控制。）**
 - 不一直注入脚本、不常驻定时器、不改全站页面；只在一次显式任务期间工作。
   **（Phase 8 用户明确覆盖：监听只在用户打开时运行，控件只在豆包聊天页，监听期间
   按 tab 必要轮询；关闭即无轮询。）**
@@ -122,6 +124,14 @@ Phase 14
 - [x] 回退 trailing JSON 容忍与自动纠错消息（模型内容不合规不当代码兜底）
 - [x] 保留导航竞态保护；焦点策略复用 PageManager，删重复 MRU 更新
 - [x] 全量测试 157 files / 2637 tests
+- **Status:** complete
+
+### Phase 15: 更多网页操作（用户明确扩展）
+- [x] 盘点并复用 PageManager.getTree/executeAction/fill/evaluate，不造第二套控制层
+- [x] 加 get_tree（压缩 interactive 树）/act（既有全部动作词）/fill/js（限长）
+- [x] 无站点特判；加结果大小上限和 query/limit，避免上下文爆炸
+- [x] A-20/A-21/A-22 + 全量 157 files / 2640 tests
+- [x] 构建安装并做真实页面验收（豆包自主 fill→act→read→final，页面值确认）
 - **Status:** complete
 
 ## Key Questions

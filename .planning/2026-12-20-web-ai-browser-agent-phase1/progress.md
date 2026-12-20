@@ -218,3 +218,19 @@
 - 保留根因级且通用的：常驻 tab 状态机、同组多标签工具、标题栏控件与 URL 适配、
   焦点修复（无 wc.focus）、旧入口删除、状态/能力标记；未新增 click/fill 等功能。
 - 全量 157 files / 2637 tests 通过（/tmp/bface-agent-phase14-full-1.log）。
+
+### Phase 15：扩展网页操作工具（通用原语，复用 PageManager）
+- 新增 get_tree(query?)、act(action,target,...)、fill(field,value)、js(<=5000)。
+  get_tree 的 interactive 树压缩到 12.7KB、可 query/limit；act 直接转
+  executeAction（既有全部动作词，alias 归一），fill 直接转 fill，js 直接转 evaluate。
+- 新增单测 A-20（树压缩/过滤/limit）、A-21（直接命中 getTree、executeAction、fill、
+  evaluate 参数与错误）、A-22（get_tree→act→fill→js→final 的常驻状态机路由）。
+- 全量 157 files / 2640 tests 通过（/tmp/bface-agent-phase15-full-1.log）。
+  build/install 后的真实页面验收另记。
+- 安装版真实页面验收：构建安装并重启后，tab1 `/chat` + tab2 同组 human 的本地表单页
+  （输入“姓名”、按钮“提交姓名”、#out）。启动监听后注入一条协议内的 get_tree 回复，
+  BFace 实际执行 getTree（仅当前工作页）并把压缩结果回填豆包；豆包接着自己完成
+  `fill`→`get_tree`→`act click`→`read_page`→`final` 的完整闭环：状态 steps=7、
+  toolCalls=6、target=本地页、无 error；fixture 输入框值=测试用户，#out=已提交：测试用户,
+  #state=已点击提交。随后 listen_off。过程中无新建浏览器控制层，act 走既有 CDP 点击。
+- 当前安装版在 chat tab `/chat/38461336774235138`，同组另有验收页 tab2（本地 8766）。

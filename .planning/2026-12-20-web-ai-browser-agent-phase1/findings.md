@@ -220,3 +220,24 @@
   `preparePageInput`/环境变量分支。
 - 不新增：没有加入 click/fill 等未要求的页面写操作，也没有为模型单条不合规输出
   再扩协议/加提示词规则。close/navigate 是通用标签能力（不是单站逻辑），保留。
+
+## 2026-12-20 Phase 15：把网页操作原语接进 Web AI
+
+- 用户要“类似 agent，对网页的操作功能都支持上”。没有新造浏览器控制层，也没有把
+  17 个 MCP 工具逐项搬进提示词。只暴露四个通用原语，全部落到 PageManager 既有实现：
+  - `get_tree(query?)` → 复用 `pageManager.getTree(false, tabId, {subset:'interactive'})`；
+    送到远端前压成 `{id,role,label,value?,actions,states?}` 数组，只留 visible 且
+    可操作节点，默认最多 160 个，可按 label/role/value 子串过滤。真实豆包新对话页
+    140 个可操作节点，压缩后 12.7KB（原 interactive 树 85KB）。
+  - `act` → 复用 `executeAction(action,target,params,tabId)`，白名单沿用真实动作集
+    （click/type/setContent/clear/paste/select/focus/hover/scroll_to/submit/toggle/
+    upload/get_value/press/wheel/drag/stroke），并可兼容 set_content 等 alias；
+    target 必须是 get_tree 的 data-ai-id（否则 pageManager 的 refGuard 直接拒绝）。
+  - `fill` → 复用 `fill(field,value,tabId)`，按可见字段 label 填并回读 matched。
+  - `js` → 复用 `evaluate(js,tabId,{frameRef})`，5000 字符上限；只在原语做不到时用。
+- 不加 screenshot（纯文本回复无法承载图）、network/canvas/downloads 等调试/运维
+  接口；未要求时不新增点击/填写以外的业务逻辑。`read_page` 和已有 tab 工具保留。
+- `buildToolResultMessage` 对任何工具结果做 18KB 文本上限；超限显式…(truncated)，
+  `get_tree` 自己也有 160 节点上限与 query 缩小手段，避免一次结果占爆上下文。
+- 无站点特判；目标 id 来自 BFace 现有语义树；`act` 的既有 gate/焦点/回读机制原样
+  复用（后台不抢焦点）。
