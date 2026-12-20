@@ -328,3 +328,29 @@
   “使用shell，…读一下这个项目”。runtime 最终 steps=9/toolCalls=6；其中 3 次
   invalid_json 都经自动重试修正（没有人工干预），随后 6 次 BFace shell 真正执行，
   模型给出项目概览。结束后 listen_off + system_off；9229 已关，窗口在前台。
+
+## 2026-12-20 Phase 20：computer-use 接 DSH cua-mcp
+
+- 决定复用现成 DSH cua-mcp（stdio MCP，三工具 cua_get_api_reference / cua_run_code /
+  cua_reset），不自己写鼠标键盘/AX/截图驱动，也不把它硬塞进 BFace 的 browse_* 工具表
+  （工具表预算/编号稳定）。外部 MCP 客户端可自己另接 cua-mcp。
+- 新 `src/main/computer_use.js`：按会话懒启动 StdioClientTransport + MCP Client，
+  自动找 macOS 上 `/Applications/DeepSeek Harness.app/.../dsh`，可用
+  AI_BROWSER_CUA_COMMAND 覆盖；DSH_HOME 独立在 `~/.ai-browser/computer-use/dsh-home`；
+  DSH_CUA_CONSENT=allow 仅在会话“电脑操作”开关下；没有安装 DSH 就返回 computer_use_unavailable。
+- Web AI 新工具（按 tab 的 computerEnabled，默认 false）：computer_reference、
+  computer(code, description, timeout_ms)、computer_reset。systemEnabled 与
+  computerEnabled 独立，prompt 用「电脑操作」对应面板按钮。toolCalls 只在 computer 调用时才建会话。
+- 截图：MCP image content 单独归一，不 JSON.stringify base64；写临时文件后用
+  BFace 的 upload 动作塞进豆包的 hidden file input（provider.agentReply.attachmentInput），
+  等 800ms 再让 sendPrompt 发送文本，让截图与工具结果在同一条用户消息里；发送后清临时文件。
+  实测 upload 成功、豆包能描述上传的图；多个截图上传的缩略图会并存（最多 4 张）。
+- 全量测试 159 files / 2663 tests 通过（/tmp/bface-computer-use-full-1.log）。
+  新增 A-27（默认关不启会话）、A-28（三工具走同一会话 + off close）、A-29（截图附件、
+  base64 不泄漏、临时清理）、UI-7、CUA-1/2/3（归一与路径解析）。
+- 构建安装 + npm start（pid 69557）后，真实豆包新对话 38460588845485826：
+  开 computerEnabled 后，豆包调用 computer_reference → computer；第一次 code 因模型写了
+  非法顶层 return 报错，第二次 computer 成功返回 cua.getCapabilities（permissions
+  accessibility=false, screenRecording=false, systemInput=false, sessionLocked=true）。
+  证明端到端 MCP 桥通；因为本机没有授予 DSH Computer Use 辅助功能/录屏且桌面 sessionLocked，
+  没有实际点击/截图，相关截图链路仅由 A-29 + 手动 upload 验证。

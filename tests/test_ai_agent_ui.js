@@ -243,4 +243,28 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_off' } });
     mounted.destroy();
   });
+
+  it('UI-7 电脑操作开关独立、默认关，只向主进程发送开关意图', () => {
+    const { dom, fake, mounted } = makeUi();
+    click(dom, mounted.elements.trigger);
+    expect(mounted.elements.computerToggle.textContent).toBe('电脑操作：关闭');
+    expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(mounted.elements.computerToggle.title).toContain('截图');
+
+    click(dom, mounted.elements.computerToggle);
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_on' } });
+    fake.emit('ai:agent-ui-state', {
+      providerId: 'doubao', listening: true, injected: true, busy: false,
+      steps: 1, toolCalls: 1, computerEnabled: true, status: '监听中',
+      target: null, targetCount: 0,
+    });
+    expect(mounted.elements.computerToggle.textContent).toBe('电脑操作：已开启');
+    expect(mounted.elements.computerToggle.classList.contains('is-on')).toBe(true);
+    expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(mounted.elements.systemToggle.textContent).toBe('本机命令：关闭');
+
+    click(dom, mounted.elements.computerToggle);
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_off' } });
+    mounted.destroy();
+  });
 });

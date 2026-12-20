@@ -295,6 +295,23 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
 | `browse_shell` | **Not a browser tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output). No sandbox. The in-browser Web AI needs the per-session system toggle before it may call this. |
 
+### Computer use (in-page Web AI)
+
+The BFace panel can grant a Doubao chat session access to the existing DSH `cua-mcp`
+`dsh --profile cua-mcp` server. BFace does not implement a desktop driver itself:
+
+- `computer_reference()` returns the cua API reference. Fetch it before writing a first program.
+- `computer` runs a TypeScript program (`code`, `description`, optional `timeout_ms`).
+  Returned screenshots are attached to the tool-result message in the chat; their base64 never
+  goes into the JSON text.
+- `computer_reset()` resets the cua state for that conversation.
+
+The **电脑操作** switch is off by default and scoped to one chat tab. External MCP clients can
+simply connect to BFace and `dsh --profile cua-mcp` separately. On macOS BFace looks for the
+DSH CLI installed in `/Applications`; elsewhere set `AI_BROWSER_CUA_COMMAND`. Its isolated DSH
+home defaults to `~/.ai-browser/computer-use/dsh-home` (`AI_BROWSER_CUA_HOME` overrides).
+Grant DSH Computer Use Accessibility and Screen Recording in System Settings on first use.
+
 ### Reading receipts honestly: sources, wait, auth, coverage
 
 Four contracts that keep "read failed" from masquerading as "the page is empty" (and the

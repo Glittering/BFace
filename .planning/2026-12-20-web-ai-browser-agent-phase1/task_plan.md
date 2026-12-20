@@ -156,6 +156,14 @@ Phase 15 (complete)
 - [x] 安装 + npm start + 真实豆包验证：3 次 invalid_json 都被修正，最终 6 次 shell 完成
 - **Status:** complete
 
+### Phase 20: computer-use（复用 DSH cua-mcp）
+- [x] 不写桌面驱动：懒启动现成 `dsh --profile cua-mcp`，BFace 只做 stdio MCP 客户端桥
+- [x] Web AI 工具 `computer_reference` / `computer` / `computer_reset`，只能在会话面板开启「电脑操作」后使用
+- [x] cua 返回的截图块与 text 分离；截图上传到当前豆包对话，base64 不进文本 JSON
+- [x] A-27/28/29 + CUA-1/2/3 + UI-7；全量 159 files / 2663 tests
+- [x] 安装 + npm start；真实豆包调用 computer_reference 和 computer 并拿到 cua.getCapabilities
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

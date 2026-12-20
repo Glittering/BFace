@@ -222,6 +222,7 @@ const SHADOW_HTML = `
       <span data-role="hint">注入后会自动开始监听</span>
     </div>
     <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">本机命令：关闭</button>
+    <button type="button" class="system-toggle" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">电脑操作：关闭</button>
     <div class="actions">
       <button type="button" class="primary" data-act="inject" data-role="inject">注入提示词</button>
       <button type="button" data-act="toggle" data-role="toggle">开始监听</button>
@@ -239,6 +240,7 @@ function makeState(providerId) {
     steps: 0,
     toolCalls: 0,
     systemEnabled: false,
+    computerEnabled: false,
     status: '未监听',
     target: null,
     targetCount: 0,
@@ -321,6 +323,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     inject: wrap.querySelector('[data-act="inject"]'),
     toggle: wrap.querySelector('[data-act="toggle"]'),
     systemToggle: wrap.querySelector('[data-act="system_toggle"]'),
+    computerToggle: wrap.querySelector('[data-act="computer_toggle"]'),
   };
 
   let state = Object.assign(makeState(providerId), initial && typeof initial === 'object' ? initial : {});
@@ -356,6 +359,10 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.systemToggle.classList.toggle('is-on', !!state.systemEnabled);
     el.systemToggle.setAttribute('aria-pressed', state.systemEnabled ? 'true' : 'false');
     el.systemToggle.title = '允许当前对话在本机以你的用户权限执行 shell 命令；默认关闭，仅本次 BFace 会话有效';
+    el.computerToggle.textContent = state.computerEnabled ? '电脑操作：已开启' : '电脑操作：关闭';
+    el.computerToggle.classList.toggle('is-on', !!state.computerEnabled);
+    el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
+    el.computerToggle.title = '允许当前对话读取屏幕/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
     el.hint.textContent = state.listening ? '监听不会因一次任务完成而停止' : '注入后会自动开始监听';
   }
 
@@ -382,6 +389,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     }
     if (act === 'inject' || act === 'next_target') send(act);
     if (act === 'system_toggle') send(state.systemEnabled ? 'system_off' : 'system_on');
+    if (act === 'computer_toggle') send(state.computerEnabled ? 'computer_off' : 'computer_on');
   }
 
   function onState(_event, next) {
