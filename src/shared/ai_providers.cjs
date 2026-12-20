@@ -47,6 +47,28 @@ const PROVIDERS = [
 
 const BY_ID = new Map(PROVIDERS.map((p) => [p.id, p]));
 
+function isProviderChatUrl(url, provider) {
+  try {
+    const at = new URL(String(url || ''));
+    const base = new URL(provider.chatUrl);
+    if (at.protocol !== base.protocol || at.hostname !== base.hostname) return false;
+    const basePath = base.pathname.endsWith('/') ? base.pathname : base.pathname + '/';
+    return at.pathname === base.pathname || at.pathname.startsWith(basePath);
+  } catch (_) {
+    return false;
+  }
+}
+
+// Only providers that expose a reply protocol get the in-page BFace controls.
+// The preload and main process both use this one rule, so a widget can never be
+// mounted on a host where the listener would refuse to work.
+function getAgentProviderForUrl(url) {
+  for (const provider of PROVIDERS) {
+    if (provider.agentReply && isProviderChatUrl(url, provider)) return provider;
+  }
+  return null;
+}
+
 function listAiProviders() {
   return PROVIDERS.map((p) => ({
     id: p.id, name: p.name, color: p.color, icon: p.icon, agent: !!p.agentReply,
@@ -215,6 +237,14 @@ function buildAutoSendScript(providerId, text, options) {
     var store = window.__aiBrowserAsk || (window.__aiBrowserAsk = {});
     var key = cfg.id + '\\u0000' + cfg.text;
     var state = store[key];
+    // The site clears the editor after a successful send. The old cache entry
+    // stayed forever, so re-injecting the identical prompt took the "already
+    // filled" branch with an empty editor and never typed anything again.
+    // A cache entry only describes a filled editor if that text is still there.
+    if (state && contentText().trim() !== cfg.text.trim()) {
+      delete store[key];
+      state = null;
+    }
     if (!state) {
       var alreadyFilled = contentText().trim() === cfg.text.trim();
       if (!alreadyFilled) {
@@ -299,5 +329,7 @@ module.exports = {
   listAiProviders,
   getAiProvider,
   normalizeAiId,
+  isProviderChatUrl,
+  getAgentProviderForUrl,
   buildAutoSendScript,
 };

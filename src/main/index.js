@@ -1456,6 +1456,11 @@ let bookmarkStore = null;
 let lastBookmarksSig = '';
 let aiStore = null;
 let aiAskRun = 0;
+// 地址栏 AI 请求与页内常驻会话是两套生命周期：AI ask 的全局 run 号不能取消
+// 豆包页里 user 主动开的监听。这里只记录最近激活的 tab，给会话选“操作页”用。
+const recentActiveTabs = [];
+let aiAgentRuntime = null;
+let aiAgentRuntimePromise = null;
 let themeStore = null;
 let noticesView = null;
 let noticesReady = false;
@@ -2353,12 +2358,44 @@ function createWindow() {
     try { nativeTheme.themeSource = saved || 'system'; } catch (_) { /* 系统不支持时忽略 */ }
     pushThemeState();
   });
+  // === 豆包页内的 BFace 常驻会话 ===
+  // preload 的控件只发送「注入 / 开始/停止监听 / 换目标页」这些意图。主进程按
+  // sender 反查 tab，再由每个 tab 自己的监听器执行；绝不接受页面脚本直接调用。
+  const ensureAiAgentRuntime = () => {
+    if (aiAgentRuntime) return Promise.resolve(aiAgentRuntime);
+    if (!aiAgentRuntimePromise) {
+      aiAgentRuntimePromise = import('./ai_agent.js').then(({ createAiAgentRuntime }) => {
+        aiAgentRuntime = createAiAgentRuntime({
+          pageManager,
+          recentActiveTabs,
+          notify: (msg) => {
+            notifyTabBar('', msg);
+            showToast({ title: 'AI 操作浏览器', desc: msg });
+          },
+        });
+        return aiAgentRuntime;
+      }).catch((e) => {
+        aiAgentRuntimePromise = null;
+        throw e;
+      });
+    }
+    return aiAgentRuntimePromise;
+  };
+  ipcMain.on('ai:agent-ui', (event, payload) => {
+    if (!pageManager) return;
+    let tabId = null;
+    try { tabId = pageManager._tabIdForContents(event.sender); } catch (_) { /* sender 不是页面 */ }
+    if (tabId === null || tabId === undefined) return;
+    ensureAiAgentRuntime()
+      .then((runtime) => runtime.handleUi(tabId, payload))
+      .catch((e) => {
+        try { console.error('[index] ai agent ui failed:', (e && e.message) || e); } catch (_) { /* 日志失败不影响主流程 */ }
+      });
+  });
   ipcMain.on('ai:ask', (event, payload) => {
     if (!isTabBarSender(event) || !pageManager || !aiStore) return;
     const isObject = payload && typeof payload === 'object';
     const text = isObject ? payload.text : payload;
-    const run = ++aiAskRun;
-    const shouldContinue = () => run === aiAskRun;
     if (isObject && payload.agent) {
       const provider = aiProviders.getAiProvider(payload.providerId || aiStore.getDefault());
       const goal = String(text == null ? '' : text).trim();
@@ -2376,22 +2413,22 @@ function createWindow() {
         notifyTabBar('', '没有可操作的标签页');
         return;
       }
-      import('./ai_agent.js').then(({ runBrowserAgent }) => runBrowserAgent({
-        pageManager,
-        provider,
-        goal,
-        targetTab,
-        shouldContinue,
-        notify: (msg) => {
-          notifyTabBar('', msg);
-          showToast({ title: 'AI 操作浏览器', desc: msg });
-        },
-      })).catch((e) => {
+      ensureAiAgentRuntime().then((runtime) => {
+        const started = runtime.startFromAddressBar({ provider, goal, targetTab });
+        if (started && started.ok === false) {
+          const detail = started.error === 'target_closed'
+            ? '要操作的标签页已经关闭'
+            : (started.error === 'new_tab_failed' ? '无法打开豆包对话页' : String(started.error || '未知错误'));
+          notifyTabBar('', 'AI 操作浏览器未能开始：' + detail);
+        }
+      }).catch((e) => {
         try { console.error('[index] ai agent failed:', (e && e.message) || e); } catch (_) { /* 日志失败不影响主流程 */ }
         try { notifyTabBar('', 'AI 操作浏览器执行出错：' + String((e && e.message) || e)); } catch (_) { /* 提示失败不影响主流程 */ }
       });
       return;
     }
+    const run = ++aiAskRun;
+    const shouldContinue = () => run === aiAskRun;
     const provider = aiProviders.getAiProvider(aiStore.getDefault());
     if (!provider) return;
     askAi({
@@ -2651,10 +2688,20 @@ function createWindow() {
   // 实测 A→B→A×5 后监听数是 3，而回归全绿（见 tests/test_nav_follow.js）。
   const navFollower = createNavFollower({ push: pushNavState });
   const wireNavState = () => navFollower.wire(activeWebContents());
+  if (pageManager.activeTab !== null && pageManager.activeTab !== undefined) {
+    recentActiveTabs.push(pageManager.activeTab);
+  }
   // 包一层只为了挂「地址栏跟随」这块副作用，返回值必须原样透传 ——
   // ws_server 的 ui.set_active_tab 靠它回 { ok }（2026-10-19 测到过包装吞掉
   // 返回值导致 agent 收到空回执的事故，见 shared/tab_hooks.js 注释）。
-  wrapSetActive(pageManager, () => {
+  wrapSetActive(pageManager, (tabId, result) => {
+    if (result !== false && tabId !== null && tabId !== undefined) {
+      const at = recentActiveTabs.indexOf(tabId);
+      if (at >= 0) recentActiveTabs.splice(at, 1);
+      recentActiveTabs.unshift(tabId);
+      if (recentActiveTabs.length > 32) recentActiveTabs.length = 32;
+      if (aiAgentRuntime) aiAgentRuntime.noteActiveTab(tabId);
+    }
     wireNavState();
     pushNavState();
   });
@@ -3472,6 +3519,11 @@ function _finishCleanup() {
   noticesReady = false;
   noticesHeight = 0;
   pendingNotices = [];
+  if (aiAgentRuntime) {
+    try { aiAgentRuntime.dispose(); } catch (_) { /* 销毁阶段不阻塞退出 */ }
+    aiAgentRuntime = null;
+    aiAgentRuntimePromise = null;
+  }
   if (pageManager) {
     try { pageManager.close(); } catch (e) { console.error('[index] pageManager.close error:', e.message); }
     pageManager = null;

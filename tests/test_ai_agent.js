@@ -1,13 +1,16 @@
-// tests/test_ai_agent.js — Web AI 文本协议 agent 的纯逻辑与最小闭环。
+// tests/test_ai_agent.js — 豆包页内常驻会话：协议解析和按 tab 的监听状态机。
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 import {
   buildAgentPrompt,
+  createAiAgentRuntime,
   extractJsonObject,
   normalizeAgentUrl,
   parseAgentAction,
-  runBrowserAgent,
+  parseListenableReply,
+  readAgentReplies,
 } from '../src/main/ai_agent.js';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -15,256 +18,433 @@ const ai = nodeRequire('../src/shared/ai_providers.cjs');
 const INDEX_SOURCE = fs.readFileSync(new URL('../src/main/index.js', import.meta.url), 'utf8');
 const AGENT_SOURCE = fs.readFileSync(new URL('../src/main/ai_agent.js', import.meta.url), 'utf8');
 
-function makeAgentHarness({ responses = [], pages = {}, streamingSnapshots = 0, loginRequired = false } = {}) {
-  const calls = { newTabInGroup: [], setActive: [], navigate: [] };
-  const sentTexts = [];
-  const queue = responses.slice();
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(check, label = 'condition', timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return;
+    await wait(2);
+  }
+  throw new Error('timeout waiting for ' + label);
+}
+
+function makeHarness() {
   const tabs = new Map();
-  let latestReply = null;
-  let latestText = '';
-  let replySeq = 0;
-  let streamingLeft = 0;
-  let snapshotCalls = 0;
-  let targetPage = { title: '初始页', url: 'https://target.test/', text: '初始页面文本' };
-  let chatView = null;
+  const repliesByTab = new Map();
+  const autoByTab = new Map();
+  const messageIdsByTab = new Map();
+  const sent = [];
+  const toolCalls = [];
+  const notes = [];
+  let nextTabId = 0;
+  let nextReplyId = 0;
+  let failNext = 0;
+  let failure = 'login_required';
 
-  function sendOnEnter() {
-    if (!latestText) throw new Error('no pending text');
-    if (!queue.length) throw new Error('fake has no queued response');
-    const text = latestText;
-    latestText = '';
-    sentTexts.push(text);
-    replySeq++;
-    latestReply = { id: 'reply-' + replySeq, text: queue.shift(), streaming: streamingSnapshots > 0 };
-    streamingLeft = streamingSnapshots;
-  }
-
-  function makeView(kind) {
-    let url = kind === 'target' ? targetPage.url : 'about:blank';
-    const wc = {
-      isDestroyed: () => false,
-      focus: () => {},
-      getURL: () => url,
-      insertText: (text) => { latestText = text; },
-      sendInputEvent: (ev) => {
-        if (ev && ev.type === 'keyUp' && ev.keyCode === 'Enter') sendOnEnter();
-      },
-      executeJavaScript: async (js) => {
-        if (js.includes('/*bface-agent-page*/')) {
-          return { ok: true, title: targetPage.title, url: targetPage.url, text: targetPage.text };
-        }
-        if (js.includes('/*bface-agent-reply*/')) {
-          snapshotCalls++;
-          if (latestReply && latestReply.streaming) {
-            if (streamingLeft > 0) streamingLeft--;
-            else latestReply.streaming = false;
-          }
-          return latestReply;
-        }
-        const line = js.split('\n').find((x) => x.includes('var cfg = '));
-        if (!line) throw new Error('unexpected executeJavaScript');
-        const payload = JSON.parse(line.slice(line.indexOf('var cfg = ') + 10).trim().replace(/;$/, ''));
-        if (loginRequired) return 'login_required';
-        latestText = payload.text;
-        return 'press_enter';
-      },
-    };
+  function makeWc() {
+    let url = '';
+    let loading = false;
+    const sentToPage = [];
     return {
-      wc,
-      setUrl: (next) => { url = next; },
+      getURL: () => url,
+      getTitle: () => '测试页',
+      isDestroyed: () => false,
+      isLoading: () => loading,
+      send: (channel, payload) => sentToPage.push({ channel, payload }),
+      _setURL: (next) => { url = next; },
+      _setLoading: (next) => { loading = !!next; },
+      _sent: sentToPage,
     };
   }
 
-  const target = makeView('target');
-  tabs.set(1, { webContents: target.wc });
+  function addTab(url, title = '测试页') {
+    const id = ++nextTabId;
+    const wc = makeWc();
+    wc._setURL(url);
+    wc.getTitle = () => title;
+    tabs.set(id, { webContents: wc });
+    repliesByTab.set(id, []);
+    autoByTab.set(id, []);
+    messageIdsByTab.set(id, new Set());
+    return id;
+  }
+
+  const target = addTab('https://target.test/', '目标页');
+  const chat = addTab('https://www.doubao.com/chat/conv-a', '豆包');
 
   const pageManager = {
-    activeTab: 1,
     tabs,
+    activeTab: chat,
+    listTabs: () => [...tabs].map(([id, view]) => ({
+      id,
+      title: view.webContents.getTitle(),
+      url: view.webContents.getURL(),
+      active: pageManager.activeTab === id,
+      group: 'human',
+    })),
     groupOfTab: () => 'human',
-    newTabInGroup: (group, url) => {
-      calls.newTabInGroup.push([group, url]);
-      chatView = makeView('chat');
-      if (url) chatView.setUrl(url);
-      tabs.set(2, { webContents: chatView.wc });
-      return 2;
+    setActive: (id) => { pageManager.activeTab = id; return true; },
+    newTabInGroup: (_group, url) => {
+      const id = addTab(url, '豆包');
+      pageManager.activeTab = id;
+      return id;
     },
-    setActive: (id) => calls.setActive.push(id),
     navigate: async (url, id) => {
-      calls.navigate.push([url, id]);
-      if (id === 2) {
-        chatView.setUrl(url);
-        return { ok: true, url };
-      }
-      const page = pages[url];
-      targetPage = page ? { ...page, url } : { title: '', url, text: '' };
+      const wc = tabs.get(id) && tabs.get(id).webContents;
+      if (wc) wc._setURL(url);
       return { ok: true, url };
     },
   };
 
-  return {
+  function reply(tabId, text, options = {}) {
+    const id = options.id || ('r' + (++nextReplyId));
+    repliesByTab.get(tabId).push({ id, text, streaming: !!options.streaming });
+    messageIdsByTab.get(tabId).add(id);
+    return id;
+  }
+
+  function autoReply(tabId, text, options = {}) {
+    autoByTab.get(tabId).push({ text, options });
+  }
+
+  async function sendPrompt({ text, tabId, shouldContinue }) {
+    if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
+    sent.push({ text, tabId });
+    if (failNext > 0) {
+      failNext--;
+      return { ok: false, error: failure };
+    }
+    // A real sent user message appears in the message list (and becomes an
+    // anchor when the site rewrites its temporary local_… URL to the final id).
+    messageIdsByTab.get(tabId).add('u-' + tabId + '-' + sent.length);
+    const queue = autoByTab.get(tabId);
+    if (queue && queue.length) {
+      const next = queue.shift();
+      reply(tabId, next.text, next.options);
+    }
+    return { ok: true, sent: true, via: 'enter' };
+  }
+
+  async function runTool(targetTab, action) {
+    toolCalls.push({ targetTab, action });
+    if (action.name === 'read_page') {
+      return { ok: true, title: '目标页', url: 'https://target.test/', text: '目标页正文' };
+    }
+    if (action.name === 'open_url') return { ok: true, url: action.args.url };
+    return { ok: false, error: 'unknown_tool' };
+  }
+
+  const runtime = createAiAgentRuntime({
     pageManager,
-    calls,
-    sentTexts,
-    get snapshotCalls() { return snapshotCalls; },
+    recentActiveTabs: [chat, target],
+    readReplies: async (tabId) => (repliesByTab.get(tabId) || []).map((r) => ({ ...r })),
+    readMessageIds: async (tabId) => Array.from(messageIdsByTab.get(tabId) || []),
+    sendPrompt,
+    runTool,
+    wait: async (ms) => wait(Math.min(Number(ms) || 0, 2)),
+    pollMs: 1,
+    baselineSettleMs: 0,
+    sendTimeoutMs: 1000,
+    notify: (msg) => notes.push(msg),
+  });
+
+  return {
+    runtime,
+    pageManager,
+    target,
+    chat,
+    sent,
+    toolCalls,
+    notes,
+    addTab,
+    reply,
+    autoReply,
+    setMessageIds: (tabId, ids) => { messageIdsByTab.set(tabId, new Set(ids)); },
+    state: (tabId = chat) => runtime.getState(tabId),
+    failNextSends: (count, error = 'login_required') => { failNext = count; failure = error; },
+    wc: (tabId) => tabs.get(tabId).webContents,
   };
 }
 
 describe('Web AI agent 文本协议', () => {
-  it('A-1 提示词给出收敛工具集和单行 JSON 约束，并保留用户目标', () => {
+  it('A-1 提示词给出持续会话、收敛工具集和单行 JSON 约束', () => {
     const prompt = buildAgentPrompt(ai.getAiProvider('doubao'), '  读一下\n这个页面  ');
+    expect(prompt).toContain('持续会话');
     expect(prompt).toContain('read_page()');
     expect(prompt).toContain('open_url(url)');
     expect(prompt).toContain('final(text)');
-    expect(prompt).toContain('每次只回复一个 JSON 对象');
-    expect(prompt).toContain('用户目标：读一下 这个页面');
+    expect(prompt).toContain('每次只调用一个工具');
+    expect(prompt).toContain('本次用户目标：读一下 这个页面');
     expect(prompt).not.toContain('\n');
   });
 
-  it('A-2 解析单个 JSON（允许代码块/前后解释），并拒绝未知工具与非法 URL', () => {
+  it('A-2 JSON 解析、URL 归一化和常驻模式的严格判定', () => {
     expect(parseAgentAction('{"tool":"read_page","args":{}}')).toEqual({
       ok: true, action: { type: 'tool', name: 'read_page', args: {} },
-    });
-    expect(parseAgentAction('说明\n```json\n{"tool":"open_url","args":{"url":"https://example.com/a"}}\n```')).toEqual({
-      ok: true, action: { type: 'tool', name: 'open_url', args: { url: 'https://example.com/a' } },
     });
     expect(parseAgentAction('{"tool":"final","arguments":{"text":"标题是 {A}"}}')).toEqual({
       ok: true, action: { type: 'final', text: '标题是 {A}' },
     });
     expect(parseAgentAction('{"tool":"open_url","args":{"url":"file:///etc/passwd"}}'))
       .toMatchObject({ ok: false, error: 'invalid_url' });
-    expect(parseAgentAction('{"tool":"click","args":{}}')).toMatchObject({ ok: false, error: 'unknown_tool' });
     expect(parseAgentAction('不是 JSON')).toMatchObject({ ok: false, error: 'invalid_json' });
     expect(extractJsonObject('{"x":"a } b","y":1}')).toEqual({ x: 'a } b', y: 1 });
     expect(normalizeAgentUrl('https://example.com/x')).toBe('https://example.com/x');
     expect(normalizeAgentUrl('javascript:alert(1)')).toBe('');
+
+    expect(parseListenableReply('```json\n{"tool":"read_page","args":{}}\n```').kind).toBe('tool');
+    expect(parseListenableReply('{"tool":"final","args":{"text":"好"}}').kind).toBe('final');
+    // 解释里夹的 JSON 不能触发工具；普通聊天必须能留在同一个持续会话里。
+    expect(parseListenableReply('示例：{"tool":"open_url","args":{"url":"https://example.com"}} 仅供理解').kind).toBe('chat');
+    expect(parseListenableReply('{"tool":"nope","args":{}}')).toMatchObject({ kind: 'invalid', error: 'unknown_tool' });
+    expect(parseListenableReply('今天顺便聊点别的').kind).toBe('chat');
+  });
+
+  it('A-2b 从真实豆包 DOM 形状读取全部助手消息（ID 在 message_content 上）', async () => {
+    const dom = new JSDOM(
+      '<div data-testid="receive_message" data-message-role="assistant">' +
+        '<div data-testid="message_content" data-message-id="m1">' +
+          '<div data-testid="message_text_content">{"tool":"read_page","args":{}}</div>' +
+        '</div>' +
+      '</div>' +
+      '<div data-testid="receive_message" data-message-role="assistant">' +
+        '<div data-testid="message_content" data-message-id="m2">' +
+          '<div data-testid="message_text_content">正在想…</div>' +
+          '<div data-streaming="true"></div>' +
+        '</div>' +
+      '</div>',
+      { url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously' }
+    );
+    const wc = {
+      getURL: () => dom.window.location.href,
+      isDestroyed: () => false,
+      executeJavaScript: (js) => dom.window.eval(js),
+    };
+    const pageManager = { tabs: new Map([[2, { webContents: wc }]]) };
+    const list = await readAgentReplies(pageManager, 2, ai.getAiProvider('doubao'));
+    expect(list).toEqual([
+      { id: 'm1', text: '{"tool":"read_page","args":{}}', streaming: false },
+      { id: 'm2', text: '正在想…', streaming: true },
+    ]);
   });
 });
 
-describe('Web AI agent 循环', () => {
-  it('A-3 读页 → 打开网址 → 再读页 → final，工具结果回填给下一轮', async () => {
-    const h = makeAgentHarness({
-      pages: { 'https://example.com/': { title: 'Example Domain', text: 'Example Domain 正文' } },
-      responses: [
-        '{"tool":"read_page","args":{}}',
-        '{"tool":"open_url","args":{"url":"https://example.com/"}}',
-        '{"tool":"read_page","args":{}}',
-        '{"tool":"final","args":{"text":"标题是 Example Domain"}}',
-      ],
-    });
-    const notes = [];
-    const result = await runBrowserAgent({
-      pageManager: h.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '读当前页，打开 example.com，再告诉我标题',
-      targetTab: 1,
-      wait: async () => {},
-      notify: (m) => notes.push(m),
-    });
+describe('常驻会话状态机', () => {
+  it('A-3 注入后跨 final 继续；旧消息不执行；后续工具调用仍由同一监听处理', async () => {
+    const h = makeHarness();
+    h.reply(h.chat, '{"tool":"open_url","args":{"url":"https://old.test/"}}', { id: 'old' });
+    h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
+    h.autoReply(h.chat, '{"tool":"final","args":{"text":"本轮完成"}}');
 
-    expect(result).toEqual({ ok: true, answer: '标题是 Example Domain', steps: 4 });
-    expect(h.calls.newTabInGroup).toEqual([['human', 'https://www.doubao.com/chat/']]);
-    expect(h.calls.setActive).toEqual([2]);
-    expect(h.calls.navigate).toEqual([
-      ['https://example.com/', 1],
-    ]);
-    expect(h.sentTexts).toHaveLength(4);
-    expect(h.sentTexts[0]).toContain('用户目标：读当前页，打开 example.com，再告诉我标题');
-    expect(h.sentTexts[1]).toContain('BFace 工具 read_page 返回');
-    expect(h.sentTexts[1]).toContain('初始页面文本');
-    expect(h.sentTexts[2]).toContain('BFace 工具 open_url 返回');
-    expect(h.sentTexts[3]).toContain('Example Domain 正文');
-    expect(notes.join('')).toContain('AI 已完成');
+    h.runtime.startListening(h.chat);
+    await until(() => h.toolCalls.length === 1, 'first tool');
+    await until(() => h.state().status.includes('final'), 'final status');
+
+    expect(h.toolCalls.map((x) => x.action.name)).toEqual(['read_page']);
+    expect(h.toolCalls[0].targetTab).toBe(h.target);
+    expect(h.sent[0].text).toContain('持续会话');
+    expect(h.sent[1].text).toContain('BFace 工具 read_page 返回');
+    expect(h.state().listening).toBe(true);
+
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'after-final' });
+    await until(() => h.toolCalls.length === 2, 'post-final tool');
+    expect(h.sent).toHaveLength(3);
+    expect(h.sent[2].text).toContain('BFace 工具 read_page 返回');
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
   });
 
-  it('A-4 流式回复要等 data-streaming 消失并看到新 id 后才解析', async () => {
-    const h = makeAgentHarness({
-      responses: ['{"tool":"final","args":{"text":"完成了"}}'],
-      streamingSnapshots: 2,
-    });
-    const result = await runBrowserAgent({
-      pageManager: h.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '完成',
-      targetTab: 1,
-      wait: async () => {},
-    });
-    expect(result).toEqual({ ok: true, answer: '完成了', steps: 1 });
-    expect(h.snapshotCalls).toBeGreaterThan(2);
+  it('A-4 没有 8 步/总时长上限；10 次工具调用后仍能继续，最后 final 也不停', async () => {
+    const h = makeHarness();
+    for (let i = 0; i < 10; i++) h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
+    h.autoReply(h.chat, '{"tool":"final","args":{"text":"done"}}');
+
+    h.runtime.startListening(h.chat);
+    await until(() => h.toolCalls.length === 10, 'ten tool calls');
+    await until(() => h.state().status.includes('final'), 'post-ten final');
+
+    expect(h.toolCalls).toHaveLength(10);
+    expect(h.sent).toHaveLength(11);
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
   });
 
-  it('A-5 非法回复会要求重发协议 JSON，最多 maxSteps 后停下', async () => {
-    const junk = makeAgentHarness({ responses: ['我先想想', '{"tool":"final","args":{"text":"好的"}}'] });
-    const good = await runBrowserAgent({
-      pageManager: junk.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '回答',
-      targetTab: 1,
-      wait: async () => {},
-    });
-    expect(good).toEqual({ ok: true, answer: '好的', steps: 2 });
-    expect(junk.sentTexts[1]).toContain('回复无效');
+  it('A-5 发完提示词后没有回复也不超时退出；稍后到达的新回复仍处理', async () => {
+    const h = makeHarness();
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'injection sent');
+    await wait(25);
+    expect(h.state().listening).toBe(true);
+    expect(h.state().busy).toBe(false);
 
-    const h = makeAgentHarness({
-      responses: ['{"tool":"read_page","args":{}}', '{"tool":"read_page","args":{}}', '{"tool":"read_page","args":{}}'],
-    });
-    const notes = [];
-    const limit = await runBrowserAgent({
-      pageManager: h.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '一直读',
-      targetTab: 1,
-      maxSteps: 2,
-      wait: async () => {},
-      notify: (m) => notes.push(m),
-    });
-    expect(limit).toEqual({ ok: false, error: 'step_limit', steps: 2 });
-    expect(notes.join('')).toContain('2 步内');
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'late' });
+    await until(() => h.toolCalls.length === 1, 'late tool');
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
   });
 
-  it('A-6 新请求取消时不再开标签页，空目标不会启动', async () => {
-    const h = makeAgentHarness();
-    const cancelled = await runBrowserAgent({
-      pageManager: h.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '别做',
-      targetTab: 1,
-      shouldContinue: () => false,
-    });
-    expect(cancelled).toEqual({ ok: false, error: 'cancelled' });
-    expect(h.calls.newTabInGroup).toEqual([]);
+  it('A-6 普通聊天不触发工具也不发纠错；只有新工具调用才被消费一次', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, '你好，我已经在听。');
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'injection sent');
+    h.reply(h.chat, '你好，我已经在听。', { id: 'chat-1' });
+    h.reply(h.chat, '今天聊点别的也行。', { id: 'chat-2' });
+    await wait(20);
+    expect(h.toolCalls).toHaveLength(0);
+    expect(h.sent).toHaveLength(1);
+    expect(h.state().listening).toBe(true);
 
-    const empty = await runBrowserAgent({
-      pageManager: h.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '   ',
-      targetTab: 1,
-    });
-    expect(empty).toEqual({ ok: false, error: 'empty_goal' });
-    expect(h.calls.newTabInGroup).toEqual([]);
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'tool-1' });
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'tool-1' });
+    await until(() => h.toolCalls.length === 1, 'one tool');
+    await wait(15);
+    expect(h.toolCalls).toHaveLength(1);
+    h.runtime.dispose();
   });
 
-  it('A-7 主进程只在 agent 分支动态加载执行器，不在启动时静态加载', () => {
+  it('A-7 停止监听后不再执行；再次注入相同提示词会重新发送', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, '{"tool":"final","args":{"text":"第一轮"}}');
+    h.runtime.startListening(h.chat);
+    await until(() => h.state().status.includes('final'), 'first final');
+    expect(h.sent).toHaveLength(1);
+
+    h.runtime.stopListening(h.chat);
+    expect(h.state().listening).toBe(false);
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'while-off' });
+    await wait(20);
+    expect(h.toolCalls).toHaveLength(0);
+    const before = h.sent.length;
+
+    h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
+    h.runtime.injectPrompt(h.chat);
+    await until(() => h.toolCalls.length === 1, 'tool after re-inject');
+    expect(h.state().listening).toBe(true);
+    expect(h.sent.length).toBe(before + 2);
+    expect(h.sent[before].text).toBe(h.sent[0].text);
+    h.runtime.dispose();
+  });
+
+  it('A-8 一次登录/发送失败只记错误、不丢会话；登录后再次注入可继续', async () => {
+    const h = makeHarness();
+    h.failNextSends(1, 'login_required');
+    h.runtime.startListening(h.chat);
+    await until(() => h.state().error === 'login_required', 'login error');
+    expect(h.state().listening).toBe(true);
+    expect(h.notes.join(' ')).toContain('需要先登录');
+
+    h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
+    h.runtime.injectPrompt(h.chat);
+    await until(() => h.toolCalls.length === 1, 'recovered tool');
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-9 每个 tab 的监听独立；停掉一个不会取消另一个', async () => {
+    const h = makeHarness();
+    const otherChat = h.addTab('https://www.doubao.com/chat/conv-b', '豆包 B');
+    h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
+    h.autoReply(otherChat, '{"tool":"read_page","args":{}}');
+
+    h.runtime.startListening(h.chat);
+    h.runtime.startListening(otherChat);
+    await until(() => h.toolCalls.length === 2, 'both tabs picked up');
+    h.runtime.stopListening(h.chat);
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'stopped-tab' });
+    h.reply(otherChat, '{"tool":"read_page","args":{}}', { id: 'live-tab' });
+    await until(() => h.toolCalls.length === 3, 'other tab still live');
+    await wait(20);
+    expect(h.toolCalls).toHaveLength(3);
+    expect(h.state().listening).toBe(false);
+    expect(h.state(otherChat).listening).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-10 地址栏入口只开一个新对话、沿用原目标页，并把目标写进首次提示词', async () => {
+    const h = makeHarness();
+    const started = h.runtime.startFromAddressBar({
+      provider: ai.getAiProvider('doubao'),
+      goal: '打开 example.com 并读标题',
+      targetTab: h.target,
+    });
+    expect(started.ok).toBe(true);
+    h.autoReply(started.tabId, '{"tool":"final","args":{"text":"完成了"}}');
+    await until(() => h.sent.length === 1, 'address bar prompt');
+    expect(h.sent[0].text).toContain('本次用户目标：打开 example.com 并读标题');
+    expect(h.state(started.tabId).listening).toBe(true);
+    expect(h.state(started.tabId).target.id).toBe(h.target);
+    h.runtime.dispose();
+  });
+
+  it('A-12 豆包把 local_… 临时 URL 规范化成正式会话 id 不算切换；旧消息锚点消失才重置', async () => {
+    const h = makeHarness();
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/local_temp_1');
+    await wait(30);
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/38461237409690114');
+    await wait(30);
+    expect(h.state().injected).toBe(true);
+    expect(h.state().listening).toBe(true);
+    expect(h.state().status).not.toContain('切换');
+
+    // 另一个对话里没有任何已知消息 id：这才是真正的切换。监听不丢，
+    // 但旧对话的提示词上下文不能冒充新对话，要求再次注入。
+    h.setMessageIds(h.chat, ['other-conversation-message']);
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/another-conversation');
+    await until(() => h.state().status.includes('切换'), 'real conversation switch');
+    expect(h.state().injected).toBe(false);
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-13 导航加载期间不拿旧 DOM 判切换；切到旧记录后旧工具调用只入基线，不执行', async () => {
+    const h = makeHarness();
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+
+    // A full navigation to an old record whose last message was an unanswered
+    // open_url. While Chrome is loading, old DOM ids still exist.
+    const wc = h.wc(h.chat);
+    wc._setLoading(true);
+    wc._setURL('https://www.doubao.com/chat/38461267546740482');
+    h.setMessageIds(h.chat, ['record-user-message']);
+    h.reply(h.chat, '{"tool":"open_url","args":{"url":"https://www.eastmoney.com/"}}', { id: 'record-old-open-url' });
+    await wait(20);
+    expect(h.toolCalls).toHaveLength(0);
+
+    wc._setLoading(false);
+    await until(() => h.state().status.includes('切换'), 'switch after load');
+    await wait(20);
+    expect(h.state().injected).toBe(false);
+    expect(h.state().listening).toBe(true);
+    expect(h.toolCalls).toHaveLength(0); // historical open_url was baselined, not run
+
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'new-after-switch' });
+    await until(() => h.toolCalls.length === 1, 'new post-switch reply');
+    expect(h.toolCalls[0].action.name).toBe('read_page');
+    h.runtime.dispose();
+  });
+
+  it('A-11 空目标不会开标签；主进程 agent 分支不再用全局 aiAskRun 取消会话', () => {
+    const h = makeHarness();
+    const before = h.pageManager.tabs.size;
+    expect(h.runtime.startFromAddressBar({
+      provider: ai.getAiProvider('doubao'), goal: '   ', targetTab: h.target,
+    })).toEqual({ ok: false, error: 'empty_goal' });
+    expect(h.pageManager.tabs.size).toBe(before);
+
     expect(INDEX_SOURCE).toContain("import('./ai_agent.js')");
-    expect(INDEX_SOURCE).not.toMatch(/import\s+[^;]*from\s+['"]\.\/ai_agent\.js['"]/);
-    expect(INDEX_SOURCE).toContain('payload.agent');
-    expect(INDEX_SOURCE).toContain('payload.providerId');
+    expect(INDEX_SOURCE).not.toContain('runBrowserAgent');
+    expect(INDEX_SOURCE.indexOf('if (isObject && payload.agent)'))
+      .toBeLessThan(INDEX_SOURCE.indexOf('const run = ++aiAskRun'));
+    expect(INDEX_SOURCE).toContain('aiAgentRuntime.dispose()');
     expect(AGENT_SOURCE).not.toContain('setInterval(');
-  });
-
-  it('A-8 豆包未登录时不发送、安静停止，交回与普通 AI 搜索相同的登录提示', async () => {
-    const h = makeAgentHarness({ loginRequired: true });
-    const notes = [];
-    const result = await runBrowserAgent({
-      pageManager: h.pageManager,
-      provider: ai.getAiProvider('doubao'),
-      goal: '读页面',
-      targetTab: 1,
-      wait: async () => {},
-      notify: (m) => notes.push(m),
-    });
-    expect(result).toEqual({ ok: false, error: 'login_required' });
-    expect(h.sentTexts).toEqual([]);
-    expect(notes.join('')).toContain('豆包需要先登录');
+    expect(AGENT_SOURCE).not.toContain('maxSteps');
+    expect(AGENT_SOURCE).not.toContain('DEFAULT_TIMEOUT_MS');
+    h.runtime.dispose();
   });
 });
