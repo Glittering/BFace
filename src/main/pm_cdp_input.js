@@ -1411,14 +1411,22 @@ function find(root){
 }
 var inp=find(host),via='direct';
 // 2) 点击捕获：接管原型 click（元素的 .click() 会走到这里），挡住系统框，
-//    同时暂时让 showOpenFilePicker 挂起，避免 File System Access API 那条路漏网。
+//    同时暂时让 showOpenFilePicker 挂起、接管 HTMLInputElement.showPicker：
+//    千问这类文件控件用 showPicker() 打开文件框，不走 click()；两条路都要挡住并截获 input。
 function captureOnce(t){
   if(!t)return null;
   var cap=null,proto=HTMLInputElement.prototype,orig=proto.click,origPicker=window.showOpenFilePicker;
+  var origShowPicker=proto.showPicker;
   try{window.showOpenFilePicker=function(){return new Promise(function(){});};}catch(e){}
   proto.click=function(){if(this.type==='file'){cap=this;return;}try{return orig.apply(this,arguments);}catch(e){}};
+  if(typeof origShowPicker==='function'){
+    proto.showPicker=function(){if(this.type==='file'){cap=this;return;}try{return origShowPicker.apply(this,arguments);}catch(e){}};
+  }
   try{t.click();}catch(e){}
   try{proto.click=orig;}catch(e){}
+  if(typeof origShowPicker==='function'){
+    try{proto.showPicker=origShowPicker;}catch(e){}
+  }
   try{window.showOpenFilePicker=origPicker;}catch(e){}
   return cap;
 }
