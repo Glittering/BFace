@@ -23,7 +23,7 @@ function mkProvider(id) {
 function makeFakePage({ url, statuses, tabId = 1, cookies }) {
   let idx = 0;
   let currentUrl = url;
-  const calls = { navigate: [], eval: [], input: [], typed: [], focus: 0, emulatedFocus: [] };
+  const calls = { navigate: [], eval: [], input: [], typed: [], actions: [], focus: 0, emulatedFocus: [] };
   const wc = {
     getURL: () => currentUrl,
     isDestroyed: () => false,
@@ -46,6 +46,10 @@ function makeFakePage({ url, statuses, tabId = 1, cookies }) {
       calls.navigate.push([u, tid]);
       currentUrl = u;
       return { ok: true };
+    },
+    executeAction: async (action, target, params, tid) => {
+      calls.actions.push({ action, target, params, tid });
+      return { success: true };
     },
   };
   return { pageManager, wc, calls };
@@ -263,6 +267,7 @@ describe('页面注入脚本', () => {
     window.document.execCommand = () => { execs++; return true; };
     const script = ai.buildAutoSendScript('qwen', '写一段介绍');
     expect(window.eval(script)).toBe('need_type');
+    expect(ed.getAttribute('data-ai-id')).toBe(ai.AUTO_INPUT_ID);
     expect(execs).toBe(0);
     expect(logins).toBe(0);
     expect(ed.textContent).not.toContain('写一段介绍');
@@ -317,11 +322,12 @@ describe('页面注入脚本', () => {
     login.addEventListener('click', () => { logins++; });
     const script = ai.buildAutoSendScript('chatgpt', 'Hello ChatGPT');
     expect(window.eval(script)).toBe('need_type');
+    expect(ta.getAttribute('data-ai-id')).toBe(ai.AUTO_INPUT_ID);
     expect(ta.value).toBe('');
     expect(logins).toBe(0);
     expect(doc.activeElement).toBe(ta);
 
-    // 主进程收到 need_type 后 insertText；页面消费可信文本后再次探测。
+    // 主进程收到 need_type 后走 type 受信输入；页面消费可信文本后再次探测。
     ta.value = 'Hello ChatGPT';
     ta.dispatchEvent(new window.Event('input', { bubbles: true }));
     expect(window.eval(script)).toBe('filled');
@@ -610,7 +616,13 @@ describe('自动发送编排（askAi）', () => {
       wait: async () => {},
     });
     expect(r).toEqual({ ok: true, sent: true, via: 'button' });
-    expect(calls.typed).toEqual(['写一段介绍']);
+    expect(calls.actions).toHaveLength(1);
+    expect(calls.actions[0]).toMatchObject({
+      action: 'type',
+      target: ai.AUTO_INPUT_ID,
+      params: { text: '写一段介绍' },
+    });
+    expect(calls.typed).toEqual([]);
     expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 30 && e.y === 40)).toBe(true);
   });
 
@@ -951,7 +963,12 @@ describe('自动发送编排（askAi）', () => {
     expect(r).toEqual({ ok: true, sent: true, via: 'button' });
     expect(notes).toEqual([]);
     expect(calls.navigate[0]).toEqual(['https://www.qianwen.com/', 1]);
-    expect(calls.typed).toEqual(['写一段介绍']);
+    expect(calls.actions).toHaveLength(1);
+    expect(calls.actions[0]).toMatchObject({
+      action: 'type',
+      target: ai.AUTO_INPUT_ID,
+      params: { text: '写一段介绍' },
+    });
     expect(calls.eval.length).toBeGreaterThan(0);
     expect(calls.eval.join('\n')).toContain('"trustedInput":true');
     expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
@@ -994,7 +1011,12 @@ describe('自动发送编排（askAi）', () => {
     expect(r).toEqual({ ok: true, sent: true, via: 'button' });
     expect(notes).toEqual([]);
     expect(calls.navigate[0]).toEqual(['https://chatgpt.com/', 1]);
-    expect(calls.typed).toEqual(['你好 ChatGPT']);
+    expect(calls.actions).toHaveLength(1);
+    expect(calls.actions[0]).toMatchObject({
+      action: 'type',
+      target: ai.AUTO_INPUT_ID,
+      params: { text: '你好 ChatGPT' },
+    });
     expect(calls.eval.join('\n')).toContain('"loginSelectors":[]');
     expect(calls.eval.join('\n')).toContain('"trustedInput":true');
     expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
