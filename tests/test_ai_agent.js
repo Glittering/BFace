@@ -462,6 +462,78 @@ describe('Web AI agent 文本协议', () => {
       'bface-ds:/a/chat/s/def:3',
     ]);
   });
+
+  it('A-2d 千问：稳定打标、只读正文并剔除代码行号/推荐按钮，完整标记才结束流式', async () => {
+    const dom = new JSDOM(
+      '<div class="chat-round" data-chat="c1">' +
+        '<div class="chat-question-wrap"><div class="question-text-card">你好</div></div>' +
+        '<div class="chat-answers-card-wrap" data-chat-answers-wrap="c1">' +
+          '<div class="qk-markdown qk-markdown-complete"><div class="qk-md-paragraph">' +
+            '<span class="qk-md-text complete">你好，我是千问。</span>' +
+            '<br><button class="suggestion">好的，帮我改写</button>' +
+          '</div></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="chat-round" data-chat="c2">' +
+        '<div class="chat-question-wrap"><div class="question-text-card">调用工具</div></div>' +
+        '<div class="chat-answers-card-wrap" data-chat-answers-wrap="c2">' +
+          '<div class="qk-markdown"><pre><code>' +
+            '<span class="linenumber">1</span>{\n' +
+            '<span class="linenumber">2</span>  "tool": "read_page",\n' +
+            '<span class="linenumber">3</span>  "args": {}\n' +
+            '<span class="linenumber">4</span>}' +
+          '</code></pre></div>' +
+        '</div>' +
+      '</div>',
+      { url: 'https://www.qianwen.com/chat/a92e39d0', runScripts: 'dangerously' }
+    );
+    const wc = {
+      getURL: () => dom.window.location.href,
+      isDestroyed: () => false,
+      executeJavaScript: (js) => dom.window.eval(js),
+    };
+    const pageManager = { tabs: new Map([[2, { webContents: wc }]]) };
+    const provider = ai.getAiProvider('qwen');
+
+    const ids = await readAgentMessageIds(pageManager, 2, provider);
+    expect(ids).toEqual([
+      'bface-ds:/chat/a92e39d0:1',
+      'bface-ds:/chat/a92e39d0:2',
+    ]);
+    const list = await readAgentReplies(pageManager, 2, provider);
+    expect(list).toEqual([
+      {
+        id: 'bface-ds:/chat/a92e39d0:1',
+        text: '你好，我是千问。',
+        streaming: true,
+      },
+      {
+        id: 'bface-ds:/chat/a92e39d0:2',
+        text: '{\n  "tool": "read_page",\n  "args": {}\n}',
+        streaming: true,
+      },
+    ]);
+    expect(await readAgentUserTexts(pageManager, 2, provider)).toEqual(['你好', '调用工具']);
+
+    dom.window.document.querySelectorAll('.qk-markdown')
+      .forEach((node) => node.classList.add('qk-markdown-complete'));
+    const finished = await readAgentReplies(pageManager, 2, provider);
+    expect(finished.map((x) => [x.id, x.streaming])).toEqual([
+      ['bface-ds:/chat/a92e39d0:1', false],
+      ['bface-ds:/chat/a92e39d0:2', false],
+    ]);
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual(ids);
+
+    dom.window.history.pushState({}, '', '/chat/def');
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual([
+      'bface-ds:/chat/def:1',
+      'bface-ds:/chat/def:2',
+    ]);
+    expect((await readAgentReplies(pageManager, 2, provider)).map((x) => x.id)).toEqual([
+      'bface-ds:/chat/def:1',
+      'bface-ds:/chat/def:2',
+    ]);
+  });
 });
 
 describe('网页操作工具（复用 PageManager）', () => {

@@ -39,6 +39,15 @@ function replyListScript(reply) {
       }
       return id;
     }
+    function readText(el) {
+      const exclude = cfg.textExclude || [];
+      if (!exclude.length) return el.innerText || el.textContent || '';
+      const copy = el.cloneNode(true);
+      for (const selector of exclude) {
+        for (const node of copy.querySelectorAll(selector)) node.remove();
+      }
+      return copy.innerText || copy.textContent || '';
+    }
     if (cfg.idMode === 'stamp') {
       const all = document.querySelectorAll(cfg.allMessages || cfg.message);
       for (let i = 0; i < all.length; i++) stampedId(all[i]);
@@ -56,7 +65,7 @@ function replyListScript(reply) {
         id = idEl ? (idEl.getAttribute('data-message-id') || '') : '';
       }
       const text = Array.from(message.querySelectorAll(cfg.text))
-        .map((el) => (el.innerText || el.textContent || ''))
+        .map(readText)
         .filter(Boolean)
         .join('\\n');
       out.push({

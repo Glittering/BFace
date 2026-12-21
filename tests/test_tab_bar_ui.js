@@ -303,8 +303,8 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(deep.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(db.querySelector('.ai-cap').textContent).toBe('支持监听');
     expect(db.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
-    expect(qwen.querySelector('.ai-cap').textContent).toBe('不支持监听');
-    expect(qwen.querySelector('.ai-cap').classList.contains('is-listen')).toBe(false);
+    expect(qwen.querySelector('.ai-cap').textContent).toBe('支持监听');
+    expect(qwen.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(deep.classList.contains('is-on')).toBe(true);
     expect(deep.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-deepseek.svg');
     expect(db.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-doubao.png');

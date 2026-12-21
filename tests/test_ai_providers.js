@@ -75,7 +75,7 @@ describe('AI 搜索平台定义', () => {
     expect(qw.icon).toContain('<img');
     expect(qw.icon).toContain('assets/ai-qwen.png');
     expect(qw.color).toMatch(/^#/);
-    expect(list.find((p) => p.id === 'qwen').agent).toBe(false);
+    expect(list.find((p) => p.id === 'qwen').agent).toBe(true);
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-deepseek.svg'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-doubao.png'))).toBe(true);
@@ -91,7 +91,7 @@ describe('AI 搜索平台定义', () => {
     expect(ai.getAiProvider('kimi')).toBeNull();
   });
 
-  it('AI-2b 只有带回复协议的豆包聊天页可获得页内 agent 控件', () => {
+  it('AI-2b 只有带回复协议的聊天页可获得页内 agent 控件', () => {
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/38461267546740482')?.id).toBe('doubao');
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/')?.id).toBe('doubao');
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat')?.id).toBe('doubao');
@@ -107,7 +107,9 @@ describe('AI 搜索平台定义', () => {
     expect(ai.isProviderChatUrl('https://www.qianwen.com/chat/a92e39d0', qw)).toBe(true);
     expect(ai.isProviderChatUrl('https://www.qianwen.com/login', qw)).toBe(false);
     expect(ai.isProviderChatUrl('https://www.qianwen.com.evil.test/', qw)).toBe(false);
-    expect(ai.getAgentProviderForUrl('https://www.qianwen.com/')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://www.qianwen.com/')?.id).toBe('qwen');
+    expect(ai.getAgentProviderForUrl('https://www.qianwen.com/chat/a92e39d0')?.id).toBe('qwen');
+    expect(ai.getAgentProviderForUrl('https://www.qianwen.com/login')).toBeNull();
   });
 });
 

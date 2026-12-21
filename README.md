@@ -295,9 +295,9 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
 | `browse_shell` | **Not a browser tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output). No sandbox. The in-browser Web AI needs the per-session system toggle before it may call this. |
 
-### In-page Web AI listener (Doubao / DeepSeek)
+### In-page Web AI listener (Doubao / DeepSeek / Qwen)
 
-Open a Doubao or DeepSeek chat, click the **BFace 双面** button in its header, then **注入提示词**.
+Open a Doubao, DeepSeek, or Qwen chat, click the **BFace 双面** button in its header, then **注入提示词**.
 The preload mounts the control in an isolated world and the main process keeps one session per
 tab: it reads new assistant replies, runs tools, and feeds results back until **停止监听** or the
 tab is closed. Each provider has its own DOM adapter; switching conversations revokes the
@@ -305,7 +305,7 @@ tab is closed. Each provider has its own DOM adapter; switching conversations re
 
 ### Computer use (in-page Web AI)
 
-The **电脑操作** switch in the BFace panel (Doubao / DeepSeek chat pages) grants one chat tab desktop control. BFace ships its
+The **电脑操作** switch in the BFace panel (Doubao / DeepSeek / Qwen chat pages) grants one chat tab desktop control. BFace ships its
 own tiny macOS helper (`native/computer_use_macos.swift`; Accessibility + Quartz) — no DSH and no
 external MCP server. From a source checkout run `npm run build:computer` first; packaging copies
 the binary to `Contents/Resources/computer-use-helper`.
@@ -318,6 +318,10 @@ coordinates are 1:1 with click coordinates. Each `tree` replaces the previous id
 bounded to 2000 characters. `type`, `key`, `scroll`, and coordinate clicks are sent only while the
 app selected by the latest `activate`/`tree` is still frontmost; otherwise they return
 `app_not_frontmost` instead of going to whichever app happens to be active.
+
+Qwen's chat page has no programmatic file-upload input, so its `screenshot` action returns
+`attachment_unsupported`; the other computer actions still work, and a screenshot is never
+reported as attached when it was not.
 
 The switch is off by default, scoped to a conversation, and independent of **本机命令**. Switching
 to another conversation revokes both switches. Stopping the listener, disabling **本机命令**, or
