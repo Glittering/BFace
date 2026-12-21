@@ -10,6 +10,7 @@
 const aiProviders = require('../shared/ai_providers.cjs');
 
 const HOST_ID = '__bface_agent_ui__';
+const VIEWPORT_INSET = 16;
 
 const SHADOW_CSS = `
 :host {
@@ -107,7 +108,7 @@ const SHADOW_CSS = `
   left: 0;
   top: calc(100% + 8px);
   width: 258px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - ${VIEWPORT_INSET * 2}px);
   max-height: calc(100vh - 72px);
   overflow: auto;
   padding: 0 11px 11px;
@@ -335,6 +336,19 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   let state = Object.assign(makeState(providerId), initial && typeof initial === 'object' ? initial : {});
   let panelOpen = false;
 
+  function placePanel() {
+    if (!panelOpen) return;
+    // 恢复 CSS 的默认左对齐再量：这样反复开关或状态刷新都不会把偏移累加。
+    el.panel.style.left = '';
+    const rect = el.panel.getBoundingClientRect();
+    const viewportWidth = Number((doc.documentElement && doc.documentElement.clientWidth)
+      || (doc.defaultView && doc.defaultView.innerWidth) || 0);
+    if (!(rect.width > 0) || !(viewportWidth > 0)) return;
+    const maxLeft = Math.max(VIEWPORT_INSET, viewportWidth - VIEWPORT_INSET - rect.width);
+    const left = Math.min(Math.max(rect.left, VIEWPORT_INSET), maxLeft);
+    el.panel.style.left = (left - rect.left) + 'px';
+  }
+
   function render(next) {
     if (next && typeof next === 'object') state = Object.assign(makeState(providerId), next);
     el.trigger.classList.toggle('is-live', !!state.listening);
@@ -370,6 +384,8 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
     el.computerToggle.title = '允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
     el.hint.textContent = state.listening ? '监听不会因一次任务完成而停止' : '注入后会自动开始监听';
+    if (panelOpen) placePanel();
+    else el.panel.style.left = '';
   }
 
   function send(action) {
@@ -424,9 +440,14 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     }
   }
 
+  function onResize() {
+    if (panelOpen) placePanel();
+  }
+
   wrap.addEventListener('click', onClick);
   doc.addEventListener('click', onDocClick, true);
   doc.addEventListener('keydown', onDocKey, true);
+  if (doc.defaultView) doc.defaultView.addEventListener('resize', onResize);
   ipc.on('ai:agent-ui-state', onState);
   anchor.header.insertBefore(host, anchor.after.nextSibling);
   render();
@@ -441,6 +462,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     destroy: () => {
       try { doc.removeEventListener('click', onDocClick, true); } catch (_) {}
       try { doc.removeEventListener('keydown', onDocKey, true); } catch (_) {}
+      try { if (doc.defaultView) doc.defaultView.removeEventListener('resize', onResize); } catch (_) {}
       try { ipc.removeListener('ai:agent-ui-state', onState); } catch (_) { /* 兼容没有 removeListener 的测试桩 */ }
       try { host.remove(); } catch (_) { /* 已移除 */ }
     },

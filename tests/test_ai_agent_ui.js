@@ -70,6 +70,38 @@ async function until(check, timeoutMs = 600) {
   throw new Error('timeout waiting for condition');
 }
 
+function makeGeometryUi({ viewportWidth = 1264, hostLeft = 1092.28125, panelWidth = 258 } = {}) {
+  const dom = new JSDOM('<body>' + HEADER_HTML + '</body>', {
+    url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously',
+  });
+  const layout = { viewportWidth, hostLeft, panelWidth };
+  Object.defineProperty(dom.window.document.documentElement, 'clientWidth', {
+    configurable: true, get: () => layout.viewportWidth,
+  });
+  Object.defineProperty(dom.window, 'innerWidth', {
+    configurable: true, get: () => layout.viewportWidth,
+  });
+  const fake = makeIpc();
+  const mounted = ui.createAiAgentUi({
+    doc: dom.window.document,
+    ipc: fake.ipc,
+    providerId: 'doubao',
+  });
+  const panel = mounted.elements.panel;
+  // JSDOM 没有排版引擎；用真实观测到的几何模拟展开后相对触发器左对齐的原始位置。
+  panel.getBoundingClientRect = () => {
+    const shift = Number.parseFloat(panel.style.left) || 0;
+    const left = layout.hostLeft + shift;
+    return {
+      x: left, y: 50, left, top: 50,
+      right: left + layout.panelWidth, bottom: 150,
+      width: layout.panelWidth, height: 100,
+      toJSON() {},
+    };
+  };
+  return { dom, mounted, layout };
+}
+
 describe('豆包标题栏内 BFace 控件', () => {
   it('UI-1 按钮挂在标题栏两个按钮右边，默认只占标题栏位置，不开浮层', () => {
     const { dom, fake, mounted } = makeUi();
@@ -350,5 +382,53 @@ describe('豆包标题栏内 BFace 控件', () => {
     await wait(100);
     expect(login.window.document.getElementById(ui.HOST_ID)).toBeNull();
     loginController.destroy();
+  });
+
+  it('UI-11 右侧触发器展开后向左收进视口，重复开关不累计偏移', () => {
+    const { dom, mounted } = makeGeometryUi();
+    const { trigger, panel } = mounted.elements;
+    click(dom, trigger);
+    expect(panel.hidden).toBe(false);
+    let rect = panel.getBoundingClientRect();
+    expect(rect.left).toBeCloseTo(990, 5);
+    expect(rect.right).toBeCloseTo(1248, 5);
+    expect(Number.parseFloat(panel.style.left)).toBeCloseTo(-102.28125, 5);
+
+    click(dom, trigger);
+    click(dom, trigger);
+    rect = panel.getBoundingClientRect();
+    expect(rect.left).toBeCloseTo(990, 5);
+    expect(rect.right).toBeCloseTo(1248, 5);
+    mounted.destroy();
+  });
+
+  it('UI-12 两侧统一留白、窗口变化重算，销毁后不再响应 resize', () => {
+    const { dom, mounted, layout } = makeGeometryUi({ viewportWidth: 1000, hostLeft: 500 });
+    const { trigger, panel } = mounted.elements;
+    click(dom, trigger);
+    expect(Number.parseFloat(panel.style.left) || 0).toBe(0);
+
+    layout.viewportWidth = 700;
+    dom.window.dispatchEvent(new dom.window.Event('resize'));
+    let rect = panel.getBoundingClientRect();
+    expect(rect.left).toBeCloseTo(426, 5);
+    expect(rect.right).toBeCloseTo(684, 5);
+
+    mounted.setState({});
+    rect = panel.getBoundingClientRect();
+    expect(rect.left).toBeCloseTo(426, 5);
+
+    click(dom, trigger);
+    layout.hostLeft = 4;
+    click(dom, trigger);
+    rect = panel.getBoundingClientRect();
+    expect(rect.left).toBeCloseTo(16, 5);
+    expect(rect.right).toBeCloseTo(274, 5);
+
+    const leftBeforeDestroy = panel.style.left;
+    mounted.destroy();
+    layout.viewportWidth = 500;
+    dom.window.dispatchEvent(new dom.window.Event('resize'));
+    expect(panel.style.left).toBe(leftBeforeDestroy);
   });
 });
