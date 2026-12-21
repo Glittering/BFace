@@ -336,17 +336,37 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   let state = Object.assign(makeState(providerId), initial && typeof initial === 'object' ? initial : {});
   let panelOpen = false;
 
+  function viewportWidth() {
+    return Number((doc.documentElement && doc.documentElement.clientWidth)
+      || (doc.defaultView && doc.defaultView.innerWidth) || 0);
+  }
+
+  function placeHost() {
+    // 先去掉自己的修正再量：margin 会改变宿主几何，拿加过 margin 的右缘判断
+    // 会反复加、清。以站点排版的原始位置为准，钳制才幂等。
+    host.style.marginRight = '';
+    const rect = host.getBoundingClientRect();
+    const width = viewportWidth();
+    if (!(rect.width > 0) || !(width > 0)) return;
+    const overshoot = rect.right - (width - VIEWPORT_INSET);
+    if (overshoot > 0) host.style.marginRight = overshoot + 'px';
+  }
+
   function placePanel() {
     if (!panelOpen) return;
     // 恢复 CSS 的默认左对齐再量：这样反复开关或状态刷新都不会把偏移累加。
     el.panel.style.left = '';
     const rect = el.panel.getBoundingClientRect();
-    const viewportWidth = Number((doc.documentElement && doc.documentElement.clientWidth)
-      || (doc.defaultView && doc.defaultView.innerWidth) || 0);
-    if (!(rect.width > 0) || !(viewportWidth > 0)) return;
-    const maxLeft = Math.max(VIEWPORT_INSET, viewportWidth - VIEWPORT_INSET - rect.width);
+    const width = viewportWidth();
+    if (!(rect.width > 0) || !(width > 0)) return;
+    const maxLeft = Math.max(VIEWPORT_INSET, width - VIEWPORT_INSET - rect.width);
     const left = Math.min(Math.max(rect.left, VIEWPORT_INSET), maxLeft);
     el.panel.style.left = (left - rect.left) + 'px';
+  }
+
+  function refreshLayout() {
+    placeHost();
+    if (panelOpen) placePanel();
   }
 
   function render(next) {
@@ -384,8 +404,8 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
     el.computerToggle.title = '允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
     el.hint.textContent = state.listening ? '监听不会因一次任务完成而停止' : '注入后会自动开始监听';
-    if (panelOpen) placePanel();
-    else el.panel.style.left = '';
+    if (!panelOpen) el.panel.style.left = '';
+    refreshLayout();
   }
 
   function send(action) {
@@ -441,7 +461,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   }
 
   function onResize() {
-    if (panelOpen) placePanel();
+    refreshLayout();
   }
 
   wrap.addEventListener('click', onClick);
@@ -459,6 +479,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     elements: el,
     getState: () => state,
     setState: render,
+    refreshLayout,
     destroy: () => {
       try { doc.removeEventListener('click', onDocClick, true); } catch (_) {}
       try { doc.removeEventListener('keydown', onDocKey, true); } catch (_) {}
@@ -530,6 +551,7 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
         const spot = findHeaderAnchor(d, provider && provider.agentUi);
         if (spot) spot.header.insertBefore(mounted.host, spot.after.nextSibling);
       }
+      mounted.refreshLayout();
       return;
     }
     if (!provider) return;

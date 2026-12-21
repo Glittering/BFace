@@ -102,6 +102,38 @@ function makeGeometryUi({ viewportWidth = 1264, hostLeft = 1092.28125, panelWidt
   return { dom, mounted, layout };
 }
 
+function makeChipInsetUi({ viewportWidth = 1264, hostRight = 1264, hostWidth = 171.71875 } = {}) {
+  const dom = new JSDOM('<body>' + HEADER_HTML + '</body>', {
+    url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously',
+  });
+  const layout = { viewportWidth, hostRight, hostWidth };
+  Object.defineProperty(dom.window.document.documentElement, 'clientWidth', {
+    configurable: true, get: () => layout.viewportWidth,
+  });
+  Object.defineProperty(dom.window, 'innerWidth', {
+    configurable: true, get: () => layout.viewportWidth,
+  });
+  const fake = makeIpc();
+  const mounted = ui.createAiAgentUi({
+    doc: dom.window.document,
+    ipc: fake.ipc,
+    providerId: 'doubao',
+  });
+  // JSDOM 没有排版引擎；margin-right 会把触发器左推，模拟真实 flex 布局。
+  mounted.host.getBoundingClientRect = () => {
+    const marginRight = Number.parseFloat(mounted.host.style.marginRight) || 0;
+    const right = layout.hostRight - marginRight;
+    const left = right - layout.hostWidth;
+    return {
+      x: left, y: 6, left, top: 6,
+      right, bottom: 54, width: layout.hostWidth, height: 48,
+      toJSON() {},
+    };
+  };
+  mounted.refreshLayout();
+  return { dom, mounted, layout };
+}
+
 describe('豆包标题栏内 BFace 控件', () => {
   it('UI-1 按钮挂在标题栏两个按钮右边，默认只占标题栏位置，不开浮层', () => {
     const { dom, fake, mounted } = makeUi();
@@ -430,5 +462,45 @@ describe('豆包标题栏内 BFace 控件', () => {
     layout.viewportWidth = 500;
     dom.window.dispatchEvent(new dom.window.Event('resize'));
     expect(panel.style.left).toBe(leftBeforeDestroy);
+  });
+
+  it('UI-13 触发器贴右时留出 16px，不重复累计也不给正常间距加 margin', () => {
+    const { mounted, layout } = makeChipInsetUi();
+    const host = mounted.host;
+    expect(host.style.marginRight).toBe('16px');
+    expect(host.getBoundingClientRect().right).toBeCloseTo(1248, 5);
+    expect(host.getBoundingClientRect().left).toBeCloseTo(1076.28125, 5);
+
+    for (let i = 0; i < 3; i += 1) mounted.refreshLayout();
+    expect(host.style.marginRight).toBe('16px');
+    expect(host.getBoundingClientRect().right).toBeCloseTo(1248, 5);
+
+    layout.hostRight = 1240;
+    mounted.refreshLayout();
+    expect(host.style.marginRight).toBe('');
+    layout.hostRight = 1264;
+    mounted.refreshLayout();
+    expect(host.style.marginRight).toBe('16px');
+    mounted.destroy();
+  });
+
+  it('UI-14 状态刷新与窗口变化后触发器留白随布局重算，销毁后不再响应', () => {
+    const { dom, mounted, layout } = makeChipInsetUi();
+    const host = mounted.host;
+    mounted.setState({ listening: true });
+    expect(host.style.marginRight).toBe('16px');
+    expect(host.getBoundingClientRect().right).toBeCloseTo(1248, 5);
+
+    layout.viewportWidth = 1000;
+    layout.hostRight = 1000;
+    dom.window.dispatchEvent(new dom.window.Event('resize'));
+    expect(host.style.marginRight).toBe('16px');
+    expect(host.getBoundingClientRect().right).toBeCloseTo(984, 5);
+
+    mounted.destroy();
+    layout.viewportWidth = 1264;
+    layout.hostRight = 1264;
+    dom.window.dispatchEvent(new dom.window.Event('resize'));
+    expect(host.style.marginRight).toBe('16px');
   });
 });
