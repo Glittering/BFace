@@ -26,3 +26,7 @@
   insertText 未 blur（ui.act type 的 blurAfterInput 才是此前成功差异）。
   在 buildAutoSendScript 的 alreadyFilled 分支做通用 blur 提交；聚焦测试通过，全量
   159 files / 2711 tests passed。下一步：commit → 重 build/install → live 复测。
+- 00:20–00:31 blur 修复已 commit/rebuild/install，自动发送仍 400。
+- 00:32–00:52 公共匿名身份刷新/重开仍失败；新建无痕标签连续两条消息成功，
+  定位为共享匿名身份状态，不是代码。自动发送动作从 setContent 改回 type。
+- 下一步：更新日志、全量测试、commit、build/install，用全新无痕身份做端到端验证。

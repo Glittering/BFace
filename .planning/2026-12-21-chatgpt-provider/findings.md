@@ -132,3 +132,25 @@
 - 更新后：provider 聚焦 42 passed、全量 159 files / 2711 tests 通过（日志
   `/tmp/bface-chatgpt-blur-tests.log`）。下一步：commit → build/verify/install →
   实机重测自动发送/监听/read_page/截图回传 → 清理。
+
+## 2026-12-22 00:20–00:52 自动发送复测：公共匿名身份 400，全新无痕身份正常
+
+- 装上 blur 修复后的构建，回到 ChatGPT 重新注入并自动发送。结果又是
+  `POST https://chatgpt.com/`（Document 400 Bad Request），条目的 body 仍然是
+  `application/x-www-form-urlencoded` 的 `conversationState=...prompt=...`。
+- 检查 `POST /unauth-mweb/conversation/prepare`：第一次成功发送与失败发送都调用且都
+  返回 200，并发起时 `conversationState.messages=[]`。它也被页面预取调用，不能当
+  “已经提交”的证据。`ui.network_list` 每页最多 200 条。
+- 给 `ui.act type` 后等 45s 再点发送仍 400。因此不是页面 hydration 未完成的短时竞态。
+- 通过 `ui.new_tab {url:'https://chatgpt.com/', private:true}` 创建全新无痕标签：
+  `group:'无痕 1'`, `profile:'~private-1'`。同一 DOM、同一 `ui.act type`（可信输入）、
+  同一发送按钮，第一条 `private fresh OK` 成功后，第二条 `private second OK` 也成功。
+  对照：公共匿名标签（tab7/tab11）成功过前两条后，无论刷新还是新开 tab 都 400。
+  → 不是输入/点击/页面冷启动代码的问题；是共享匿名 identity 的会话状态（疑似匿名
+  额度/临时封禁）。**不要为这个状态继续加代码特例**；验证用全新无痕身份或登录账号。
+- 在 UI 里验证发现：`ui.act type` 会重写/清理 `data-ai-id`（读取的旧 id 会变）；
+  输入后再 `ui.get_tree` 取新 id 才能点发送。业务自动发送不依赖该 id，用页面值
+  自己找发送按钮，不受此影响。
+- 检查 PageManager：`type` 是光标处插入，`setContent` 是整段替换（`_inputViaCdp`
+  的 `replace` 参数）。ChatGPT 自动发送路径改回语义正确的 `action:'type'`；
+  对应单元测试的 action 断言更新。provider 42 passed，全量待跑。

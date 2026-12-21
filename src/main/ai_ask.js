@@ -205,10 +205,13 @@ export async function sendAiPrompt(options) {
       return { ok: true, sent: true, via: 'button' };
     }
     if (status === 'need_type') {
-      // 富文本编辑器（ProseMirror 等）对 JS 改 DOM 不认：用 Electron 的可信文本输入送入
-      if (typedAttempts < 3 && typeof wc.insertText === 'function') {
+      // React 受控 textarea / ProseMirror 等不认 bulk insertText 或 JS 改 DOM。
+      // 复用 PageManager 已验证的受信 CDP 输入链（type = 光标处逐字输入+失焦）。
+      if (typedAttempts < 3 && typeof pageManager.executeAction === 'function') {
         typedAttempts++;
-        try { wc.insertText(prompt); } catch (_) { /* 下一轮再看页面状态 */ }
+        try {
+          await pageManager.executeAction('type', aiProviders.AUTO_INPUT_ID, { text: prompt }, tabId);
+        } catch (_) { /* 下一轮再看页面状态 */ }
       }
       await wait(pollMs);
       continue;
