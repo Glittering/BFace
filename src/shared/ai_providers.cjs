@@ -115,6 +115,13 @@ const PROVIDERS = [
       // 「停止回答」在作答末段就消失，但正文仍在流式输出；最终的 complete
       // 标记才会落在两个 markdown 节点的 class 上。
       generating: 'button[aria-label="停止回答"], .qk-markdown:not(.qk-markdown-complete)',
+      // 千问的截图附件入口藏在「添加附件」菜单里：打开菜单后点「上传图片」，
+      // 页面才创建一个真正的 input[type=file]。没有稳定的 aria-label/id 能区分
+      // 「上传图片」和「上传文档」，只能按菜单项的可见文字定位。
+      attachmentInput: {
+        open: 'button[aria-label="添加附件"]',
+        item: { selector: '[role="menuitem"]', text: '上传图片' },
+      },
     },
     agentUi: {
       // 顶栏中间是 .min-w-4 弹性占位；把控件插在它和右侧操作组之间。
