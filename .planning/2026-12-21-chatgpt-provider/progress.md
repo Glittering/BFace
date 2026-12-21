@@ -36,3 +36,6 @@
   发现 `_inputViaCdp` 在多行文本间发送 Enter（ChatGPT 回车会发送）→ type 切换
   有风险；`be1f5a6` 的成功证据有身份混淆。回退 type 切换，全量 2711 passed；
   待 commit。匿名 ChatGPT 目前持续 400，等限额恢复或登录后再做最终实机验证。
+- 01:03 回退 commit `a31e0d4`；rebuild/verify/install 成功；恢复用户原 8 标签
+  （2–9），清理测试标签与本地服务器。剩余：匿名 ChatGPT 限额恢复或登录后补
+  自动发送→监听端到端实机验证。

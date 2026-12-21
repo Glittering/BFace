@@ -42,3 +42,4 @@
 - 已回退 `be1f5a6` 的 `need_type` type 切换（多行 Enter 风险 + 证据混入身份限额），
   回到 `wc.insertText` + blur；全量 159 files / 2711 passed，待 commit。
 - 匿名 ChatGPT 目前持续 400；最终自动发送/监听端到端验证需登录或等限额恢复。
+- 回退已提交 `a31e0d4` 并 build/install；用户 8 个标签已恢复，测试标签与本地服务器已清理。
