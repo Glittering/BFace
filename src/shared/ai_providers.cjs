@@ -151,6 +151,10 @@ const PROVIDERS = [
       '#composer-submit-button',
       '[data-testid="send-button"]',
     ],
+    // ChatGPT 的 React composer 不认原生 value setter：虽然按钮会解除
+    // aria-disabled，但随后点击仍走表单原生提交（POST / 400 Bad Request）。
+    // 必须由主进程 insertText 走真实输入事件，提交状态才会完整。
+    trustedInput: true,
     // ChatGPT 未登录也可直接匿名对话；页面顶部始终有「登录 / 免费注册」，
     // 不能把它当登录门禁（否则会像千问/豆包一样永远被挡在聊天页外）。
     loginTip: 'ChatGPT 需要先登录：请登录后再点一次 AI 按钮发送',
@@ -406,11 +410,19 @@ function buildAutoSendScript(providerId, text, options) {
     if (!state) {
       var alreadyFilled = matchesText();
       if (!alreadyFilled) {
-        if (isCE) {
-          if (cfg.trustedInput) {
-            selectAllEditable();
-            return 'need_type';
+        if (cfg.trustedInput) {
+          // trustedInput 不只适用于 contenteditable：React 受控 textarea
+          // 也要求可信输入，否则站点只更新了 DOM/启用态，提交逻辑仍是旧的。
+          if (isCE) selectAllEditable();
+          else {
+            try {
+              input.focus();
+              if (input.select) input.select();
+            } catch (e) {}
           }
+          return 'need_type';
+        }
+        if (isCE) {
           // contenteditable（tiptap/ProseMirror 等）尽量先在页内插入；失败则全选后交主进程可信输入
           selectAllEditable();
           try { document.execCommand('insertText', false, cfg.text); } catch (e) {}
