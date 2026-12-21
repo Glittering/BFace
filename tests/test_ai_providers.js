@@ -76,6 +76,12 @@ describe('AI 搜索平台定义', () => {
     expect(qw.icon).toContain('assets/ai-qwen.png');
     expect(qw.color).toMatch(/^#/);
     expect(list.find((p) => p.id === 'qwen').agent).toBe(true);
+    expect(qw.agentReply.attachmentInput).toEqual({
+      open: 'button[aria-label="添加附件"]',
+      item: { selector: '[role="menuitem"]', text: '上传图片' },
+    });
+    expect(typeof ds.agentReply.attachmentInput).toBe('string');
+    expect(typeof db.agentReply.attachmentInput).toBe('string');
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-deepseek.svg'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-doubao.png'))).toBe(true);

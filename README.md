@@ -319,9 +319,10 @@ bounded to 2000 characters. `type`, `key`, `scroll`, and coordinate clicks are s
 app selected by the latest `activate`/`tree` is still frontmost; otherwise they return
 `app_not_frontmost` instead of going to whichever app happens to be active.
 
-Qwen's chat page has no programmatic file-upload input, so its `screenshot` action returns
-`attachment_unsupported`; the other computer actions still work, and a screenshot is never
-reported as attached when it was not.
+Doubao, DeepSeek, and Qwen all send `screenshot` back as an attachment on the current
+conversation: the first two use the chat page's file input, while Qwen goes through its
+「添加附件」→「上传图片」 menu. A failed attachment upload is reported explicitly in the tool
+result and is never shown as attached.
 
 The switch is off by default, scoped to a conversation, and independent of **本机命令**. Switching
 to another conversation revokes both switches. Stopping the listener, disabling **本机命令**, or

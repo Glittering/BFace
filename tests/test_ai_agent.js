@@ -1074,6 +1074,47 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
+  it('A-29b 千问截图：先打开添加附件菜单，再上传「上传图片」菜单项触发的文件输入', async () => {
+    const h = makeHarness();
+    const qchat = h.addTab('https://www.qianwen.com/chat/qwen-a', '千问');
+    const clicks = [];
+    const evals = [];
+    let menuOpen = false;
+    const upload = h.pageManager.executeAction;
+    h.pageManager.executeAction = async (action, target, params, tabId) => {
+      if (action === 'click' && target === 'bface-attachment-open') {
+        clicks.push({ action, target, tabId });
+        menuOpen = true;
+        return { success: true, clicked_via: 'cdp-click' };
+      }
+      return upload(action, target, params, tabId);
+    };
+    h.pageManager.evaluate = async (js, tabId) => {
+      evals.push({ js, tabId });
+      if (js.includes('添加附件')) return { ok: true };
+      if (menuOpen && js.includes('上传图片')) return { ok: true };
+      return { ok: false };
+    };
+    h.runtime.handleUi(qchat, { action: 'computer_on' });
+    const file = path.join(os.tmpdir(), 'bface-computer-qwen-test-' + process.pid + '.png');
+    fs.writeFileSync(file, Buffer.from([137, 80, 78, 71]));
+    h.setComputerResult({ ok: true, file, width: 1280, height: 720, scale: 1 });
+    h.autoReply(qchat, '{"tool":"computer","args":{"action":"screenshot"}}');
+    h.runtime.startListening(qchat);
+    await until(() => h.uploads.length === 1, 'qwen screenshot upload');
+    await until(() => h.state(qchat).status.includes('等待回复'), 'qwen screenshot result sent');
+    expect(clicks).toEqual([{ action: 'click', target: 'bface-attachment-open', tabId: qchat }]);
+    expect(evals.every((e) => e.tabId === qchat)).toBe(true);
+    expect(evals.some((e) => e.js.includes('添加附件') && !e.js.includes('上传图片'))).toBe(true);
+    expect(evals.some((e) => e.js.includes('上传图片'))).toBe(true);
+    expect(h.uploads[0].target).toBe('[data-ai-id="bface-attachment-option"]');
+    expect(h.uploads[0].bytes).toBe(4);
+    expect(h.sent.at(-1).text).toContain('"screenshot_attached":true');
+    expect(h.sent.at(-1).text).not.toContain(file);
+    await until(() => !fs.existsSync(file), 'qwen temp screenshot cleaned');
+    h.runtime.dispose();
+  });
+
   it('A-30 协议只执行整条 JSON；超长工具结果仍是合法 JSON 并带截断标记', () => {
     expect(parseAgentAction('说明 {"tool":"read_page","args":{}}'))
       .toMatchObject({ ok: false, error: 'invalid_json' });

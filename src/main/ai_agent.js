@@ -444,11 +444,65 @@ export function createAiAgentRuntime(options = {}) {
     return file;
   }
 
+  // 把页面里的某个元素临时挂上 BFace 的 data-ai-id，后续可信点击 / 上传动作
+  // 就能把它当作普通 ref 使用。菜单项只在打开菜单后存在，且可能没有 id。
+  async function tagAttachmentEntry(s, selector, text, id) {
+    const wanted = String(text || '').replace(/\s+/g, ' ').trim();
+    const js = `(function(){
+      var nodes = document.querySelectorAll(${JSON.stringify(selector)});
+      var wanted = ${JSON.stringify(wanted)};
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        var rect = el.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+        if (wanted) {
+          var got = String(el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+          if (got !== wanted) continue;
+        }
+        el.setAttribute('data-ai-id', ${JSON.stringify(id)});
+        return { ok: true };
+      }
+      return { ok: false, count: nodes.length };
+    })()`;
+    const hit = await pageManager.evaluate(js, s.tabId);
+    return !!(hit && hit.ok === true);
+  }
+
   async function attachComputerScreenshot(s, file, epoch) {
-    const selector = s.provider && s.provider.agentReply && s.provider.agentReply.attachmentInput;
-    if (!selector) return { ok: false, error: 'attachment_unsupported' };
+    const attachment = s.provider && s.provider.agentReply && s.provider.agentReply.attachmentInput;
+    if (!attachment) return { ok: false, error: 'attachment_unsupported' };
     try {
-      const uploaded = await pageManager.executeAction('upload', selector, { file }, s.tabId);
+      let target = attachment;
+      if (typeof attachment === 'object') {
+        if (typeof attachment.open !== 'string' || !attachment.item
+          || typeof attachment.item.selector !== 'string' || typeof attachment.item.text !== 'string') {
+          return { ok: false, error: 'attachment_invalid_config' };
+        }
+        if (!(await tagAttachmentEntry(s, attachment.open, '', 'bface-attachment-open'))) {
+          return { ok: false, error: 'attachment_open_missing' };
+        }
+        const opened = await pageManager.executeAction('click', 'bface-attachment-open', {}, s.tabId);
+        if (!opened || opened.success !== true) {
+          return {
+            ok: false,
+            error: 'attachment_open_failed: ' + String((opened && opened.error) || 'click_failed').slice(0, 160),
+          };
+        }
+        let optionReady = false;
+        for (let attempt = 0; attempt < 30; attempt++) {
+          if (!currentEpoch(s, epoch)) return { ok: false, error: 'cancelled' };
+          if (await tagAttachmentEntry(s, attachment.item.selector, attachment.item.text, 'bface-attachment-option')) {
+            optionReady = true;
+            break;
+          }
+          await wait(50);
+        }
+        if (!optionReady) return { ok: false, error: 'attachment_option_missing' };
+        // 菜单项不是 file input，走的是 upload 的「点触发器捕获临时 input」
+        // 分支；该分支按 CSS 选择器定位触发器，所以传刚打上的属性选择器。
+        target = '[data-ai-id="bface-attachment-option"]';
+      }
+      const uploaded = await pageManager.executeAction('upload', target, { file }, s.tabId);
       if (!uploaded || uploaded.success !== true) {
         return { ok: false, error: String((uploaded && uploaded.error) || 'upload_failed').slice(0, 200) };
       }
