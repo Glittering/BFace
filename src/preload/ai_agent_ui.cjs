@@ -15,6 +15,8 @@ const VIEWPORT_INSET = 16;
 const SHADOW_CSS = `
 :host {
   all: initial;
+  /* 主题跟宿主页实际声明的 color-scheme，而不是系统偏好：千问在系统深色下仍是白底。 */
+  color-scheme: inherit;
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
@@ -26,28 +28,15 @@ const SHADOW_CSS = `
   font-size: 12px;
   line-height: 1.35;
   letter-spacing: 0;
-  --bf-bg: #ffffff;
-  --bf-fg: #1c1c1e;
-  --bf-muted: rgba(28, 28, 30, .58);
-  --bf-line: rgba(28, 28, 30, .10);
-  --bf-soft: rgba(78, 110, 242, .08);
-  --bf-live: #1a8a58;
-  --bf-live-line: rgba(31, 163, 107, .46);
-  --bf-live-bg: rgba(31, 163, 107, .12);
-  --bf-busy: #b67316;
-}
-@media (prefers-color-scheme: dark) {
-  :host {
-    --bf-bg: #1b1c20;
-    --bf-fg: #f4f3ef;
-    --bf-muted: rgba(244, 243, 239, .56);
-    --bf-line: rgba(255, 255, 255, .12);
-    --bf-soft: rgba(132, 153, 255, .16);
-    --bf-live: #8fe3b8;
-    --bf-live-line: rgba(111, 211, 157, .46);
-    --bf-live-bg: rgba(111, 211, 157, .16);
-    --bf-busy: #f1b85a;
-  }
+  --bf-bg: light-dark(#ffffff, #1b1c20);
+  --bf-fg: light-dark(#1c1c1e, #f4f3ef);
+  --bf-muted: light-dark(rgba(28, 28, 30, .58), rgba(244, 243, 239, .56));
+  --bf-line: light-dark(rgba(28, 28, 30, .10), rgba(255, 255, 255, .12));
+  --bf-soft: light-dark(rgba(78, 110, 242, .08), rgba(132, 153, 255, .16));
+  --bf-live: light-dark(#1a8a58, #8fe3b8);
+  --bf-live-line: light-dark(rgba(31, 163, 107, .46), rgba(111, 211, 157, .46));
+  --bf-live-bg: light-dark(rgba(31, 163, 107, .12), rgba(111, 211, 157, .16));
+  --bf-busy: light-dark(#b67316, #f1b85a);
 }
 * { box-sizing: border-box; }
 .root { position: relative; display: inline-flex; align-items: center; }

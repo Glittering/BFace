@@ -529,4 +529,14 @@ describe('豆包标题栏内 BFace 控件', () => {
     dom.window.dispatchEvent(new dom.window.Event('resize'));
     expect(host.style.marginRight).toBe('16px');
   });
+
+  it('UI-15 配色跟随宿主页 color-scheme，不跟系统深色偏好把白底千问染成浅字', () => {
+    const { mounted } = makeUi();
+    const css = mounted.shadow.querySelector('style').textContent;
+    expect(css).toMatch(/:host\s*\{[\s\S]*?color-scheme:\s*inherit;/);
+    expect(css).toContain('--bf-fg: light-dark(#1c1c1e, #f4f3ef);');
+    expect(css).toContain('--bf-bg: light-dark(#ffffff, #1b1c20);');
+    expect(css).not.toContain('prefers-color-scheme');
+    mounted.destroy();
+  });
 });
