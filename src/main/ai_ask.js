@@ -7,6 +7,15 @@ const LOGIN_GATE_TIMEOUT_MS = 12000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function isLoginPath(url, provider) {
+  if (!provider || !provider.loginPathPattern) return false;
+  try {
+    return new RegExp(provider.loginPathPattern).test(new URL(String(url || '')).pathname);
+  } catch (_) {
+    return false;
+  }
+}
+
 async function dispatchCdpInput(pageManager, tabId, commands) {
   if (!pageManager || typeof pageManager.sendCdpInput !== 'function') return false;
   try {
@@ -77,7 +86,8 @@ async function waitForLoginEntry(options) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return 'cancelled';
     const wc = liveWebContents(pageManager, tabId);
     if (!wc) return 'tab_closed';
-    const onProvider = aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider);
+    const url = wc.getURL ? wc.getURL() : '';
+    const onProvider = aiProviders.isProviderChatUrl(url, provider);
     if (onProvider) {
       sawProviderPage = true;
       let status = '';
@@ -88,6 +98,8 @@ async function waitForLoginEntry(options) {
       } catch (_) { /* 页面还在加载，下一轮再试 */ }
       if (status === 'login_required') return 'login_required';
       if (status === 'login_clicked') loginProbeUntil = Date.now() + 1200;
+    } else if (isLoginPath(url, provider)) {
+      return 'login_required';
     } else if (sawProviderPage) {
       return 'navigated_away';
     }
@@ -155,6 +167,7 @@ export async function sendAiPrompt(options) {
     const url = wc.getURL ? wc.getURL() : '';
     const onProvider = aiProviders.isProviderChatUrl(url, provider);
     if (onProvider) sawProviderPage = true;
+    else if (isLoginPath(url, provider)) return { ok: false, error: 'login_required' };
     else if (sawProviderPage) return { ok: false, error: 'navigated_away' };
     if (!onProvider) {
       await wait(Math.min(pollMs, 100));
@@ -164,7 +177,7 @@ export async function sendAiPrompt(options) {
       // 输入只需要页面“自认为有焦点”。复用 PageManager 的焦点策略（auto =
       // CDP focus emulation，never = 不做，always = 旧行为），绝不自己另造
       // 一套或直接调 wc.focus() —— 那会把窗口带到前台。只在确认已回到
-      // 聊天 path 后调用，不碰豆包首页/其它页面。
+      // provider 自己的聊天 path 后调用，不碰登录页/其它页面。
       try {
         if (typeof pageManager._emulatePageFocus === 'function') pageManager._emulatePageFocus(tabId);
       } catch (_) { /* 拿不到焦点仿真时仍继续尝试普通输入 */ }

@@ -16,6 +16,8 @@ import {
   parseListenableReply,
   readAgentTree,
   readAgentReplies,
+  readAgentMessageIds,
+  readAgentUserTexts,
   runAgentAct,
   runAgentEvaluate,
   runAgentFill,
@@ -405,6 +407,59 @@ describe('Web AI agent 文本协议', () => {
     expect(list).toEqual([
       { id: 'm1', text: '{"tool":"read_page","args":{}}', streaming: false },
       { id: 'm2', text: '正在想…', streaming: true },
+    ]);
+  });
+
+  it('A-2c DeepSeek 消息无原生 id：按 DOM 节点稳定打标，生成中标记 streaming，只读助手正文', async () => {
+    const dom = new JSDOM(
+      '<div class="ds-message">用户问题</div>' +
+      '<div class="ds-message"><div class="ds-markdown ds-assistant-message-main-content">{"tool":"read_page","args":{}}</div></div>' +
+      '<div class="ds-message"><div class="ds-markdown ds-assistant-message-main-content">正在回答</div></div>' +
+      '<div class="ds-button ds-button--primary"><svg><path d="M2 4.88C2 3 3 2 4 2H12"></path></svg></div>',
+      { url: 'https://chat.deepseek.com/a/chat/s/abc', runScripts: 'dangerously' }
+    );
+    const wc = {
+      getURL: () => dom.window.location.href,
+      isDestroyed: () => false,
+      executeJavaScript: (js) => dom.window.eval(js),
+    };
+    const pageManager = { tabs: new Map([[2, { webContents: wc }]]) };
+    const provider = ai.getAiProvider('deepseek');
+
+    const ids = await readAgentMessageIds(pageManager, 2, provider);
+    expect(ids).toEqual([
+      'bface-ds:/a/chat/s/abc:1',
+      'bface-ds:/a/chat/s/abc:2',
+      'bface-ds:/a/chat/s/abc:3',
+    ]);
+    const list = await readAgentReplies(pageManager, 2, provider);
+    expect(list.map((x) => [x.id, x.text, x.streaming])).toEqual([
+      ['bface-ds:/a/chat/s/abc:2', '{"tool":"read_page","args":{}}', true],
+      ['bface-ds:/a/chat/s/abc:3', '正在回答', true],
+    ]);
+    expect(await readAgentUserTexts(pageManager, 2, provider)).toEqual(['用户问题']);
+
+    dom.window.document.querySelector('.ds-button--primary').remove();
+    const finished = await readAgentReplies(pageManager, 2, provider);
+    expect(finished.map((x) => [x.id, x.streaming])).toEqual([
+      ['bface-ds:/a/chat/s/abc:2', false],
+      ['bface-ds:/a/chat/s/abc:3', false],
+    ]);
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual(ids);
+
+    // Even if the SPA reuses the same DOM nodes, a conversation path change
+    // must not reuse the old ids (that would make a switch look like the same
+    // conversation).
+    dom.window.history.pushState({}, '', '/a/chat/s/def');
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual([
+      'bface-ds:/a/chat/s/def:1',
+      'bface-ds:/a/chat/s/def:2',
+      'bface-ds:/a/chat/s/def:3',
+    ]);
+    const listAfterSwitch = await readAgentReplies(pageManager, 2, provider);
+    expect(listAfterSwitch.map((x) => x.id)).toEqual([
+      'bface-ds:/a/chat/s/def:2',
+      'bface-ds:/a/chat/s/def:3',
     ]);
   });
 });
@@ -1147,6 +1202,27 @@ describe('常驻会话状态机', () => {
     expect(h.state().status).toContain('已回填 read_page');
     expect(h.state().computerEnabled).toBe(true);
     expect(h.toolCalls).toHaveLength(1);
+    h.runtime.dispose();
+  });
+
+  it('A-40 DeepSeek 从根路径发送后变成 /a/chat/s/<id>，用带标记的提示词原文认作同一对话', async () => {
+    const h = makeHarness();
+    h.wc(h.chat)._setURL('https://chat.deepseek.com/');
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    h.runtime.startListening(h.chat);
+    await until(() => h.sent.length === 1, 'DeepSeek prompt sent');
+    const prompt = h.sent[0].text;
+    expect(prompt).toContain('当前平台是DeepSeek');
+
+    h.setMessageIds(h.chat, ['ds-id-after-url-change']);
+    h.setUserTexts(h.chat, [prompt]);
+    h.wc(h.chat)._setURL('https://chat.deepseek.com/a/chat/s/f4bf027e-d6b4-4ed1-82c4-a9c20f896461');
+    const session = h.runtime._sessions.get(h.chat);
+    await until(() => session.lastChatKey === 'a/chat/s/f4bf027e-d6b4-4ed1-82c4-a9c20f896461',
+      'DeepSeek conversation id accepted');
+    expect(session.computerEnabled).toBe(true);
+    expect(session.injected).toBe(true);
+    expect(h.state().status).not.toContain('切换');
     h.runtime.dispose();
   });
 

@@ -13,9 +13,35 @@ const PROVIDERS = [
     color: '#4D6BFE',
     icon: '<img src="assets/ai-deepseek.svg" alt="" draggable="false">',
     chatUrl: 'https://chat.deepseek.com/',
+    // The chat app only lives at / (new chat) and /a/chat/s/<id>.
+    // The hostname alone is not enough: sign-in and other pages share it.
+    chatPathPattern: '^/(?:$|a/chat/s/[^/]+/?$)',
+    loginPathPattern: '^/sign_in/?$',
     inputSelectors: ['textarea#chat-input', 'textarea[placeholder*="DeepSeek"]', 'textarea[placeholder*="发送消息"]', 'textarea'],
     sendSelectors: ['button[aria-label="发送"]', '[role="button"][aria-label="发送"]', '[data-testid="send-button"]', 'button[type="submit"]'],
     loginTip: 'DeepSeek 需要先登录，登录后再点一次 AI 按钮发送',
+    agentReply: {
+      message: '.ds-message',
+      userMessage: '.ds-message',
+      assistant: '.ds-assistant-message-main-content',
+      allMessages: '.ds-message',
+      text: '.ds-assistant-message-main-content',
+      // DeepSeek does not expose message ids in the DOM. The injected reader
+      // stamps stable ids on the DOM nodes (the same node keeps the same id).
+      idMode: 'stamp',
+      // DeepSeek swaps the send button to a square stop button (or a spinner)
+      // while the assistant is generating; neither state appears while idle.
+      generating: '.ds-button--primary:has(.ds-loading), .ds-button--primary:not(.ds-button--disabled):has(path[d^="M2 4.88"])',
+      attachmentInput: 'input[type=file]',
+    },
+    agentUi: {
+      // The top bar is ._2be88ba > two .the-header groups + the new-chat button.
+      // Insert after the first (title) group so the widget sits with the header
+      // actions at the right, never floating over the conversation.
+      headerSelector: '._2be88ba',
+      headerAnchorSelectors: ['.the-header'],
+      sidebarSelector: 'nav',
+    },
   },
   {
     id: 'doubao',
@@ -69,6 +95,7 @@ function isProviderChatUrl(url, provider) {
     const at = new URL(String(url || ''));
     const base = new URL(provider.chatUrl);
     if (at.protocol !== base.protocol || at.hostname !== base.hostname) return false;
+    if (provider.chatPathPattern && !(new RegExp(provider.chatPathPattern)).test(at.pathname)) return false;
     const basePath = base.pathname.endsWith('/') ? base.pathname : base.pathname + '/';
     const bareBase = basePath.length > 1 ? basePath.slice(0, -1) : basePath;
     // 豆包的新对话页会呈现成 /chat（没有尾部斜杠）。同一个聊天页的两种写法

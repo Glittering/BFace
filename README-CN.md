@@ -119,12 +119,19 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 握手带 `Origin` 的连接会被拒（浏览器必发、脚本不发），所以网页驱动不了它。
 
 `browse_shell` 是唯一面向本机而非标签页的工具，有真实副作用，也不假装是沙箱；外部 MCP
-客户端由用户主动配置后即可用。BFace 页内豆包监听会读不可信网页，所以默认没有本机命令权限，
+客户端由用户主动配置后即可用。BFace 页内 Web AI 监听（豆包 / DeepSeek）会读不可信网页，所以默认没有本机命令权限，
 要在该会话面板里显式打开「本机命令」才可调用。
+
+### 页内 Web AI 监听（豆包 / DeepSeek）
+
+打开豆包或 DeepSeek 的聊天页，点标题栏里的「BFace 双面」按钮，再点「注入提示词」。控件由
+preload 的隔离世界挂载，主进程按标签页维护会话：读取新的助手回复、执行工具并回填结果，
+直到点「停止监听」或关闭标签页。豆包与 DeepSeek 使用各自的 DOM 适配；会话切换会撤销
+「本机命令」「电脑操作」授权。
 
 ### 电脑操作（computer-use，页内 Web AI）
 
-在豆包标题栏的 BFace 面板里点「电脑操作：关闭」可给**当前标签会话**开启桌面控制。BFace
+在豆包 / DeepSeek 标题栏的 BFace 面板里点「电脑操作：关闭」可给**当前标签会话**开启桌面控制。BFace
 自带一个很小的 macOS 原生助手（`native/computer_use_macos.swift`，Accessibility + Quartz；
 源码运行先 `npm run build:computer`，构建时会复制到 `Contents/Resources/computer-use-helper`），
 不依赖 DSH 或外部 MCP 服务。
