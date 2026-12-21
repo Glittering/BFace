@@ -11,12 +11,73 @@ const aiProviders = require('../shared/ai_providers.cjs');
 
 const HOST_ID = '__bface_agent_ui__';
 const VIEWPORT_INSET = 16;
+const LIGHT_FG = [28, 28, 30];
+const DARK_FG = [244, 243, 239];
+
+function parseCssRgb(value) {
+  const match = /^rgba?\(([^)]+)\)$/i.exec(String(value || '').trim());
+  if (!match) return null;
+  const parts = match[1].replace(/\//g, ' ').split(/[,\s]+/).filter(Boolean);
+  if (parts.length < 3) return null;
+  const channel = (token) => token.endsWith('%')
+    ? Number(token.slice(0, -1)) * 2.55
+    : Number(token);
+  const alpha = parts[3] === undefined ? 1 : (parts[3].endsWith('%')
+    ? Number(parts[3].slice(0, -1)) / 100
+    : Number(parts[3]));
+  const rgb = parts.slice(0, 3).map(channel);
+  if (!rgb.every(Number.isFinite) || !Number.isFinite(alpha)) return null;
+  return [rgb[0], rgb[1], rgb[2], Math.max(0, Math.min(1, alpha))].map((n, i) => (
+    i < 3 ? Math.max(0, Math.min(255, n)) : n
+  ));
+}
+
+function relativeLuminance(rgb) {
+  const linear = rgb.slice(0, 3).map((value) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(a, b) {
+  const high = Math.max(a, b);
+  const low = Math.min(a, b);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function themeForBackdrop(rgb) {
+  const backdrop = relativeLuminance(rgb);
+  const light = contrastRatio(backdrop, relativeLuminance(LIGHT_FG));
+  const dark = contrastRatio(backdrop, relativeLuminance(DARK_FG));
+  return dark > light ? 'dark' : 'light';
+}
+
+function backdropColor(host, view) {
+  if (!host || !view || typeof view.getComputedStyle !== 'function') return null;
+  const layers = [];
+  for (let node = host.parentElement; node; node = node.parentElement) {
+    let style = null;
+    try { style = view.getComputedStyle(node); } catch (_) { break; }
+    const color = parseCssRgb(style && style.backgroundColor);
+    if (!color || color[3] <= 0) continue;
+    layers.push(color);
+  }
+  if (!layers.length) return null;
+  // 从最远的祖先向宿主方向叠：半透明标题栏压在页面主背景上时，仍能得到实际看到的颜色。
+  let result = [255, 255, 255];
+  for (let i = layers.length - 1; i >= 0; i -= 1) {
+    const alpha = layers[i][3];
+    result = result.map((channel, at) => layers[i][at] * alpha + channel * (1 - alpha));
+  }
+  return result;
+}
 
 const SHADOW_CSS = `
 :host {
   all: initial;
-  /* 主题跟宿主页实际声明的 color-scheme，而不是系统偏好：千问在系统深色下仍是白底。 */
-  color-scheme: inherit;
+  /* 主题由脚本按宿主页控件所在位置的实际背景亮度选择，不跟随系统偏好。 */
+  color-scheme: light;
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
@@ -28,15 +89,27 @@ const SHADOW_CSS = `
   font-size: 12px;
   line-height: 1.35;
   letter-spacing: 0;
-  --bf-bg: light-dark(#ffffff, #1b1c20);
-  --bf-fg: light-dark(#1c1c1e, #f4f3ef);
-  --bf-muted: light-dark(rgba(28, 28, 30, .58), rgba(244, 243, 239, .56));
-  --bf-line: light-dark(rgba(28, 28, 30, .10), rgba(255, 255, 255, .12));
-  --bf-soft: light-dark(rgba(78, 110, 242, .08), rgba(132, 153, 255, .16));
-  --bf-live: light-dark(#1a8a58, #8fe3b8);
-  --bf-live-line: light-dark(rgba(31, 163, 107, .46), rgba(111, 211, 157, .46));
-  --bf-live-bg: light-dark(rgba(31, 163, 107, .12), rgba(111, 211, 157, .16));
-  --bf-busy: light-dark(#b67316, #f1b85a);
+  --bf-bg: #ffffff;
+  --bf-fg: #1c1c1e;
+  --bf-muted: rgba(28, 28, 30, .58);
+  --bf-line: rgba(28, 28, 30, .10);
+  --bf-soft: rgba(78, 110, 242, .08);
+  --bf-live: #1a8a58;
+  --bf-live-line: rgba(31, 163, 107, .46);
+  --bf-live-bg: rgba(31, 163, 107, .12);
+  --bf-busy: #b67316;
+}
+:host([data-bf-theme="dark"]) {
+  color-scheme: dark;
+  --bf-bg: #1b1c20;
+  --bf-fg: #f4f3ef;
+  --bf-muted: rgba(244, 243, 239, .56);
+  --bf-line: rgba(255, 255, 255, .12);
+  --bf-soft: rgba(132, 153, 255, .16);
+  --bf-live: #8fe3b8;
+  --bf-live-line: rgba(111, 211, 157, .46);
+  --bf-live-bg: rgba(111, 211, 157, .16);
+  --bf-busy: #f1b85a;
 }
 * { box-sizing: border-box; }
 .root { position: relative; display: inline-flex; align-items: center; }
@@ -330,6 +403,22 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
       || (doc.defaultView && doc.defaultView.innerWidth) || 0);
   }
 
+  function refreshTheme() {
+    let theme = null;
+    try {
+      const color = backdropColor(host, doc.defaultView);
+      if (color) theme = themeForBackdrop(color);
+    } catch (_) { /* 页面更换 DOM 时下一拍再读 */ }
+    if (!theme) {
+      try {
+        const view = doc.defaultView;
+        theme = view && typeof view.matchMedia === 'function'
+          && view.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      } catch (_) { theme = 'light'; }
+    }
+    if (host.getAttribute('data-bf-theme') !== theme) host.setAttribute('data-bf-theme', theme);
+  }
+
   function placeHost() {
     // 先去掉自己的修正再量：margin 会改变宿主几何，拿加过 margin 的右缘判断
     // 会反复加、清。以站点排版的原始位置为准，钳制才幂等。
@@ -354,6 +443,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   }
 
   function refreshLayout() {
+    refreshTheme();
     placeHost();
     if (panelOpen) placePanel();
   }
@@ -508,6 +598,7 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
   let scheduledTimer = null;
   let destroyed = false;
   let observer = null;
+  let themeMedia = null;
   let lastHref = '';
   try { lastHref = String((w.location && w.location.href) || ''); } catch (_) { /* 忽略 */ }
 
@@ -562,6 +653,20 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
     schedule();
   }
 
+  function onMutations(records) {
+    const relevant = (records || []).some((record) => {
+      if (!record || record.type !== 'attributes') return true;
+      // 主题切换通常只改 html/body 上的 class/style/data-theme；只对宿主祖先
+      // 的属性变化重算，忽略宿主自己写入的 margin/主题标记，避免自激循环。
+      let node = mounted && mounted.host && mounted.host.parentElement;
+      for (; node; node = node.parentElement) {
+        if (node === record.target) return true;
+      }
+      return false;
+    });
+    if (relevant) schedule();
+  }
+
   if (d.readyState === 'loading') {
     d.addEventListener('DOMContentLoaded', apply, { once: true });
   } else {
@@ -571,8 +676,8 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
   try {
     // Use the page's constructor: in tests (and isolated worlds generally) the
     // Node-global MutationObserver is not the same object as window's.
-    observer = new w.MutationObserver(schedule);
-    observer.observe(d.documentElement || d, { childList: true, subtree: true });
+    observer = new w.MutationObserver(onMutations);
+    observer.observe(d.documentElement || d, { childList: true, subtree: true, attributes: true });
   } catch (_) { /* 无 MutationObserver 时靠初始挂载与导航事件 */ }
 
   try {
@@ -580,6 +685,16 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
       w.navigation.addEventListener('navigate', onNavigate);
     }
   } catch (_) { /* 旧内核没有 Navigation API */ }
+  try {
+    if (typeof w.matchMedia === 'function') {
+      themeMedia = w.matchMedia('(prefers-color-scheme: dark)');
+      if (themeMedia && typeof themeMedia.addEventListener === 'function') {
+        themeMedia.addEventListener('change', onNavigate);
+      } else if (themeMedia && typeof themeMedia.addListener === 'function') {
+        themeMedia.addListener(onNavigate);
+      }
+    }
+  } catch (_) { /* 没有系统主题事件时，DOM 变化仍会重算 */ }
   try { w.addEventListener('popstate', onNavigate); } catch (_) { /* 忽略 */ }
 
   return {
@@ -598,6 +713,16 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
         }
       } catch (_) { /* 旧内核 */ }
       try { w.removeEventListener('popstate', onNavigate); } catch (_) { /* 忽略 */ }
+      if (themeMedia) {
+        try {
+          if (typeof themeMedia.removeEventListener === 'function') {
+            themeMedia.removeEventListener('change', onNavigate);
+          } else if (typeof themeMedia.removeListener === 'function') {
+            themeMedia.removeListener(onNavigate);
+          }
+        } catch (_) { /* 已销毁 */ }
+        themeMedia = null;
+      }
       if (mounted) mounted.destroy();
       mounted = null;
     },
