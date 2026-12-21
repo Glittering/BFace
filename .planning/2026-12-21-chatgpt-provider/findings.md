@@ -91,3 +91,35 @@
 - 已加测试：AI-6d（匿名填值不误拦）、AI-36（地址栏自动发送）、A-2e（chatgpt id 属性与流式）、
   A-8b（监听登录提示）、UI-10c（挂载）、TB-32（4 选项/高度）。
   聚焦跑：provider 42、agent 45、ui 19、tabbar 55 全部通过。
+
+## 2026-12-21 23:37–00:05 实机确认：JS 填 React textarea 会原生提交 400，必须可信输入
+
+- 全量 `npm test` 159 files / 2711 tests 通过；README 更新后 commit `c86ec7e`，
+  build/verify/install 成功，重装后恢复 8 个用户标签：
+  2 DeepSeek、3 豆包、4 千问、5 千问、6 百度搜索、7 ChatGPT、8 Gemini、9 Google 搜索（7 active）。
+  测试时 tab7 是用户 ChatGPT 入口；之后不要再乱恢复旧 /uc 会话 URL。
+- 安装后真正顶栏 `header` 成功挂上宿主：`document.getElementById('__bface_agent_ui__')`
+  的 parent 是 `header`，前一个兄弟是空 `span`，后一个是登录组；rect
+  x284 y14.5 w171.72 h32，说明 `header > span:first-child` 锚点在真实页面成立。
+- 在 tab7（ChatGPT /）、widget 面板打开、电脑操作已开启后，点“注入”：
+  `ui.act {target:'bface-review-widget', params:{at:{x:350,y:258}}}` 成功把提示词
+  写进 composer（可见处理中）。面板在高处时按钮所在的可点区域是宿主元素上的 y≈58..260；
+  y=264 命中 FOOTER，按坐标点击前必须实测 `elementFromPoint`/hit-test 区域。
+  （`ui.act` 目标是 host 时，只有该坐标真的命中 host 才有效；不能把 host 当全屏代理。）
+- 第一次自动发送后：主 HTTP 事件是 `POST https://chatgpt.com/`（Document，400）而不是
+  Conversation API。请求 body 是 `application/x-www-form-urlencoded`，含
+  `conversationState=...&prompt=<完整 BFace 提示词>&oai-session-id=...`，10548B；
+  页面显示纯 `Bad Request`（11 bytes）。这不是网络错误，是浏览器原生 form 提交。
+- 用 `ui.evaluate` 走 `buildAutoSendScript` 的 native value setter + input 事件后：
+  textarea 值有 27 字，发送按钮 `aria-disabled` 从 true 变 null（页面 enabled），
+  随后用可信 CDP 点它仍然是同一个 400 Bad Request。**按钮启用不等于 React 提交状态成立**。
+- 根因判断：ChatGPT 的 React 受控 textarea 只接受真实可信输入；在页内 JS 改 value/input
+  只会让 DOM/启用态更新，React 内部提交逻辑仍是旧状态，最终走原生 submit。
+  因此 ChatGPT 必须 `trustedInput: true`，由主进程 `webContents.insertText` 输入。
+  `ai_ask` 的 `need_type` 路径已经在 DeepSeek/Qwen 上跑通，不需要为 ChatGPT 写特例。
+- `buildAutoSendScript` 修正：把 `trustedInput` 分支从 contenteditable-only 提到所有
+  editable 的通用分支；非 CE 先 focus/select 再返回 `need_type`。Qwen/DeepSeek/Doubao
+  的旧有 contenteditable/JS 填值语义保持。
+- 注意：该函数的 auto-send 代码整体是一个 JS 模板字符串。在注释里写反引号会截断模板
+  导致 `payload is not a function` 以及测试 worker 100% CPU 假死；已去掉反引号。
+- 更新后：provider tests 42 passed。尚需全量 tests、实机重测、commit/build/install。

@@ -300,7 +300,7 @@ describe('页面注入脚本', () => {
     expect(ed.textContent).toBe('');
   });
 
-  it('AI-6d ChatGPT 匿名入口：顶部「登录」按钮不拦，textarea 填值后走通用按钮点击', () => {
+  it('AI-6d ChatGPT 匿名入口：顶部「登录」按钮不拦；React textarea 必须主进程可信输入后才发送', () => {
     const dom = new JSDOM(
       '<header><span></span><div><button>登录</button><button>免费注册</button></div></header>' +
       '<textarea id="mobile-composer-prompt" data-mobile-composer-prompt aria-label="与 ChatGPT 聊天" placeholder="询问 ChatGPT"></textarea>' +
@@ -316,9 +316,15 @@ describe('页面注入脚本', () => {
     let logins = 0;
     login.addEventListener('click', () => { logins++; });
     const script = ai.buildAutoSendScript('chatgpt', 'Hello ChatGPT');
+    expect(window.eval(script)).toBe('need_type');
+    expect(ta.value).toBe('');
+    expect(logins).toBe(0);
+
+    // 主进程收到 need_type 后 insertText；页面消费可信文本后再次探测。
+    ta.value = 'Hello ChatGPT';
+    ta.dispatchEvent(new window.Event('input', { bubbles: true }));
     expect(window.eval(script)).toBe('filled');
     expect(ta.value).toBe('Hello ChatGPT');
-    expect(logins).toBe(0);
     const state = window.__aiBrowserAsk['chatgpt\u0000Hello ChatGPT'];
     expect(state).toBeTruthy();
     expect(window.eval(script)).toBe('filled');
@@ -973,7 +979,7 @@ describe('自动发送编排（askAi）', () => {
   it('AI-36 ChatGPT 未登录：从地址栏打开并发送，不走登录门禁', async () => {
     const { pageManager, calls } = makeFakePage({
       url: 'https://www.baidu.com/',
-      statuses: ['filled', 'filled', 'click:60,70'],
+      statuses: ['need_type', 'filled', 'filled', 'click:60,70'],
     });
     const notes = [];
     const r = await askAi({
@@ -986,7 +992,9 @@ describe('自动发送编排（askAi）', () => {
     expect(r).toEqual({ ok: true, sent: true, via: 'button' });
     expect(notes).toEqual([]);
     expect(calls.navigate[0]).toEqual(['https://chatgpt.com/', 1]);
+    expect(calls.typed).toEqual(['你好 ChatGPT']);
     expect(calls.eval.join('\n')).toContain('"loginSelectors":[]');
+    expect(calls.eval.join('\n')).toContain('"trustedInput":true');
     expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
     expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 60 && e.y === 70)).toBe(true);
   });

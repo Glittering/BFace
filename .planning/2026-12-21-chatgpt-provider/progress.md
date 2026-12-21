@@ -14,3 +14,11 @@
 - 23:32 第二次发送观察流式：pending-* id → uuid、data-message-streaming →
   data-message-complete，约 16s 完成。接下来改 provider、reader 的 id 属性支持、测试。
 - 23:37 已实现 provider/reader/UI 锚点/浮框高度/登录提示与对应测试；全量测试启动中。
+- 23:38 全量 159 files/2711 tests passed；README 更新；commit `c86ec7e`；
+  build/verify/install 成功，恢复 8 个用户标签。
+- 23:40 实机 widget 挂载到 ChatGPT header；开电脑操作、注入基线成功。
+- 23:42 自动发送后 ChatGPT 返回 Bad Request（400）：JS 填 textarea 只让按钮 enabled，
+  点击时原生 form POST，不是 React 发送。实测可信 UI 点已 enabled 的按钮也一样。
+- 00:00 设计并实现根因修复：ChatGPT `trustedInput:true`；通用 `need_type` 分支覆盖
+  React textarea。测试适配后 provider 42 passed（曾因注释反引号使模板串语法坏，
+  已修复）。下一步：全量 tests → 重新构建安装 → live 重测自动发送/监听/截图 → commit。
