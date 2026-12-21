@@ -463,13 +463,14 @@ describe('Web AI agent 文本协议', () => {
     ]);
   });
 
-  it('A-2d 千问：稳定打标、只读正文并剔除代码行号/推荐按钮，完整标记才结束流式', async () => {
+  it('A-2d 千问：稳定打标、只读块级正文并剔除行号/推荐按钮，完整标记才结束流式', async () => {
     const dom = new JSDOM(
       '<div class="chat-round" data-chat="c1">' +
         '<div class="chat-question-wrap"><div class="question-text-card">你好</div></div>' +
         '<div class="chat-answers-card-wrap" data-chat-answers-wrap="c1">' +
           '<div class="qk-markdown qk-markdown-complete"><div class="qk-md-paragraph">' +
-            '<span class="qk-md-text complete">你好，我是千问。</span>' +
+            '<span class="qk-md-text complete">你好，</span>' +
+            '<strong class="qk-md-strong"><span class="qk-md-text complete">我是千问。</span></strong>' +
             '<br><button class="suggestion">好的，帮我改写</button>' +
           '</div></div>' +
         '</div>' +

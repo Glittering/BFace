@@ -106,11 +106,11 @@ const PROVIDERS = [
       userMessage: '.chat-question-wrap',
       assistant: '.chat-answers-card-wrap',
       allMessages: '.chat-round',
-      // 正文在 .qk-md-text，代码块在 pre（行号是 pre 里的 .linenumber 装饰）。
-      // 不能读 .qk-markdown 整体：它还把代码块语言标签、复制/编辑按钮和推荐
-      // 追问混进 innerText，严格 JSON 解析会被这些页面装饰打断。
-      text: '.qk-md-text, pre',
-      textExclude: ['.linenumber'],
+      // 读块级正文而不是 .qk-md-text：行内 <strong> 会把一个段落拆成多个
+      // .qk-md-text，逐段 join 会在 JSON 字符串里插入假换行。代码块读 pre
+      // 并剔除行号；段落里的推荐追问按钮也要排除，否则严格 JSON 解析会失败。
+      text: '.qk-md-paragraph, .qk-md-ul, .qk-md-ol, pre',
+      textExclude: ['.linenumber', 'button'],
       idMode: 'stamp',
       // 「停止回答」在作答末段就消失，但正文仍在流式输出；最终的 complete
       // 标记才会落在两个 markdown 节点的 class 上。
