@@ -1662,7 +1662,10 @@ if (aiBtnEl && aiCardEl) {
     // 浮框向下展开会超出标签栏视图高度：展开期间临时加高并置顶视图，移开即收回。
     // 悬停区包括整个地址栏（#intent，含输入框）和选项浮框（都在 #intent 子树里），
     // 鼠标从按钮斜着移向选项时不会因为经过中间区域而误关；离开整块区域后延时关闭。
-    const AI_MENU_HEIGHT = 190;
+    // 3 家时 190；每多一个 32px 选项加 2px 间距 → 4 家 224。
+    const AI_PROVIDER_COUNT = AiProviders && AiProviders.listAiProviders
+      ? AiProviders.listAiProviders().length : 3;
+    const AI_MENU_HEIGHT = 88 + 34 * AI_PROVIDER_COUNT;
     let aiOpen = false;
     let aiCloseTimer = 0;
     setAiOpen = (open) => {

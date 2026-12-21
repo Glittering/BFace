@@ -1,6 +1,6 @@
 // shared/ai_providers.cjs — 地址栏 AI 搜索支持的平台（纯数据 + 页面注入脚本）。
 //
-// 目前支持 DeepSeek、豆包与千问，默认 DeepSeek。UI、持久化与自动发送共用这一份定义，
+// 目前支持 DeepSeek、豆包、千问与 ChatGPT，默认 DeepSeek。UI、持久化与自动发送共用这一份定义，
 // 避免"界面显示一个、实际发去另一个"。
 'use strict';
 
@@ -128,6 +128,49 @@ const PROVIDERS = [
       headerSelector: 'div.h-12',
       headerAnchorSelectors: ['.min-w-4'],
       sidebarSelector: 'aside',
+    },
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    color: '#10A37F',
+    icon: '<img src="assets/ai-chatgpt.svg" alt="" draggable="false">',
+    chatUrl: 'https://chatgpt.com/',
+    // 未登录的新对话在 /，发送后进入 /uc/<uuid>；登录态的旧路径仍可能是 /c/<uuid>。
+    chatPathPattern: '^/(?:$|(?:uc|c)/[^/]+/?$)',
+    inputSelectors: [
+      '#mobile-composer-prompt',
+      'textarea[data-mobile-composer-prompt]',
+      '#prompt-textarea',
+      'textarea[placeholder*="ChatGPT"]',
+      'textarea',
+    ],
+    sendSelectors: [
+      'button[data-composer-submit]',
+      'button[aria-label="发送消息"]',
+      '#composer-submit-button',
+      '[data-testid="send-button"]',
+    ],
+    // ChatGPT 未登录也可直接匿名对话；页面顶部始终有「登录 / 免费注册」，
+    // 不能把它当登录门禁（否则会像千问/豆包一样永远被挡在聊天页外）。
+    loginTip: 'ChatGPT 需要先登录：请登录后再点一次 AI 按钮发送',
+    agentReply: {
+      // 顶层消息是带真正 id 的 li；id 在生成期间为 pending-<uuid>，结束后
+      // 换成正式 uuid。因此先按 streaming 等完成，再以最终 id 判重。
+      message: '[data-message-role="assistant"]',
+      userMessage: '[data-message-role="user"]',
+      text: '[data-assistant-markdown]',
+      id: '[data-message-role]',
+      idAttribute: 'id',
+      generating: '[data-message-streaming]',
+      // 匿名布局的隐藏 input 同时负责粘贴和上传；它是页面自己的稳定 id。
+      attachmentInput: '#octane-mobile-composer-photos-input',
+    },
+    agentUi: {
+      // 主顶栏的登录/操作组靠右；插在撑开空间的 span 后面（即操作组左边）。
+      headerSelector: 'header',
+      headerAnchorSelectors: ['header > span:first-child'],
+      sidebarSelector: 'nav',
     },
   },
 ];

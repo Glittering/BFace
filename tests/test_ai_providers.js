@@ -52,10 +52,10 @@ function makeFakePage({ url, statuses, tabId = 1, cookies }) {
 }
 
 describe('AI 搜索平台定义', () => {
-  it('AI-1 支持 DeepSeek、豆包与千问，默认 DeepSeek', () => {
+  it('AI-1 支持 DeepSeek、豆包、千问与 ChatGPT，默认 DeepSeek', () => {
     expect(ai.DEFAULT_AI_ID).toBe('deepseek');
     const list = ai.listAiProviders();
-    expect(list.map((p) => p.id).sort()).toEqual(['deepseek', 'doubao', 'qwen']);
+    expect(list.map((p) => p.id).sort()).toEqual(['chatgpt', 'deepseek', 'doubao', 'qwen']);
     const ds = ai.getAiProvider('deepseek');
     expect(ds.name).toBe('DeepSeek');
     expect(ds.chatUrl).toBe('https://chat.deepseek.com/');
@@ -82,15 +82,24 @@ describe('AI 搜索平台定义', () => {
     });
     expect(typeof ds.agentReply.attachmentInput).toBe('string');
     expect(typeof db.agentReply.attachmentInput).toBe('string');
+    const gpt = ai.getAiProvider('chatgpt');
+    expect(gpt.name).toBe('ChatGPT');
+    expect(gpt.chatUrl).toBe('https://chatgpt.com/');
+    expect(gpt.icon).toContain('<img');
+    expect(gpt.icon).toContain('assets/ai-chatgpt.svg');
+    expect(gpt.color).toBe('#10A37F');
+    expect(list.find((p) => p.id === 'chatgpt').agent).toBe(true);
+    expect(gpt.agentReply.attachmentInput).toBe('#octane-mobile-composer-photos-input');
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-deepseek.svg'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-doubao.png'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-qwen.png'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-chatgpt.svg'))).toBe(true);
   });
 
   it('AI-2 非法 id 回退默认，大小写不敏感', () => {
     expect(ai.normalizeAiId('')).toBe('deepseek');
-    expect(ai.normalizeAiId('chatgpt')).toBe('deepseek');
+    expect(ai.normalizeAiId('ChatGPT')).toBe('chatgpt');
     expect(ai.normalizeAiId('DeepSeek')).toBe('deepseek');
     expect(ai.normalizeAiId('DOUBAO')).toBe('doubao');
     expect(ai.normalizeAiId('QWEN')).toBe('qwen');
@@ -116,6 +125,12 @@ describe('AI 搜索平台定义', () => {
     expect(ai.getAgentProviderForUrl('https://www.qianwen.com/')?.id).toBe('qwen');
     expect(ai.getAgentProviderForUrl('https://www.qianwen.com/chat/a92e39d0')?.id).toBe('qwen');
     expect(ai.getAgentProviderForUrl('https://www.qianwen.com/login')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://chatgpt.com/')?.id).toBe('chatgpt');
+    expect(ai.getAgentProviderForUrl('https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da')?.id).toBe('chatgpt');
+    expect(ai.getAgentProviderForUrl('https://chatgpt.com/c/abc')?.id).toBe('chatgpt');
+    expect(ai.getAgentProviderForUrl('https://chatgpt.com/share/abc')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://chatgpt.com.evil.test/')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://chatgpt.com/auth/login')).toBeNull();
   });
 });
 
@@ -283,6 +298,33 @@ describe('页面注入脚本', () => {
     Object.defineProperty(dialog, 'innerText', { value: '用千问 APP 扫码登录', configurable: true });
     expect(window.eval(ai.buildAutoSendScript('qwen', '写一段介绍'))).toBe('login_required');
     expect(ed.textContent).toBe('');
+  });
+
+  it('AI-6d ChatGPT 匿名入口：顶部「登录」按钮不拦，textarea 填值后走通用按钮点击', () => {
+    const dom = new JSDOM(
+      '<header><span></span><div><button>登录</button><button>免费注册</button></div></header>' +
+      '<textarea id="mobile-composer-prompt" data-mobile-composer-prompt aria-label="与 ChatGPT 聊天" placeholder="询问 ChatGPT"></textarea>' +
+      '<button data-composer-submit aria-label="发送消息"></button>',
+      { url: 'https://chatgpt.com/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    const ta = doc.querySelector('#mobile-composer-prompt');
+    const login = doc.querySelector('header button');
+    const send = doc.querySelector('[data-composer-submit]');
+    patchRect(ta); patchRect(login); patchRect(send);
+    let logins = 0;
+    login.addEventListener('click', () => { logins++; });
+    const script = ai.buildAutoSendScript('chatgpt', 'Hello ChatGPT');
+    expect(window.eval(script)).toBe('filled');
+    expect(ta.value).toBe('Hello ChatGPT');
+    expect(logins).toBe(0);
+    const state = window.__aiBrowserAsk['chatgpt\u0000Hello ChatGPT'];
+    expect(state).toBeTruthy();
+    expect(window.eval(script)).toBe('filled');
+    state.armedAt = Date.now() - 500;
+    expect(window.eval(script)).toBe('click:50,15');
+    expect(logins).toBe(0);
   });
 
   it('AI-7 登录页返回 login_required', () => {
@@ -926,5 +968,26 @@ describe('自动发送编排（askAi）', () => {
     expect(notes.join('')).toContain('登录');
     expect(calls.typed).toEqual([]);
     expect(calls.input).toEqual([]);
+  });
+
+  it('AI-36 ChatGPT 未登录：从地址栏打开并发送，不走登录门禁', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://www.baidu.com/',
+      statuses: ['filled', 'filled', 'click:60,70'],
+    });
+    const notes = [];
+    const r = await askAi({
+      pageManager,
+      provider: mkProvider('chatgpt'),
+      text: '你好 ChatGPT',
+      notify: (m) => notes.push(m),
+      wait: async () => {},
+    });
+    expect(r).toEqual({ ok: true, sent: true, via: 'button' });
+    expect(notes).toEqual([]);
+    expect(calls.navigate[0]).toEqual(['https://chatgpt.com/', 1]);
+    expect(calls.eval.join('\n')).toContain('"loginSelectors":[]');
+    expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
+    expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 60 && e.y === 70)).toBe(true);
   });
 });

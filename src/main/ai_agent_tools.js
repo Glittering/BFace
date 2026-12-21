@@ -18,6 +18,7 @@ function replyListScript(reply) {
   const cfg = JSON.stringify(reply || {});
   return `/*bface-agent-replies*/ (() => {
     const cfg = ${cfg};
+    const idAttr = cfg.idAttribute || 'data-message-id';
     // DeepSeek has no message ids in its DOM. Keep a per-document WeakMap so a
     // mounted DOM node keeps the same id while its text streams; both the
     // assistant reader and the conversation-anchor reader call this on every
@@ -62,7 +63,7 @@ function replyListScript(reply) {
       if (cfg.idMode === 'stamp') id = stampedId(message);
       else if (cfg.id) {
         const idEl = (message.matches && message.matches(cfg.id)) ? message : message.querySelector(cfg.id);
-        id = idEl ? (idEl.getAttribute('data-message-id') || '') : '';
+        id = idEl ? (idEl.getAttribute(idAttr) || '') : '';
       }
       const text = Array.from(message.querySelectorAll(cfg.text))
         .map(readText)
@@ -124,8 +125,10 @@ export async function readAgentMessageIds(pageManager, tabId, provider) {
       })()`);
       return Array.isArray(ids) ? ids : null;
     }
-    const ids = await wc.executeJavaScript(`/*bface-agent-message-ids*/ (() => Array.from(document.querySelectorAll('[data-message-id]'))
-      .map((el) => el.getAttribute('data-message-id'))
+    const idSelector = cfg.id || '[data-message-id]';
+    const idAttr = cfg.idAttribute || 'data-message-id';
+    const ids = await wc.executeJavaScript(`/*bface-agent-message-ids*/ (() => Array.from(document.querySelectorAll(${JSON.stringify(idSelector)}))
+      .map((el) => el.getAttribute(${JSON.stringify(idAttr)}))
       .filter(Boolean))()`);
     return Array.isArray(ids) ? ids : null;
   } catch (_) {

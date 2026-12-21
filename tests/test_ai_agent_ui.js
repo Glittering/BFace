@@ -442,6 +442,40 @@ describe('豆包标题栏内 BFace 控件', () => {
     controller.destroy();
   });
 
+  it('UI-10c ChatGPT 顶栏挂在弹性占位与登录操作组之间，侧栏 header 不参与', async () => {
+    const gptPage = (
+      '<nav><header><span class="side-spacer">侧栏</span><div><button>个人</button></div></header></nav>' +
+      '<div class="main-shell"><header>' +
+        '<span class="flex-1"></span>' +
+        '<div class="flex items-center"><button>登录</button><button>免费注册</button></div>' +
+      '</header><main>对话</main></div>'
+    );
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + gptPage + '</body>', {
+      url: 'https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da', runScripts: 'dangerously',
+    });
+    const doc = dom.window.document;
+    const controller = ui.installAiAgentUi({ win: dom.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') doc.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.closest('nav')).toBeNull();
+    expect(host.closest('header')).toBe(doc.querySelector('.main-shell > header'));
+    expect(host.previousElementSibling.classList.contains('flex-1')).toBe(true);
+    expect(host.nextElementSibling.textContent).toContain('登录');
+    controller.destroy();
+
+    const share = new JSDOM('<body>' + gptPage + '</body>', {
+      url: 'https://chatgpt.com/share/abc', runScripts: 'dangerously',
+    });
+    const shareController = ui.installAiAgentUi({
+      win: share.window, doc: share.window.document, ipc: fake.ipc,
+    });
+    await wait(100);
+    expect(share.window.document.getElementById(ui.HOST_ID)).toBeNull();
+    shareController.destroy();
+  });
+
   it('UI-11 右侧触发器展开后向左收进视口，重复开关不累计偏移', () => {
     const { dom, mounted } = makeGeometryUi();
     const { trigger, panel } = mounted.elements;
