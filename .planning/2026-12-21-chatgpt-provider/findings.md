@@ -154,3 +154,25 @@
 - 检查 PageManager：`type` 是光标处插入，`setContent` 是整段替换（`_inputViaCdp`
   的 `replace` 参数）。ChatGPT 自动发送路径改回语义正确的 `action:'type'`；
   对应单元测试的 action 断言更新。provider 42 passed，全量待跑。
+
+## 2026-12-22 00:54–01:02 无痕复测与回退 `type` 切换
+
+- 装上把 `need_type` 改成 PageManager `type` 的构建（commit `be1f5a6`）后，公共
+  匿名 ChatGPT 再次 400；新建无痕 2（tab13，`~private-2`）手动 `ui.act type`
+  单行提示并点击发送也 400（仍是 `POST https://chatgpt.com/` Document 400，
+  `conversationState.messages=[]`）。此前无痕 1 连续成功两条、随后失败。
+  匿名发送状态可能按 IP/更广范围受限，不能拿 400 反推某种输入方式。
+- 审阅 `src/main/pm_cdp_input.js`：`_inputViaCdp` 按 `\n` 分段，段间发受信
+  Enter key。ChatGPT 输入框回车会发送；若用 `type` 输入多段 BFace prompt，
+  可能在第一段就触发发送。`be1f5a6` 的 `type` 切换有实质风险。
+- 证据复盘：`ui.act type` 成功样本是全新无痕身份 + 短单行；自动失败样本都是
+  可能已额度受限的身份；没有同一身份/同一输入方式的对照。不能证明
+  `wc.insertText` 不触发 React；blur 也只是基于 `ui.act` 观察和源码。
+  **已回退**到 7e03448 的 `need_type`：`wc.insertText` + `buildAutoSendScript`
+  alreadyFilled 分支 blur。`git checkout be1f5a6^ -- src/main/ai_ask.js
+  src/shared/ai_providers.cjs tests/test_ai_providers.js` 后全量
+  159 files / 2711 tests passed（`/tmp/bface-chatgpt-revert-tests.log`）。
+- 当前状态：匿名 ChatGPT 的发送尝试全部 400。真实 ChatGPT 上已核实的：provider
+  DOM/流式 id、widget/面板、电脑操作开关、此前 4 次手动可信输入发送（2 公共
+  + 2 无痕）。**尚未在安装构建上跑通自动发送→监听基线/工具**；最终验证需要
+  登录账号或等匿名限额恢复/换出口 IP。

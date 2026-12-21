@@ -36,3 +36,9 @@
 
 - 遵循 AGENTS.md：根因架构、简单、有证据、写盘、每改一次 commit。
 - 不提交 `AGENTS.md`。
+
+## 2026-12-22 01:02 状态
+
+- 已回退 `be1f5a6` 的 `need_type` type 切换（多行 Enter 风险 + 证据混入身份限额），
+  回到 `wc.insertText` + blur；全量 159 files / 2711 passed，待 commit。
+- 匿名 ChatGPT 目前持续 400；最终自动发送/监听端到端验证需登录或等限额恢复。

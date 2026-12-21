@@ -30,3 +30,9 @@
 - 00:32–00:52 公共匿名身份刷新/重开仍失败；新建无痕标签连续两条消息成功，
   定位为共享匿名身份状态，不是代码。自动发送动作从 setContent 改回 type。
 - 下一步：更新日志、全量测试、commit、build/install，用全新无痕身份做端到端验证。
+- 00:54 全量 159 files/2711 passed；commit `be1f5a6`；build/install 成功；恢复
+  用户标签 2–10；无痕 1 自动注入仍 400。
+- 01:00 关闭无痕 1，开无痕 2（~private-2）；手动 `ui.act type` + 点击仍 400。
+  发现 `_inputViaCdp` 在多行文本间发送 Enter（ChatGPT 回车会发送）→ type 切换
+  有风险；`be1f5a6` 的成功证据有身份混淆。回退 type 切换，全量 2711 passed；
+  待 commit。匿名 ChatGPT 目前持续 400，等限额恢复或登录后再做最终实机验证。

@@ -5,9 +5,6 @@
 'use strict';
 
 const DEFAULT_AI_ID = 'deepseek';
-// 自动发送脚本选中输入框后盖的临时句柄；主进程用 PageManager 的受信输入
-//（type）时按它定位同一元素，避免在 ai_ask 里另造一条不完整的输入链。
-const AUTO_INPUT_ID = 'bface-auto-input';
 
 const PROVIDERS = [
   {
@@ -423,7 +420,6 @@ function buildAutoSendScript(providerId, text, options) {
               if (input.select) input.select();
             } catch (e) {}
           }
-          try { input.setAttribute('data-ai-id', '${AUTO_INPUT_ID}'); } catch (e) {}
           return 'need_type';
         }
         if (isCE) {
@@ -433,7 +429,6 @@ function buildAutoSendScript(providerId, text, options) {
           if (!matchesText()) {
             try { input.textContent = ''; } catch (e) {}
             selectAllEditable();
-            try { input.setAttribute('data-ai-id', '${AUTO_INPUT_ID}'); } catch (e) {}
             return 'need_type';
           }
         } else {
@@ -449,7 +444,6 @@ function buildAutoSendScript(providerId, text, options) {
           }
           if (!matchesText()) {
             try { input.focus(); if (input.select) input.select(); } catch (e) {}
-            try { input.setAttribute('data-ai-id', '${AUTO_INPUT_ID}'); } catch (e) {}
             return 'need_type';
           }
         }
@@ -512,7 +506,6 @@ function buildAutoSendScript(providerId, text, options) {
 
 module.exports = {
   DEFAULT_AI_ID,
-  AUTO_INPUT_ID,
   listAiProviders,
   getAiProvider,
   normalizeAiId,
