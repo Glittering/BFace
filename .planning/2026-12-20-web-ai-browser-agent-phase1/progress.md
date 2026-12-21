@@ -366,8 +366,10 @@
 - 验证：全量 159 files / **2687 tests** 通过（S-5..S-8 多次单跑复验）；build+安装成功，
   dmg 143.2MB，`verify_build` 全绿（asar 内 130 文件一致，helper arm64）。
 - 真实验收：豆包标题栏控件位置/尺寸正常；真实 `/chat/` 注入后 `local_… → 永久 id`
-  仍保持 computer 授权；豆包真实发起 7 次 computer 调用。当前桌面在 loginwindow
-  （锁屏，前台 pid 612），所以第三次 activate 被新安全闸拒绝，未向锁屏/旧前台输入；
-  计算器成功路径本轮因锁屏无法再人工确认（上一轮已验证 7+8=15）。
+  仍保持 computer 授权。第一次恰逢 loginwindow 锁屏，activate 被新安全闸拒绝，
+  未向锁屏/旧前台输入。锁屏解除后补测成功：豆包依次 list → activate → tree →
+  click 6、+、7、=，steps=9/toolCalls=8，final 报 6+7=13；native tree 确认计算器
+  显示 `6 + 7` 和 `13`。随后全部清除清到 0，恢复原前台 DeepSeek Harness，
+  停监听/关电脑操作，标签回到 about:blank，9229 已关。
 - 安装版从 app 内启动 helper list：accessibility/screen_recording 均 true。
 - 收尾：停监听、computer_off，9229 关闭；最终源码 npm start pid 94589 在 about:blank。
