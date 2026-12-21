@@ -224,7 +224,7 @@ export function createAiAgentRuntime(options = {}) {
       : (error === 'login_timeout' ? '登录入口未出现，可点「再次注入」重试' : (text || '发送已停止'));
     pushState(s.tabId);
     if (error === 'login_required') {
-      notify('豆包需要先登录：已打开登录窗口，请扫码后点页面里的 BFace 注入按钮');
+      notify(s.provider.loginTip || (s.provider.name + ' 需要先登录：登录后点页面里的 BFace 注入按钮'));
     } else if (text) {
       notify(text);
     }

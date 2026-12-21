@@ -1,0 +1,35 @@
+# ChatGPT 平台适配
+
+## 目标（用户 2026-12-21 22:59）
+
+为 BFace 适配 ChatGPT：地址栏 AI 按钮的打开/跳转/自动发送/登录检测，以及聊天页
+页内监听与 BFace/电脑工具调用；实测、测试、提交、构建安装并清理测试标签。
+
+## 已核实事实
+
+- 当前 HEAD `9f75861`，工作区只有始终未跟踪的 `AGENTS.md`。
+- BFace 已安装，WS 9223。新增的测试标签是 **tab 14**，`Agent 2` 组，
+  `agent:1797865235856-8xwdqs`，`https://chatgpt.com/`，**未登录**。
+- 页面是 ChatGPT 的 unauth-mweb 界面。可见 textarea：
+  `textarea#mobile-composer-prompt`（placeholder 询问 ChatGPT，aria-label 与 ChatGPT 聊天）。
+  发送按钮 `button[aria-label="发送消息"]`，生成时变成 `button[aria-label="停止生成"]`。
+- 未登录页面有登录/免费注册入口；document.cookie 仅 `oai-did` 等匿名 cookie。
+  用户 tab 12 也显示相同未登录页面。不存在登录态。
+- 文件上传有三个隐藏 input（`#octane-mobile-composer-photos-input` 等），
+  另有“添加文件等”菜单按钮；后续需实测上传/截图回传。
+- 已用可信 CDP 输入 `请只回复：ChatGPT 地址栏测试 OK` 并点击发送按钮。
+  点击后 textarea 清空、按钮变“停止生成”，但 60s+ 没有回答、body 没有用户消息；
+  network 只见 pending 的 analytics fetch。需继续查请求是否真正发出。
+
+## 下一步
+
+1. [已完成] 诊断发送阻塞：确认是慢网络；等待 2–3 分钟可成功，不需登录。
+2. [已完成] 实测入口/DOM：`data-message-role`、普通 id、data-message-streaming、markdown。
+3. [已完成] provider + reader idAttribute + widget 锚点 + 浮框高度 + 登录提示。
+4. [已完成] 聚焦 tests：provider 42、agent 45、UI 19、tabbar 55。
+5. [进行中] 全量 tests → README 更新 → 实机地址栏/监听/截图回传 → commit/build/install/清理。
+
+## 约束
+
+- 遵循 AGENTS.md：根因架构、简单、有证据、写盘、每改一次 commit。
+- 不提交 `AGENTS.md`。

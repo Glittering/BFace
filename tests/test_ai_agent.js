@@ -535,6 +535,47 @@ describe('Web AI agent 文本协议', () => {
       'bface-ds:/chat/def:2',
     ]);
   });
+
+  it('A-2e ChatGPT：读取顶层 li 的 id（pending→uuid），由 data-message-streaming 判定流式', async () => {
+    const dom = new JSDOM(
+      '<ol aria-label="对话" data-conversation-transcript>' +
+        '<li data-message-role="user" id="u1"><div>第一问</div></li>' +
+        '<li data-message-role="assistant" id="a1" data-message-complete data-assistant-content-started>' +
+          '<div data-assistant-markdown><p><span>第一答</span></p></div>' +
+        '</li>' +
+        '<li data-message-role="user" id="u2"><div>第二问</div></li>' +
+        '<li data-message-role="assistant" id="pending-uuid" data-message-streaming>' +
+          '<div data-assistant-markdown></div>' +
+        '</li>' +
+      '</ol>',
+      { url: 'https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da', runScripts: 'dangerously' }
+    );
+    const doc = dom.window.document;
+    const wc = {
+      getURL: () => dom.window.location.href,
+      isDestroyed: () => false,
+      executeJavaScript: (js) => dom.window.eval(js),
+    };
+    const pageManager = { tabs: new Map([[2, { webContents: wc }]]) };
+    const provider = ai.getAiProvider('chatgpt');
+
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual(['u1', 'a1', 'u2', 'pending-uuid']);
+    expect(await readAgentReplies(pageManager, 2, provider)).toEqual([
+      { id: 'a1', text: '第一答', streaming: true },
+      { id: 'pending-uuid', text: '', streaming: true },
+    ]);
+    expect(await readAgentUserTexts(pageManager, 2, provider)).toEqual(['第一问', '第二问']);
+
+    const last = doc.querySelectorAll('[data-message-role="assistant"]')[1];
+    last.id = 'a2';
+    last.removeAttribute('data-message-streaming');
+    last.querySelector('[data-assistant-markdown]').innerHTML = '<p><span>第二答</span></p>';
+    expect(await readAgentReplies(pageManager, 2, provider)).toEqual([
+      { id: 'a1', text: '第一答', streaming: false },
+      { id: 'a2', text: '第二答', streaming: false },
+    ]);
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual(['u1', 'a1', 'u2', 'a2']);
+  });
 });
 
 describe('网页操作工具（复用 PageManager）', () => {
@@ -725,6 +766,18 @@ describe('常驻会话状态机', () => {
     h.runtime.injectPrompt(h.chat);
     await until(() => h.toolCalls.length === 1, 'recovered tool');
     expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-8b ChatGPT 页面可进入监听；登录失败提示使用当前平台而不是写死豆包', async () => {
+    const h = makeHarness();
+    const gpt = h.addTab('https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da', 'ChatGPT');
+    h.failNextSends(1, 'login_required');
+    h.runtime.startListening(gpt);
+    await until(() => h.state(gpt).error === 'login_required', 'chatgpt login error');
+    expect(h.state(gpt).listening).toBe(true);
+    expect(h.notes.join(' ')).toContain('ChatGPT');
+    expect(h.notes.join(' ')).not.toContain('豆包');
     h.runtime.dispose();
   });
 

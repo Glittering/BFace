@@ -1,0 +1,16 @@
+# Progress
+
+- 22:59 用户要求适配 ChatGPT；已加载 bface skill，建 goal。
+- 23:00 新增 tab 14 测试标签，页面加载成功（未登录）。
+- 23:01 探测 DOM、截图 `/tmp/bface-chatgpt-initial.png`。
+- 23:01 可信输入短 prompt 并点击发送；页面进入停止生成但无回答。
+- 23:03 记录发现至 findings.md；下一步诊断发送行为。
+- 23:09–23:20 多次复测：网络慢/中断，POST conversation/prepare 长期 pending，
+  最终 ERR_SOCKET_NOT_CONNECTED；不能继续拿这段时间做成功流程判定。
+- 决定：先把可静态确认的 provider 配置/测试设计做完，并持续重试网络；
+  等页面正常后再拿真实响应 DOM 与截图回传结果收尾。
+- 23:24 网络恢复，成功获得未登录 ChatGPT 对话（tab12 `/uc/<uuid>`），
+  拿到 user/assistant/streaming 的真实 DOM；已记录 findings。
+- 23:32 第二次发送观察流式：pending-* id → uuid、data-message-streaming →
+  data-message-complete，约 16s 完成。接下来改 provider、reader 的 id 属性支持、测试。
+- 23:37 已实现 provider/reader/UI 锚点/浮框高度/登录提示与对应测试；全量测试启动中。
