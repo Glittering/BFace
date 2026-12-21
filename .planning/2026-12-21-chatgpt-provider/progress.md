@@ -21,4 +21,8 @@
   点击时原生 form POST，不是 React 发送。实测可信 UI 点已 enabled 的按钮也一样。
 - 00:00 设计并实现根因修复：ChatGPT `trustedInput:true`；通用 `need_type` 分支覆盖
   React textarea。测试适配后 provider 42 passed（曾因注释反引号使模板串语法坏，
-  已修复）。下一步：全量 tests → 重新构建安装 → live 重测自动发送/监听/截图 → commit。
+  已修复）。
+- 00:14 可信输入后自动发送仍 Bad Request；逐段检查后发现主进程可信分支只
+  insertText 未 blur（ui.act type 的 blurAfterInput 才是此前成功差异）。
+  在 buildAutoSendScript 的 alreadyFilled 分支做通用 blur 提交；聚焦测试通过，全量
+  159 files / 2711 tests passed。下一步：commit → 重 build/install → live 复测。

@@ -29,8 +29,8 @@
 4. [已完成] 聚焦 tests：provider 42、agent 45、UI 19、tabbar 55。
 5. [已完成] 全量 tests → README 更新 → commit `c86ec7e` → build/install → 恢复用户标签。
 6. [已完成] 实机验证 widget 顶栏锚点、面板、电脑操作开关、注入按钮。
-7. [进行中] ChatGPT trustedInput 根因修复已聚焦通过；全量 tests → 重 build/install →
-   实机重测自动化发送、监听、read_page、截图回传 → commit → 清理。
+7. [进行中] ChatGPT trustedInput + blur 根因修复已通过全量测试；下一步 commit →
+   重 build/install → 实机重测自动化发送、监听、read_page、截图回传 → 清理。
 
 ## 约束
 

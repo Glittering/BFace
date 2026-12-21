@@ -319,12 +319,14 @@ describe('页面注入脚本', () => {
     expect(window.eval(script)).toBe('need_type');
     expect(ta.value).toBe('');
     expect(logins).toBe(0);
+    expect(doc.activeElement).toBe(ta);
 
     // 主进程收到 need_type 后 insertText；页面消费可信文本后再次探测。
     ta.value = 'Hello ChatGPT';
     ta.dispatchEvent(new window.Event('input', { bubbles: true }));
     expect(window.eval(script)).toBe('filled');
     expect(ta.value).toBe('Hello ChatGPT');
+    expect(doc.activeElement).not.toBe(ta);
     const state = window.__aiBrowserAsk['chatgpt\u0000Hello ChatGPT'];
     expect(state).toBeTruthy();
     expect(window.eval(script)).toBe('filled');

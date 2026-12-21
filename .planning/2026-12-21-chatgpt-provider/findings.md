@@ -122,4 +122,13 @@
   的旧有 contenteditable/JS 填值语义保持。
 - 注意：该函数的 auto-send 代码整体是一个 JS 模板字符串。在注释里写反引号会截断模板
   导致 `payload is not a function` 以及测试 worker 100% CPU 假死；已去掉反引号。
-- 更新后：provider tests 42 passed。尚需全量 tests、实机重测、commit/build/install。
+- 证据链补完：`tests/test_ai_providers.js` 的 `ui.act type` 会在输入成功后主动 blur
+  （`src/main/ws_server.js` type 动作 `blurAfterInput`，注释明确说 React textarea
+  内部 state 要 blur 后才提交）。主进程 `sendAiPrompt` 的可信输入分支此前只
+  `wc.insertText(text)` 从未 blur，所以 ChatGPT 状态还是旧值。
+- 因此把 blur 提交收在 `buildAutoSendScript` 的通用 alreadyFilled 分支（仅
+  `trustedInput && !contenteditable`），不新增 RPC、不特判 ChatGPT；`ui.act type`
+  与自动发送共用同一语义。
+- 更新后：provider 聚焦 42 passed、全量 159 files / 2711 tests 通过（日志
+  `/tmp/bface-chatgpt-blur-tests.log`）。下一步：commit → build/verify/install →
+  实机重测自动发送/监听/read_page/截图回传 → 清理。
