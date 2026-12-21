@@ -530,13 +530,64 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(host.style.marginRight).toBe('16px');
   });
 
-  it('UI-15 配色跟随宿主页 color-scheme，不跟系统深色偏好把白底千问染成浅字', () => {
-    const { mounted } = makeUi();
+  it('UI-15 配色按控件所在位置的实际背景亮度选择，不再依赖页面的 color-scheme 声明', () => {
+    const { dom, mounted } = makeUi();
     const css = mounted.shadow.querySelector('style').textContent;
-    expect(css).toMatch(/:host\s*\{[\s\S]*?color-scheme:\s*inherit;/);
-    expect(css).toContain('--bf-fg: light-dark(#1c1c1e, #f4f3ef);');
-    expect(css).toContain('--bf-bg: light-dark(#ffffff, #1b1c20);');
+    expect(css).toContain(':host([data-bf-theme="dark"])');
+    expect(css).toContain('--bf-fg: #f4f3ef;');
+    expect(css).toContain('--bf-bg: #1b1c20;');
+    expect(css).not.toContain('light-dark');
     expect(css).not.toContain('prefers-color-scheme');
+
+    dom.window.document.body.style.backgroundColor = 'rgb(34, 34, 34)';
+    mounted.refreshLayout();
+    expect(mounted.host.getAttribute('data-bf-theme')).toBe('dark');
+    dom.window.document.body.style.backgroundColor = 'rgb(255, 255, 255)';
+    mounted.refreshLayout();
+    expect(mounted.host.getAttribute('data-bf-theme')).toBe('light');
     mounted.destroy();
+  });
+
+  it('UI-16 半透明标题栏按实际叠色判断；系统深色偏好不能覆盖白底页面', () => {
+    const { dom, mounted } = makeUi();
+    const doc = dom.window.document;
+    const header = doc.getElementById('chat-header');
+    doc.body.style.backgroundColor = 'rgb(255, 255, 255)';
+    header.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
+    mounted.refreshLayout();
+    expect(mounted.host.getAttribute('data-bf-theme')).toBe('dark');
+    header.style.backgroundColor = 'rgba(0, 0, 0, 0.05)';
+    mounted.refreshLayout();
+    expect(mounted.host.getAttribute('data-bf-theme')).toBe('light');
+
+    dom.window.matchMedia = () => ({ matches: true });
+    mounted.refreshLayout();
+    expect(mounted.host.getAttribute('data-bf-theme')).toBe('light');
+    mounted.destroy();
+  });
+
+  it('UI-17 宿主祖先的主题样式变化会自动重算，销毁后不再响应', async () => {
+    const fake = makeIpc();
+    const dom = new JSDOM(
+      '<body style="background-color: rgb(255, 255, 255)">' + HEADER_HTML + '</body>',
+      { url: 'https://www.doubao.com/chat/conv-a', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    const controller = ui.installAiAgentUi({ win: window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') doc.dispatchEvent(new window.Event('DOMContentLoaded'));
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.getAttribute('data-bf-theme')).toBe('light');
+
+    doc.body.style.backgroundColor = 'rgb(34, 34, 34)';
+    await until(() => host.getAttribute('data-bf-theme') === 'dark', 800);
+    doc.body.style.backgroundColor = 'rgb(255, 255, 255)';
+    await until(() => host.getAttribute('data-bf-theme') === 'light', 800);
+
+    controller.destroy();
+    doc.body.style.backgroundColor = 'rgb(34, 34, 34)';
+    await wait(150);
+    expect(host.getAttribute('data-bf-theme')).toBe('light');
   });
 });
