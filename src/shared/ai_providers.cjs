@@ -1,6 +1,6 @@
 // shared/ai_providers.cjs — 地址栏 AI 搜索支持的平台（纯数据 + 页面注入脚本）。
 //
-// 目前只接 DeepSeek 与豆包，默认 DeepSeek。UI、持久化与自动发送共用这一份定义，
+// 目前支持 DeepSeek、豆包与千问，默认 DeepSeek。UI、持久化与自动发送共用这一份定义，
 // 避免"界面显示一个、实际发去另一个"。
 'use strict';
 
@@ -86,6 +86,22 @@ const PROVIDERS = [
       sidebarSelector: '[data-testid="sidebar-skills"]',
     },
   },
+  {
+    id: 'qwen',
+    name: '千问',
+    color: '#615CED',
+    icon: '<img src="assets/ai-qwen.png" alt="" draggable="false">',
+    chatUrl: 'https://www.qianwen.com/',
+    chatPathPattern: '^/(?:$|chat/[^/]+/?$)',
+    inputSelectors: ['[role="textbox"][contenteditable="true"]', 'textarea'],
+    sendSelectors: ['button[aria-label="发送消息"]'],
+    // Slate 的页内 execCommand insertText 只改 DOM，不更新编辑器模型，发送按钮
+    // 始终禁用。这里交回主进程的 insertText（真实输入管线），让编辑器自己接住。
+    trustedInput: true,
+    // 千问未登录也允许匿名聊天，不能拿页面上的「登录」入口充当门禁。只有页面
+    // 真的弹出扫码登录框（或落到真正的登录路径/密码页）时，通用检测才返回登录态。
+    loginTip: '千问需要先登录：请登录后再点一次 AI 按钮发送',
+  },
 ];
 
 const BY_ID = new Map(PROVIDERS.map((p) => [p.id, p]));
@@ -149,6 +165,7 @@ function buildAutoSendScript(providerId, text, options) {
     loginSelectors: provider.loginSelectors || [],
     loginTexts: provider.loginTexts || [],
     promoDialogTexts: provider.promoDialogTexts || [],
+    trustedInput: !!provider.trustedInput,
     loginOnly: !!(options && options.loginOnly),
     loginProbeOnly: !!(options && options.loginProbeOnly),
   });
@@ -285,7 +302,19 @@ function buildAutoSendScript(providerId, text, options) {
       } catch (e) {}
     }
     function contentText() {
-      return isCE ? String(input.innerText || input.textContent || '') : String(input.value || '');
+      if (!isCE) return String(input.value || '');
+      // 编辑器会用 contenteditable=false 的子树画占位符/非用户控件，读回时必须
+      // 排除；Slate 等富文本还会把文本拆成多个行内节点，比较时不能依赖 innerText。
+      var copy = input.cloneNode(true);
+      var excluded = copy.querySelectorAll('[contenteditable="false"]');
+      for (var c = excluded.length - 1; c >= 0; c--) {
+        if (excluded[c].parentNode) excluded[c].parentNode.removeChild(excluded[c]);
+      }
+      return String(copy.textContent || '').replace(/\s+/g, '');
+    }
+    function matchesText() {
+      return isCE ? contentText() === String(cfg.text).replace(/\s+/g, '')
+        : contentText().trim() === cfg.text.trim();
     }
     var store = window.__aiBrowserAsk || (window.__aiBrowserAsk = {});
     var key = cfg.id + '\\u0000' + cfg.text;
@@ -299,18 +328,22 @@ function buildAutoSendScript(providerId, text, options) {
     // stayed forever, so re-injecting the identical prompt took the "already
     // filled" branch with an empty editor and never typed anything again.
     // A cache entry only describes a filled editor if that text is still there.
-    if (state && contentText().trim() !== cfg.text.trim()) {
+    if (state && !matchesText()) {
       delete store[key];
       state = null;
     }
     if (!state) {
-      var alreadyFilled = contentText().trim() === cfg.text.trim();
+      var alreadyFilled = matchesText();
       if (!alreadyFilled) {
         if (isCE) {
+          if (cfg.trustedInput) {
+            selectAllEditable();
+            return 'need_type';
+          }
           // contenteditable（tiptap/ProseMirror 等）尽量先在页内插入；失败则全选后交主进程可信输入
           selectAllEditable();
           try { document.execCommand('insertText', false, cfg.text); } catch (e) {}
-          if (contentText().trim() !== cfg.text.trim()) {
+          if (!matchesText()) {
             try { input.textContent = ''; } catch (e) {}
             selectAllEditable();
             return 'need_type';
@@ -326,7 +359,7 @@ function buildAutoSendScript(providerId, text, options) {
           } catch (e) {
             try { input.value = cfg.text; input.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
           }
-          if (contentText().trim() !== cfg.text.trim()) {
+          if (!matchesText()) {
             try { input.focus(); if (input.select) input.select(); } catch (e) {}
             return 'need_type';
           }
