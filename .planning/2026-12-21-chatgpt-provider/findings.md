@@ -180,3 +180,9 @@
   完成（安装版本与 a31e0d4 源码一致）。重装后只恢复用户原有 8 个标签（2–9），
   关闭全部测试标签，停掉本地测试服务器。回退后的 ChatGPT 页面加载正常
   （标题/textarea/agent UI 都在），但匿名发送限额未恢复，未再强试。
+- 01:05 尝试补完实机验证所需的登录：点 ChatGPT 顶栏“登录”成功打开
+  `#mobile-auth-dialog`（内含 Google/Apple/电话/邮件入口）。点“使用 Google
+  账户继续”跳到 `accounts.google.com/v3/signin/identifier?...`，要求输入 Google
+  邮箱或电话号码（`#identifierId` 空）——BFace 里没有可用的 Google 登录账号，
+  没有输入任何账号密码。已导航回 ChatGPT 根页并重新打开登录弹窗留在 tab7，
+  等用户登录后继续自动发送 → 监听 → 工具回传实测。

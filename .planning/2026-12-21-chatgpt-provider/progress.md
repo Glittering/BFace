@@ -39,3 +39,5 @@
 - 01:03 回退 commit `a31e0d4`；rebuild/verify/install 成功；恢复用户原 8 标签
   （2–9），清理测试标签与本地服务器。剩余：匿名 ChatGPT 限额恢复或登录后补
   自动发送→监听端到端实机验证。
+- 01:05 打开 ChatGPT 登录弹窗；Google 登录跳到 accounts.google.com 要求输入
+  邮箱，没有可用账号，未继续。已把 tab7 留在登录弹窗，等用户登录。
