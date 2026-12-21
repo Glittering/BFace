@@ -24,6 +24,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { JSDOM } from 'jsdom';
 // ⚠️ 顺序有意义：'electron' 的 mock 工厂在第一次有人 import electron 时执行，
 // 而 page_manager 顶层就 import 了 electron。electronMock 放前面，工厂才会在
 // 我们这个模块的绑定就绪之后跑。
@@ -6731,6 +6732,67 @@ describe('frame upload dispatch uncertainty — no second injection after lost a
       upload_completion: 'unverified',
       retry: 'verify_first',
     });
+  });
+});
+
+describe('frame upload trigger — capture every way the page opens its file picker', () => {
+  it('captures the input when a menu item calls HTMLInputElement.showPicker()', async () => {
+    const tid = pm.newTab('https://upload-showpicker.example/');
+    const view = pm.tabs.get(tid);
+    view.webContents.mainFrame = { framesInSubtree: [] };
+    vi.spyOn(pm, '_owningFrameFor').mockResolvedValue(null);
+
+    const dom = new JSDOM(
+      '<!doctype html><body><div role="menuitem" data-ai-id="bface-attachment-option">上传图片</div></body>',
+      { runScripts: 'outside-only' }
+    );
+    const w = dom.window;
+    const doc = w.document;
+    // JSDOM lacks DataTransfer/FileList assignment; this is all the script needs
+    // to attach the File and dispatch change on the captured input.
+    w.DataTransfer = class {
+      constructor() {
+        this.files = [];
+        this.items = { add: (file) => this.files.push(file) };
+      }
+    };
+    Object.defineProperty(w.HTMLInputElement.prototype, 'files', {
+      configurable: true,
+      get() { return this.__files || []; },
+      set(value) { this.__files = value; },
+    });
+    let nativePickerCalls = 0;
+    w.HTMLInputElement.prototype.showPicker = function () { nativePickerCalls += 1; };
+    let made = 0;
+    let changes = 0;
+    doc.querySelector('[data-ai-id="bface-attachment-option"]').addEventListener('click', () => {
+      const input = doc.createElement('input');
+      input.type = 'file';
+      doc.body.appendChild(input);
+      made += 1;
+      input.showPicker();
+    });
+    doc.body.addEventListener('change', (event) => {
+      if (event.target && event.target.type === 'file') changes += 1;
+    });
+
+    vi.spyOn(pm, 'evaluate')
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(async (js) => w.eval(js));
+
+    const result = await pm._uploadViaFrameJs(
+      view,
+      '[data-ai-id="bface-attachment-option"]',
+      path.join(process.cwd(), 'package.json'),
+      tid
+    );
+
+    expect(result).toMatchObject({ success: true, method: 'frame-file-inject', resolved_by: 'click' });
+    expect(made).toBe(1);
+    expect(nativePickerCalls).toBe(0);
+    expect(changes).toBe(1);
+    expect(doc.querySelector('input[type=file]').files).toHaveLength(1);
+    expect(doc.querySelector('input[type=file]').files[0].name).toBe('package.json');
   });
 });
 
