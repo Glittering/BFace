@@ -448,6 +448,12 @@ function buildAutoSendScript(providerId, text, options) {
           }
         }
       }
+      // Electron 的 insertText 只把文字写进受控 textarea；React 的 input 状态
+      // 还欠一次失焦提交。没有它，按钮即使看似启用，submit 仍会用旧状态
+      // 提交到站点根路径得到 400 Bad Request（ChatGPT 实测）。
+      if (alreadyFilled && cfg.trustedInput && !isCE) {
+        try { input.blur(); } catch (e) {}
+      }
       store[key] = { filledAt: Date.now() };
       return 'filled';
     }
