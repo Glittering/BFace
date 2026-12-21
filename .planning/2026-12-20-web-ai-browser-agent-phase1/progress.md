@@ -373,3 +373,28 @@
   停监听/关电脑操作，标签回到 about:blank，9229 已关。
 - 安装版从 app 内启动 helper list：accessibility/screen_recording 均 true。
 - 收尾：停监听、computer_off，9229 关闭；最终源码 npm start pid 94589 在 about:blank。
+
+### Phase 23：DeepSeek Web AI（2026-12-21 中午）
+- 用户要求把 DeepSeek 也接入豆包同一套页内监听/工具链，并调试好。
+- 现状：DeepSeek 只有地址栏 AI 发送配置，没有 agentReply / agentUi；已打开其现有
+  `/a/chat/s/<uuid>` 会话做 DOM 侦察。`.ds-message` 无 data-message-id，需要用
+  DOM 节点稳定标记/位置指纹；助手正文是 `.ds-assistant-message-main-content`。
+- 下一步查输入、发送按钮、流式结束信号、header 锚点，然后落 provider 配置和测试。
+- 完成：
+  - DeepSeek 的 `chatPathPattern` 限定 `/` 与 `/a/chat/s/<id>`，登录路由 `/sign_in` 明确
+    返回 login_required；不会把其它 DeepSeek 页面当聊天页。
+  - provider 增加 DeepSeek `agentReply`：`.ds-message` / `.ds-assistant-message-main-content`；
+    消息无原生 id → 按 document/path 作用域 WeakMap 稳定打标，SPA 换对话重置序列并用 path
+    前缀，避免旧 id 碰撞（同 URL reload 顺序相同仍可对齐）。
+  - DeepSeek 生成中识别：主发送按钮的 `.ds-loading` 或启用态方形 stop icon；生成结束前
+    不消费助手消息，避免半截 JSON 当指令。
+  - 顶栏控件挂在 `._2be88ba` 第一个 `.the-header` 后，实际截图确认 BFace 按钮在标题组
+    与右侧分享/新对话按钮之间，不覆盖按钮；控件由 preload 挂载，按钮点击/面板开关由 UI 单测覆盖。
+  - 真实 DeepSeek 端到端：根路径点注入后自动发送提示词并变成 `/a/chat/s/<id>`，授权和
+    listening 保持；shell 测试 `steps=2/toolCalls=1`，stdout `DS_DEEPSEEK_OK`，final 正确；
+    computer list `steps=4/toolCalls=2`，screenshot `steps=6/toolCalls=3`，
+    `screenshot_attached:true`，DeepSeek 能描述注入的系统截图。
+  - 真实对话切换（SPA/导航到另一对话）后状态： listening true / injected false /
+    systemEnabled false / computerEnabled false / status 已切换对话；旧上下文工具不执行。
+  - 全量 159 files / **2691 tests** 通过；构建 dmg 143.3MB、安装和 verify_build 全绿。
+  - 收尾停监听/关权限，about:blank，9229 关闭，恢复 DeepSeek Harness 前台。

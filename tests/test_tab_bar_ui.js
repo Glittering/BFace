@@ -298,8 +298,8 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(card.querySelector('.ai-opt[data-agent]')).toBeNull();
     expect(card.querySelector('.ai-sep')).toBeNull();
     expect(card.textContent).not.toContain('操作浏览器');
-    expect(deep.querySelector('.ai-cap').textContent).toBe('不支持监听');
-    expect(deep.querySelector('.ai-cap').classList.contains('is-listen')).toBe(false);
+    expect(deep.querySelector('.ai-cap').textContent).toBe('支持监听');
+    expect(deep.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(db.querySelector('.ai-cap').textContent).toBe('支持监听');
     expect(db.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(deep.classList.contains('is-on')).toBe(true);

@@ -315,4 +315,40 @@ describe('豆包标题栏内 BFace 控件', () => {
     );
     controller.destroy();
   });
+
+  it('UI-10 DeepSeek 顶栏使用自己的锚点：按钮留在 header 内、在标题组与右侧按钮之间', async () => {
+    const dsHeader = (
+      '<div class="_2be88ba">' +
+        '<div class="the-header"><div class="_9fcbeda">对话标题</div></div>' +
+        '<div class="the-header">移动端占位</div>' +
+        '<div role="button" class="ds-button ds-button--primary">新对话</div>' +
+      '</div>'
+    );
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + dsHeader + '</body>', {
+      url: 'https://chat.deepseek.com/a/chat/s/abc', runScripts: 'dangerously',
+    });
+    const doc = dom.window.document;
+    const controller = ui.installAiAgentUi({ win: dom.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') doc.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.parentElement.className).toBe('_2be88ba');
+    expect(host.previousElementSibling.className).toBe('the-header');
+    expect(host.nextElementSibling.className).toBe('the-header');
+    expect(host.nextElementSibling.nextElementSibling.classList.contains('ds-button--primary')).toBe(true);
+    expect(host.shadowRoot).toBeNull();
+    controller.destroy();
+
+    const login = new JSDOM('<body>' + dsHeader + '</body>', {
+      url: 'https://chat.deepseek.com/sign_in', runScripts: 'dangerously',
+    });
+    const loginController = ui.installAiAgentUi({
+      win: login.window, doc: login.window.document, ipc: fake.ipc,
+    });
+    expect(loginController).toBeTruthy(); // host observer is installed per chat host, mount is per chat URL
+    await wait(100);
+    expect(login.window.document.getElementById(ui.HOST_ID)).toBeNull();
+    loginController.destroy();
+  });
 });

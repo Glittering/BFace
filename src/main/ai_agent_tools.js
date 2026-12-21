@@ -18,19 +18,53 @@ function replyListScript(reply) {
   const cfg = JSON.stringify(reply || {});
   return `/*bface-agent-replies*/ (() => {
     const cfg = ${cfg};
+    // DeepSeek has no message ids in its DOM. Keep a per-document WeakMap so a
+    // mounted DOM node keeps the same id while its text streams; both the
+    // assistant reader and the conversation-anchor reader call this on every
+    // message in DOM order, so they observe the same identities.
+    const pagePath = location.pathname || '';
+    if (window.__bfaceMessageIdsPath !== pagePath) {
+      window.__bfaceMessageIdsPath = pagePath;
+      window.__bfaceMessageIds = new WeakMap();
+      window.__bfaceMessageSeq = 0;
+    }
+    window.__bfaceMessageIds = window.__bfaceMessageIds || new WeakMap();
+    window.__bfaceMessageSeq = window.__bfaceMessageSeq || 0;
+    function stampedId(node) {
+      let id = window.__bfaceMessageIds.get(node);
+      if (!id) {
+        window.__bfaceMessageSeq += 1;
+        id = 'bface-ds:' + pagePath + ':' + window.__bfaceMessageSeq;
+        window.__bfaceMessageIds.set(node, id);
+      }
+      return id;
+    }
+    if (cfg.idMode === 'stamp') {
+      const all = document.querySelectorAll(cfg.allMessages || cfg.message);
+      for (let i = 0; i < all.length; i++) stampedId(all[i]);
+    }
+    const generating = cfg.generating ? !!document.querySelector(cfg.generating) : false;
     const nodes = document.querySelectorAll(cfg.message);
     const out = [];
     for (let i = 0; i < nodes.length; i++) {
       const message = nodes[i];
-      const idEl = (message.matches && message.matches(cfg.id)) ? message : message.querySelector(cfg.id);
+      if (cfg.assistant && !message.querySelector(cfg.assistant)) continue;
+      let id = '';
+      if (cfg.idMode === 'stamp') id = stampedId(message);
+      else if (cfg.id) {
+        const idEl = (message.matches && message.matches(cfg.id)) ? message : message.querySelector(cfg.id);
+        id = idEl ? (idEl.getAttribute('data-message-id') || '') : '';
+      }
       const text = Array.from(message.querySelectorAll(cfg.text))
         .map((el) => (el.innerText || el.textContent || ''))
         .filter(Boolean)
         .join('\\n');
       out.push({
-        id: idEl ? (idEl.getAttribute('data-message-id') || '') : '',
+        id,
         text,
-        streaming: (message.getAttribute && message.getAttribute('data-streaming') === 'true') || !!message.querySelector(cfg.streaming),
+        streaming: generating
+          || (message.getAttribute && message.getAttribute('data-streaming') === 'true')
+          || (cfg.streaming ? !!message.querySelector(cfg.streaming) : false),
       });
     }
     // A long conversation can contain hundreds of assistant messages. Only
@@ -57,6 +91,30 @@ export async function readAgentMessageIds(pageManager, tabId, provider) {
   if (!wc) return null;
   if (!aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) return null;
   try {
+    const cfg = provider && provider.agentReply || {};
+    if (cfg.idMode === 'stamp') {
+      const ids = await wc.executeJavaScript(`/*bface-agent-message-ids*/ (() => {
+        const pagePath = location.pathname || '';
+        if (window.__bfaceMessageIdsPath !== pagePath) {
+          window.__bfaceMessageIdsPath = pagePath;
+          window.__bfaceMessageIds = new WeakMap();
+          window.__bfaceMessageSeq = 0;
+        }
+        window.__bfaceMessageIds = window.__bfaceMessageIds || new WeakMap();
+        window.__bfaceMessageSeq = window.__bfaceMessageSeq || 0;
+        const all = document.querySelectorAll(${JSON.stringify(cfg.allMessages || cfg.message || '')});
+        return Array.from(all).map((node) => {
+          let id = window.__bfaceMessageIds.get(node);
+          if (!id) {
+            window.__bfaceMessageSeq += 1;
+            id = 'bface-ds:' + pagePath + ':' + window.__bfaceMessageSeq;
+            window.__bfaceMessageIds.set(node, id);
+          }
+          return id;
+        });
+      })()`);
+      return Array.isArray(ids) ? ids : null;
+    }
     const ids = await wc.executeJavaScript(`/*bface-agent-message-ids*/ (() => Array.from(document.querySelectorAll('[data-message-id]'))
       .map((el) => el.getAttribute('data-message-id'))
       .filter(Boolean))()`);
@@ -77,10 +135,12 @@ export async function readAgentUserTexts(pageManager, tabId, provider) {
   if (!aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) return null;
   const selector = provider && provider.agentReply && provider.agentReply.userMessage
     || '[data-message-role="user"]';
+  const assistant = provider && provider.agentReply && provider.agentReply.assistant;
   try {
     const rows = await wc.executeJavaScript(
-      `(() => Array.from(document.querySelectorAll(${JSON.stringify(selector)})).slice(-2)`
-      + `.map((node) => String((node && (node.innerText || node.textContent)) || '')))()`
+      `(() => Array.from(document.querySelectorAll(${JSON.stringify(selector)}))`
+      + (assistant ? `.filter((node) => !node.querySelector(${JSON.stringify(assistant)}))` : '')
+      + `.slice(-2).map((node) => String((node && (node.innerText || node.textContent)) || '')))()`
     );
     return Array.isArray(rows) ? rows : null;
   } catch (_) {

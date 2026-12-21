@@ -183,6 +183,15 @@ Phase 15 (complete)
 - [x] 复查最终 diff 与文档；提交并推送
 - **Status:** complete
 
+### Phase 23: DeepSeek Web AI 接入
+- [x] 摸清 DeepSeek 登录态、输入/发送、消息 DOM、流式状态与 URL 结构
+- [x] 配好 provider 的 agentReply / agentUi，必要处支持无 data-message-id 的消息身份
+- [x] 接上页内控件、注入、监听、回填，修复站点差异
+- [x] 单测 + 全量测试；构建安装
+- [x] 真实 DeepSeek 端到端：注入/监听/工具调用/final
+- [x] 复查 diff、文档并提交推送
+- **Status:** complete
+
 ## Key Questions
 1. 两个站点的回复 DOM、流式完成信号、登录/拦截是否可可靠识别？
 2. 模型是否稳定只按协议输出一次工具调用，并把工具结果当数据继续？

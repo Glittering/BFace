@@ -22,9 +22,10 @@ function mkProvider(id) {
 
 function makeFakePage({ url, statuses, tabId = 1, cookies }) {
   let idx = 0;
+  let currentUrl = url;
   const calls = { navigate: [], eval: [], input: [], typed: [], focus: 0, emulatedFocus: [] };
   const wc = {
-    getURL: () => url,
+    getURL: () => currentUrl,
     isDestroyed: () => false,
     focus: () => { calls.focus++; },
     executeJavaScript: async (js) => {
@@ -43,6 +44,7 @@ function makeFakePage({ url, statuses, tabId = 1, cookies }) {
     _emulatePageFocus: (id) => { calls.emulatedFocus.push(id); return true; },
     navigate: async (u, tid) => {
       calls.navigate.push([u, tid]);
+      currentUrl = u;
       return { ok: true };
     },
   };
@@ -64,7 +66,7 @@ describe('AI 搜索平台定义', () => {
     expect(db.name).toBe('豆包');
     expect(db.chatUrl).toBe('https://www.doubao.com/chat/');
     expect(list.find((p) => p.id === 'doubao').agent).toBe(true);
-    expect(list.find((p) => p.id === 'deepseek').agent).toBe(false);
+    expect(list.find((p) => p.id === 'deepseek').agent).toBe(true);
     expect(db.icon).toContain('<img');
     expect(db.icon).toContain('assets/ai-doubao.png');
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -84,7 +86,9 @@ describe('AI 搜索平台定义', () => {
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/38461267546740482')?.id).toBe('doubao');
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat/')?.id).toBe('doubao');
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/chat')?.id).toBe('doubao');
-    expect(ai.getAgentProviderForUrl('https://chat.deepseek.com/')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://chat.deepseek.com/')?.id).toBe('deepseek');
+    expect(ai.getAgentProviderForUrl('https://chat.deepseek.com/a/chat/s/abc')?.id).toBe('deepseek');
+    expect(ai.getAgentProviderForUrl('https://chat.deepseek.com/sign_in')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://example.com/chat/')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://www.doubao.com/')).toBeNull();
     expect(ai.isProviderChatUrl('https://www.doubao.com/chat/abc', ai.getAiProvider('doubao'))).toBe(true);
@@ -785,5 +789,22 @@ describe('自动发送编排（askAi）', () => {
     });
     expect(rMoved).toEqual({ ok: false, error: 'navigated_away' });
     expect(moved.calls.input).toHaveLength(0);
+  });
+
+  it('AI-33 DeepSeek 的登录路由直接报 login_required，不在登录页执行填表/发送脚本', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://chat.deepseek.com/sign_in',
+      statuses: ['filled'],
+    });
+    const r = await sendAiPrompt({
+      pageManager,
+      provider: mkProvider('deepseek'),
+      tabId: 1,
+      text: '你好',
+      wait: async () => {},
+    });
+    expect(r).toEqual({ ok: false, error: 'login_required' });
+    expect(calls.eval).toHaveLength(0);
+    expect(calls.input).toHaveLength(0);
   });
 });
