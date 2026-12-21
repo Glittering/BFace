@@ -416,6 +416,32 @@ describe('豆包标题栏内 BFace 控件', () => {
     loginController.destroy();
   });
 
+  it('UI-10b 千问顶栏在弹性占位与右侧操作组之间挂载，侧栏的同名占位不参与', async () => {
+    const qwenHeader = (
+      '<aside><div class="h-12"><div class="min-w-4">侧栏</div></div></aside>' +
+      '<div class="flex h-12 shrink-0 items-center">' +
+        '<div class="flex flex-1 h-12 relative items-center justify-between">' +
+          '<div class="font-bold">千问</div>' +
+          '<div class="min-w-4 flex-1"></div>' +
+          '<div class="flex items-center gap-2"><button aria-label="分享"></button></div>' +
+        '</div>' +
+      '</div>'
+    );
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + qwenHeader + '</body>', {
+      url: 'https://www.qianwen.com/chat/a92e39d0', runScripts: 'dangerously',
+    });
+    const doc = dom.window.document;
+    const controller = ui.installAiAgentUi({ win: dom.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') doc.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.parentElement.classList.contains('flex-1')).toBe(true);
+    expect(host.previousElementSibling.classList.contains('min-w-4')).toBe(true);
+    expect(host.nextElementSibling.classList.contains('items-center')).toBe(true);
+    controller.destroy();
+  });
+
   it('UI-11 右侧触发器展开后向左收进视口，重复开关不累计偏移', () => {
     const { dom, mounted } = makeGeometryUi();
     const { trigger, panel } = mounted.elements;

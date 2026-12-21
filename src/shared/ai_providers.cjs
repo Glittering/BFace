@@ -101,6 +101,27 @@ const PROVIDERS = [
     // 千问未登录也允许匿名聊天，不能拿页面上的「登录」入口充当门禁。只有页面
     // 真的弹出扫码登录框（或落到真正的登录路径/密码页）时，通用检测才返回登录态。
     loginTip: '千问需要先登录：请登录后再点一次 AI 按钮发送',
+    agentReply: {
+      message: '.chat-round',
+      userMessage: '.chat-question-wrap',
+      assistant: '.chat-answers-card-wrap',
+      allMessages: '.chat-round',
+      // 正文在 .qk-md-text，代码块在 pre（行号是 pre 里的 .linenumber 装饰）。
+      // 不能读 .qk-markdown 整体：它还把代码块语言标签、复制/编辑按钮和推荐
+      // 追问混进 innerText，严格 JSON 解析会被这些页面装饰打断。
+      text: '.qk-md-text, pre',
+      textExclude: ['.linenumber'],
+      idMode: 'stamp',
+      // 「停止回答」在作答末段就消失，但正文仍在流式输出；最终的 complete
+      // 标记才会落在两个 markdown 节点的 class 上。
+      generating: 'button[aria-label="停止回答"], .qk-markdown:not(.qk-markdown-complete)',
+    },
+    agentUi: {
+      // 顶栏中间是 .min-w-4 弹性占位；把控件插在它和右侧操作组之间。
+      headerSelector: 'div.h-12',
+      headerAnchorSelectors: ['.min-w-4'],
+      sidebarSelector: 'aside',
+    },
   },
 ];
 
