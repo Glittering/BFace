@@ -1,0 +1,466 @@
+{
+  "mode": "hidden",
+  "rounds": 1,
+  "durationMs": 12000,
+  "results": [
+    {
+      "mode": "hidden",
+      "round": 1,
+      "durationMs": 12000,
+      "phaseRates": {
+        "gameWithStaticForeground": {
+          "mean": 2.29,
+          "median": 2.285341168788769,
+          "p10": 2.285341168788769,
+          "p90": 2.285341168788769,
+          "min": 2.285341168788769,
+          "max": 2.285341168788769
+        },
+        "gameWithCanvasForeground": {
+          "mean": 31.67,
+          "median": 3.2331070158422244,
+          "p10": 3.2331070158422244,
+          "p90": 3.2331070158422244,
+          "min": 3.2331070158422244,
+          "max": 60.10396361273555
+        },
+        "activeCanvas": {
+          "mean": 31.67,
+          "median": 3.2331070158422244,
+          "p10": 3.2331070158422244,
+          "p90": 3.2331070158422244,
+          "min": 3.2331070158422244,
+          "max": 60.10396361273555
+        }
+      },
+      "startAt": "2026-12-22T12:18:56.586Z",
+      "samples": [
+        {
+          "elapsedMs": 0,
+          "activeIndex": 0,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 47,
+              "ticks250": 9,
+              "fetchOk": 4,
+              "fetchErr": 0,
+              "wsMessages": 7
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 123,
+              "ticks50": 39,
+              "ticks250": 7,
+              "fetchOk": 3,
+              "fetchErr": 0,
+              "wsMessages": 6
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 99,
+              "ticks50": 32,
+              "ticks250": 6,
+              "fetchOk": 3,
+              "fetchErr": 0,
+              "wsMessages": 5
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 24,
+              "ticks250": 4,
+              "fetchOk": 2,
+              "fetchErr": 0,
+              "wsMessages": 4
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 16,
+              "ticks250": 3,
+              "fetchOk": 1,
+              "fetchErr": 0,
+              "wsMessages": 2
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 8,
+              "ticks250": 1,
+              "fetchOk": 0,
+              "fetchErr": 0,
+              "wsMessages": 1
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 50.2,
+          "rssMB": 1052.3
+        },
+        {
+          "elapsedMs": 3063,
+          "activeIndex": 0,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 108,
+              "ticks250": 21,
+              "fetchOk": 10,
+              "fetchErr": 0,
+              "wsMessages": 18
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 131,
+              "ticks50": 101,
+              "ticks250": 20,
+              "fetchOk": 10,
+              "fetchErr": 0,
+              "wsMessages": 16
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 106,
+              "ticks50": 93,
+              "ticks250": 18,
+              "fetchOk": 9,
+              "fetchErr": 0,
+              "wsMessages": 15
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 85,
+              "ticks250": 17,
+              "fetchOk": 8,
+              "fetchErr": 0,
+              "wsMessages": 14
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 77,
+              "ticks250": 15,
+              "fetchOk": 7,
+              "fetchErr": 0,
+              "wsMessages": 12
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 69,
+              "ticks250": 13,
+              "fetchOk": 6,
+              "fetchErr": 0,
+              "wsMessages": 11
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 6.7,
+          "rssMB": 1055.8
+        },
+        {
+          "elapsedMs": 6156,
+          "activeIndex": 1,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 170,
+              "ticks250": 34,
+              "fetchOk": 17,
+              "fetchErr": 0,
+              "wsMessages": 28
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 141,
+              "ticks50": 163,
+              "ticks250": 32,
+              "fetchOk": 16,
+              "fetchErr": 0,
+              "wsMessages": 27
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 116,
+              "ticks50": 155,
+              "ticks250": 31,
+              "fetchOk": 15,
+              "fetchErr": 0,
+              "wsMessages": 25
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 147,
+              "ticks250": 29,
+              "fetchOk": 14,
+              "fetchErr": 0,
+              "wsMessages": 24
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 139,
+              "ticks250": 27,
+              "fetchOk": 13,
+              "fetchErr": 0,
+              "wsMessages": 23
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 131,
+              "ticks250": 26,
+              "fetchOk": 13,
+              "fetchErr": 0,
+              "wsMessages": 21
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 9.2,
+          "rssMB": 1045.9
+        },
+        {
+          "elapsedMs": 9234,
+          "activeIndex": 1,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 232,
+              "ticks250": 46,
+              "fetchOk": 23,
+              "fetchErr": 0,
+              "wsMessages": 38
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 326,
+              "ticks50": 224,
+              "ticks250": 44,
+              "fetchOk": 22,
+              "fetchErr": 0,
+              "wsMessages": 37
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 301,
+              "ticks50": 216,
+              "ticks250": 43,
+              "fetchOk": 21,
+              "fetchErr": 0,
+              "wsMessages": 36
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 208,
+              "ticks250": 41,
+              "fetchOk": 20,
+              "fetchErr": 0,
+              "wsMessages": 34
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 200,
+              "ticks250": 40,
+              "fetchOk": 20,
+              "fetchErr": 0,
+              "wsMessages": 33
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 193,
+              "ticks250": 38,
+              "fetchOk": 19,
+              "fetchErr": 0,
+              "wsMessages": 32
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 32.3,
+          "rssMB": 1047.7
+        }
+      ],
+      "perPage": [
+        {
+          "id": 0,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 241,
+          "ticks250Delta": 48,
+          "fetchOkDelta": 24,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 40,
+          "statePreserved": true
+        },
+        {
+          "id": 1,
+          "visibility": "visible",
+          "rafDelta": 370,
+          "rafFps": 30.83,
+          "intervalFps": {
+            "mean": 21.98,
+            "median": 3.2331070158422244,
+            "p10": 2.611818478615736,
+            "p90": 3.2331070158422244,
+            "min": 2.611818478615736,
+            "max": 60.10396361273555
+          },
+          "ticks50Delta": 241,
+          "ticks250Delta": 49,
+          "fetchOkDelta": 25,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 40,
+          "statePreserved": true
+        },
+        {
+          "id": 2,
+          "visibility": "visible",
+          "rafDelta": 369,
+          "rafFps": 30.75,
+          "intervalFps": {
+            "mean": 21.87,
+            "median": 3.2331070158422244,
+            "p10": 2.285341168788769,
+            "p90": 3.2331070158422244,
+            "min": 2.285341168788769,
+            "max": 60.10396361273555
+          },
+          "ticks50Delta": 240,
+          "ticks250Delta": 48,
+          "fetchOkDelta": 24,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 40,
+          "statePreserved": true
+        },
+        {
+          "id": 3,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 240,
+          "ticks250Delta": 48,
+          "fetchOkDelta": 24,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 39,
+          "statePreserved": true
+        },
+        {
+          "id": 4,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 240,
+          "ticks250Delta": 48,
+          "fetchOkDelta": 24,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 40,
+          "statePreserved": true
+        },
+        {
+          "id": 5,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 240,
+          "ticks250Delta": 48,
+          "fetchOkDelta": 24,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 40,
+          "statePreserved": true
+        }
+      ],
+      "agent": {
+        "targetIndex": 2,
+        "screenshotMs": 57,
+        "inputMs": 2,
+        "shotBytes": 16725,
+        "inputOk": true,
+        "targetRafAdvanced": true,
+        "restoredPage": 1,
+        "restoredStateAlive": true,
+        "focusUnchanged": true
+      },
+      "cpuRss": {
+        "min": 6.7,
+        "max": 50.2,
+        "avg": 24.6,
+        "rssAvgMB": 1050.4,
+        "processAvg": 12
+      }
+    }
+  ],
+  "completedAt": "2026-12-22T12:19:08.587Z"
+}

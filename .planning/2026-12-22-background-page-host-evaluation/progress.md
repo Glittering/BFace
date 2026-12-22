@@ -255,3 +255,17 @@ C 的后台执行与图形渲染能力已获得三轮稳定性证据；但单窗
 计划：a-adaptive-scheduling-plan.md
 
 按用户最新目标，不再追求后台页面持续 60 FPS。保留单一主窗口 + 多 WebContentsView；前台页面保持 60 FPS，后台允许降频，但普通 JS/网络/WebSocket 不应整体停止；Agent 需要操作时恢复目标页面的活动状态。计划先验证当前隐藏策略、backgroundThrottling、下层可见 View 与 z-order、Agent 激活恢复，再决定是否实现。当前仍未修改生产代码。
+
+## 2026-12-22 A 动态后台调度短时试跑
+
+新增测试脚本：`e2e/background_host_a_adaptive_probe.cjs`
+试跑结果：`a-adaptive-scheduling-results.md`
+原始 JSON：`evidence/A-adaptive/`
+
+- 对照当前 hidden、后台 `backgroundThrottling=true`、后台 View `setVisible(true)` 且位于 backdrop 下方三种模式。
+- hidden：静态前台时后台 Game 约 2.3 FPS，Canvas 前台时约 60 FPS；50ms timer 约 20Hz，Fetch/WebSocket 持续；Agent 激活截图约 57ms、输入回读约 2ms。
+- underlay：后台 Game 在静态前台下也约 60 FPS，CPU pilot 平均约 34.3%；没有得到 20–30 FPS 中间档，作为省电策略排除。View 顺序检查通过，但主窗口 `capturePage()` 返回 0 字节，真实屏幕像素和鼠标 hit-test 尚未验收。
+- throttled：后台 rAF 停止；50ms/250ms timer 与 500ms Fetch 都降到约 1Hz，WebSocket 消息仍持续。不能作为通用默认策略。
+- Agent 按需激活：三种模式短时测得首张页面截图约 41–57ms、输入回读约 1–2ms。
+- 曾启动 3×120 秒 hidden 长测；约一分钟后测试窗口失去 macOS 前台焦点。为避免反复抢用户焦点，停止该轮，未计入通过。故长时验收仍未完成。
+- 当前决策：保留 A hidden 默认；排除 underlay 和全局 backgroundThrottling=true；保留 Agent 按需激活方向。无生产代码修改。

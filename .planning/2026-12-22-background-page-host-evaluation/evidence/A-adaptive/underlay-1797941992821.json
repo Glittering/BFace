@@ -1,0 +1,679 @@
+{
+  "mode": "underlay",
+  "rounds": 1,
+  "durationMs": 20000,
+  "results": [
+    {
+      "mode": "underlay",
+      "round": 1,
+      "durationMs": 20000,
+      "phaseRates": {
+        "gameWithStaticForeground": {
+          "mean": 61.77,
+          "median": 61.250805931657,
+          "p10": 61.20466321243523,
+          "p90": 61.250805931657,
+          "min": 61.20466321243523,
+          "max": 62.84241057041572
+        },
+        "gameWithCanvasForeground": {
+          "mean": 60.35,
+          "median": 60.34204582123265,
+          "p10": 60.34204582123265,
+          "p90": 60.34204582123265,
+          "min": 60.34204582123265,
+          "max": 60.35042180402336
+        },
+        "activeCanvas": {
+          "mean": 60.35,
+          "median": 60.34204582123265,
+          "p10": 60.34204582123265,
+          "p90": 60.34204582123265,
+          "min": 60.34204582123265,
+          "max": 60.35042180402336
+        }
+      },
+      "startAt": "2026-12-22T12:19:32.821Z",
+      "samples": [
+        {
+          "elapsedMs": 0,
+          "activeIndex": 0,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 47,
+              "ticks250": 9,
+              "fetchOk": 4,
+              "fetchErr": 0,
+              "wsMessages": 7
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 121,
+              "ticks50": 39,
+              "ticks250": 7,
+              "fetchOk": 3,
+              "fetchErr": 0,
+              "wsMessages": 6
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 98,
+              "ticks50": 32,
+              "ticks250": 6,
+              "fetchOk": 3,
+              "fetchErr": 0,
+              "wsMessages": 5
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 24,
+              "ticks250": 4,
+              "fetchOk": 2,
+              "fetchErr": 0,
+              "wsMessages": 4
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 16,
+              "ticks250": 3,
+              "fetchOk": 1,
+              "fetchErr": 0,
+              "wsMessages": 2
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 8,
+              "ticks250": 1,
+              "fetchOk": 0,
+              "fetchErr": 0,
+              "wsMessages": 1
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 39,
+          "rssMB": 1051.1
+        },
+        {
+          "elapsedMs": 3088,
+          "activeIndex": 0,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 108,
+              "ticks250": 21,
+              "fetchOk": 10,
+              "fetchErr": 0,
+              "wsMessages": 18
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 311,
+              "ticks50": 101,
+              "ticks250": 20,
+              "fetchOk": 10,
+              "fetchErr": 0,
+              "wsMessages": 16
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 287,
+              "ticks50": 93,
+              "ticks250": 18,
+              "fetchOk": 9,
+              "fetchErr": 0,
+              "wsMessages": 15
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 86,
+              "ticks250": 17,
+              "fetchOk": 8,
+              "fetchErr": 0,
+              "wsMessages": 14
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 78,
+              "ticks250": 15,
+              "fetchOk": 7,
+              "fetchErr": 0,
+              "wsMessages": 12
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 70,
+              "ticks250": 14,
+              "fetchOk": 7,
+              "fetchErr": 0,
+              "wsMessages": 11
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 32.5,
+          "rssMB": 1054.8
+        },
+        {
+          "elapsedMs": 6191,
+          "activeIndex": 0,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 170,
+              "ticks250": 34,
+              "fetchOk": 17,
+              "fetchErr": 0,
+              "wsMessages": 28
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 505,
+              "ticks50": 163,
+              "ticks250": 32,
+              "fetchOk": 16,
+              "fetchErr": 0,
+              "wsMessages": 27
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 482,
+              "ticks50": 155,
+              "ticks250": 31,
+              "fetchOk": 15,
+              "fetchErr": 0,
+              "wsMessages": 25
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 148,
+              "ticks250": 29,
+              "fetchOk": 14,
+              "fetchErr": 0,
+              "wsMessages": 24
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 140,
+              "ticks250": 28,
+              "fetchOk": 14,
+              "fetchErr": 0,
+              "wsMessages": 23
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 132,
+              "ticks250": 26,
+              "fetchOk": 13,
+              "fetchErr": 0,
+              "wsMessages": 21
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 40.5,
+          "rssMB": 1045.3
+        },
+        {
+          "elapsedMs": 9293,
+          "activeIndex": 0,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 233,
+              "ticks250": 46,
+              "fetchOk": 23,
+              "fetchErr": 0,
+              "wsMessages": 38
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 695,
+              "ticks50": 225,
+              "ticks250": 45,
+              "fetchOk": 22,
+              "fetchErr": 0,
+              "wsMessages": 37
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 672,
+              "ticks50": 217,
+              "ticks250": 43,
+              "fetchOk": 21,
+              "fetchErr": 0,
+              "wsMessages": 36
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 210,
+              "ticks250": 42,
+              "fetchOk": 21,
+              "fetchErr": 0,
+              "wsMessages": 34
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 202,
+              "ticks250": 40,
+              "fetchOk": 20,
+              "fetchErr": 0,
+              "wsMessages": 33
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 194,
+              "ticks250": 38,
+              "fetchOk": 19,
+              "fetchErr": 0,
+              "wsMessages": 32
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 29.7,
+          "rssMB": 1049.1
+        },
+        {
+          "elapsedMs": 12399,
+          "activeIndex": 1,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 295,
+              "ticks250": 59,
+              "fetchOk": 29,
+              "fetchErr": 0,
+              "wsMessages": 48
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 884,
+              "ticks50": 287,
+              "ticks250": 57,
+              "fetchOk": 28,
+              "fetchErr": 0,
+              "wsMessages": 47
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 861,
+              "ticks50": 280,
+              "ticks250": 56,
+              "fetchOk": 27,
+              "fetchErr": 0,
+              "wsMessages": 46
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 272,
+              "ticks250": 54,
+              "fetchOk": 27,
+              "fetchErr": 0,
+              "wsMessages": 45
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 264,
+              "ticks250": 52,
+              "fetchOk": 26,
+              "fetchErr": 0,
+              "wsMessages": 43
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 256,
+              "ticks250": 51,
+              "fetchOk": 25,
+              "fetchErr": 0,
+              "wsMessages": 42
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 31.4,
+          "rssMB": 1048.8
+        },
+        {
+          "elapsedMs": 15481,
+          "activeIndex": 1,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 356,
+              "ticks250": 71,
+              "fetchOk": 35,
+              "fetchErr": 0,
+              "wsMessages": 59
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 1070,
+              "ticks50": 349,
+              "ticks250": 69,
+              "fetchOk": 34,
+              "fetchErr": 0,
+              "wsMessages": 57
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 1047,
+              "ticks50": 341,
+              "ticks250": 68,
+              "fetchOk": 34,
+              "fetchErr": 0,
+              "wsMessages": 56
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 333,
+              "ticks250": 66,
+              "fetchOk": 33,
+              "fetchErr": 0,
+              "wsMessages": 55
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 326,
+              "ticks250": 65,
+              "fetchOk": 32,
+              "fetchErr": 0,
+              "wsMessages": 53
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 318,
+              "ticks250": 63,
+              "fetchOk": 31,
+              "fetchErr": 0,
+              "wsMessages": 52
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 33.4,
+          "rssMB": 1050.1
+        },
+        {
+          "elapsedMs": 18580,
+          "activeIndex": 1,
+          "pages": [
+            {
+              "id": 0,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 418,
+              "ticks250": 83,
+              "fetchOk": 41,
+              "fetchErr": 0,
+              "wsMessages": 69
+            },
+            {
+              "id": 1,
+              "visibility": "visible",
+              "raf": 1257,
+              "ticks50": 411,
+              "ticks250": 82,
+              "fetchOk": 41,
+              "fetchErr": 0,
+              "wsMessages": 68
+            },
+            {
+              "id": 2,
+              "visibility": "visible",
+              "raf": 1234,
+              "ticks50": 403,
+              "ticks250": 80,
+              "fetchOk": 40,
+              "fetchErr": 0,
+              "wsMessages": 66
+            },
+            {
+              "id": 3,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 395,
+              "ticks250": 79,
+              "fetchOk": 39,
+              "fetchErr": 0,
+              "wsMessages": 65
+            },
+            {
+              "id": 4,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 388,
+              "ticks250": 77,
+              "fetchOk": 38,
+              "fetchErr": 0,
+              "wsMessages": 64
+            },
+            {
+              "id": 5,
+              "visibility": "visible",
+              "raf": 0,
+              "ticks50": 380,
+              "ticks250": 76,
+              "fetchOk": 38,
+              "fetchErr": 0,
+              "wsMessages": 62
+            }
+          ],
+          "processCount": 12,
+          "rendererCount": 8,
+          "gpuCount": 1,
+          "cpuPercent": 33.4,
+          "rssMB": 1051.7
+        }
+      ],
+      "perPage": [
+        {
+          "id": 0,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 401,
+          "ticks250Delta": 80,
+          "fetchOkDelta": 40,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 67,
+          "statePreserved": true
+        },
+        {
+          "id": 1,
+          "visibility": "visible",
+          "rafDelta": 1225,
+          "rafFps": 61.25,
+          "intervalFps": {
+            "mean": 61.14,
+            "median": 60.84996780424984,
+            "p10": 60.34204582123265,
+            "p90": 61.52849740932643,
+            "min": 60.34204582123265,
+            "max": 62.52014179825974
+          },
+          "ticks50Delta": 401,
+          "ticks250Delta": 81,
+          "fetchOkDelta": 41,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 66,
+          "statePreserved": true
+        },
+        {
+          "id": 2,
+          "visibility": "visible",
+          "rafDelta": 1225,
+          "rafFps": 61.25,
+          "intervalFps": {
+            "mean": 61.14,
+            "median": 60.84996780424984,
+            "p10": 60.34204582123265,
+            "p90": 61.250805931657,
+            "min": 60.34204582123265,
+            "max": 62.84241057041572
+          },
+          "ticks50Delta": 401,
+          "ticks250Delta": 80,
+          "fetchOkDelta": 40,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 66,
+          "statePreserved": true
+        },
+        {
+          "id": 3,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 401,
+          "ticks250Delta": 81,
+          "fetchOkDelta": 40,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 66,
+          "statePreserved": true
+        },
+        {
+          "id": 4,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 401,
+          "ticks250Delta": 80,
+          "fetchOkDelta": 40,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 66,
+          "statePreserved": true
+        },
+        {
+          "id": 5,
+          "visibility": "visible",
+          "rafDelta": 0,
+          "rafFps": 0,
+          "intervalFps": {
+            "mean": 0,
+            "median": 0,
+            "p10": 0,
+            "p90": 0,
+            "min": 0,
+            "max": 0
+          },
+          "ticks50Delta": 401,
+          "ticks250Delta": 80,
+          "fetchOkDelta": 40,
+          "fetchErrDelta": 0,
+          "wsMessagesDelta": 66,
+          "statePreserved": true
+        }
+      ],
+      "agent": {
+        "targetIndex": 2,
+        "screenshotMs": 48,
+        "inputMs": 2,
+        "shotBytes": 16712,
+        "inputOk": true,
+        "targetRafAdvanced": true,
+        "restoredPage": 1,
+        "restoredStateAlive": true,
+        "focusUnchanged": true
+      },
+      "cpuRss": {
+        "min": 29.7,
+        "max": 40.5,
+        "avg": 34.3,
+        "rssAvgMB": 1050.1,
+        "processAvg": 12
+      }
+    }
+  ],
+  "completedAt": "2026-12-22T12:19:52.821Z"
+}
