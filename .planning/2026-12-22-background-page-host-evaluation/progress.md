@@ -249,3 +249,9 @@ C 的后台执行与图形渲染能力已获得三轮稳定性证据；但单窗
 - C 的 showInactive() 后 hide() + backgroundThrottling:true，后台 rAF 约 0 FPS，50ms timer 约 1Hz；低功耗档过度节流。
 - 因此当前 C 没有满足 20–30 FPS 且保留合理 JS timer 的原生中间档证据。改为 Offscreen + setFrameRate 属于 D 类架构，会扩大复杂度。
 - 按用户目标调整方向：C 不再作为默认宿主；保留 A 单窗口多 WebContentsView，下一阶段先验证 A 的动态调度/Agent 激活恢复，不直接修改生产代码。
+
+## 下一阶段：回到 A，验证动态后台调度
+
+计划：a-adaptive-scheduling-plan.md
+
+按用户最新目标，不再追求后台页面持续 60 FPS。保留单一主窗口 + 多 WebContentsView；前台页面保持 60 FPS，后台允许降频，但普通 JS/网络/WebSocket 不应整体停止；Agent 需要操作时恢复目标页面的活动状态。计划先验证当前隐藏策略、backgroundThrottling、下层可见 View 与 z-order、Agent 激活恢复，再决定是否实现。当前仍未修改生产代码。
