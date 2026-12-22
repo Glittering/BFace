@@ -496,6 +496,52 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(host.parentElement).toBe(doc.querySelector('header'));
     expect(host.previousElementSibling.getAttribute('data-app-shell-header-slot')).toBe('start');
     expect(host.nextElementSibling.getAttribute('data-app-shell-main-titlebar')).toBe('true');
+    expect(host.style.marginLeft).toBe('12px');
+    controller.destroy();
+  });
+
+  it('UI-10e ChatGPT 新聊天优先可见 header；原 header 折叠后 host 迁移到另一个可见 header', async () => {
+    const gptPage = (
+      '<header id="ghost">' +
+        '<div data-app-shell-header-slot="start"><span>隐藏侧栏</span></div>' +
+        '<div data-app-shell-main-titlebar="true">旧标题</div>' +
+      '</header>' +
+      '<header id="shown">' +
+        '<div data-app-shell-header-slot="start"><span>侧栏</span></div>' +
+        '<div data-app-shell-main-titlebar="true">新聊天</div>' +
+        '<div data-app-shell-header-slot="end"></div>' +
+      '</header>'
+    );
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + gptPage + '</body>', {
+      url: 'https://chatgpt.com/', runScripts: 'dangerously',
+    });
+    const doc = dom.window.document;
+    const ghost = doc.getElementById('ghost');
+    const shown = doc.getElementById('shown');
+    const rect = (width, height) => ({
+      x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON() {},
+    });
+    ghost.getBoundingClientRect = () => rect(0, 0);
+    shown.getBoundingClientRect = () => rect(1264, 52);
+    const controller = ui.installAiAgentUi({ win: dom.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') doc.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.parentElement).toBe(shown);
+    expect(host.previousElementSibling.getAttribute('data-app-shell-header-slot')).toBe('start');
+    expect(host.style.marginLeft).toBe('12px');
+    host.getBoundingClientRect = () => {
+      const holder = host.closest('header');
+      const size = holder ? holder.getBoundingClientRect() : rect(0, 0);
+      return size.width > 0 && size.height > 0 ? rect(171, 32) : rect(0, 0);
+    };
+    shown.getBoundingClientRect = () => rect(0, 0);
+    ghost.getBoundingClientRect = () => rect(1264, 52);
+    doc.body.setAttribute('data-header-swap', '1');
+    await until(() => host.parentElement === ghost, 1500);
+    expect(host.previousElementSibling.getAttribute('data-app-shell-header-slot')).toBe('start');
+    expect(host.nextElementSibling.getAttribute('data-app-shell-main-titlebar')).toBe('true');
     controller.destroy();
   });
 

@@ -92,7 +92,7 @@ const PROVIDERS = [
     color: '#615CED',
     icon: '<img src="assets/ai-qwen.png" alt="" draggable="false">',
     chatUrl: 'https://www.qianwen.com/',
-    chatPathPattern: '^/(?:$|chat/[^/]+/?$)',
+      chatPathPattern: '^/(?:$|chat(?:/[^/]+)?/?$)',
     inputSelectors: ['[role="textbox"][contenteditable="true"]', 'textarea'],
     sendSelectors: ['button[aria-label="发送消息"]'],
     // Slate 的页内 execCommand insertText 只改 DOM，不更新编辑器模型，发送按钮
@@ -179,9 +179,12 @@ const PROVIDERS = [
     },
     agentUi: {
       // 匿名页有撑开空间的 span；登录页是 header 的三段 slot，start 后面插入。
+      // 登录态新聊天会同时留下一个 0×0 的旧 header，选锚点时以有尺寸的 header 为准。
       headerSelector: 'header',
       headerAnchorSelectors: ['header > span:first-child', 'header [data-app-shell-header-slot="start"]'],
       sidebarSelector: 'nav',
+      // 登录态 header 的 start slot 紧贴左缘，insertAfter 后控件会贴住页面边界。
+      hostGapLeft: 12,
     },
   },
 ];
