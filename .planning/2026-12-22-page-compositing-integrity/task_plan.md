@@ -195,3 +195,7 @@
 - P2-T1 已完成：黑/白/透明页面圆角像素基线测试已建立，并在黑页上按预期检出 native-only halo（10/53 外沿采样点）。
 - 当前进入 P2-A/B：先隔离 backing matte 变量，再隔离 clip owner。不得把 backing 改深色作为最终方案，除非透明页面仍保持既定不透明白色 fallback。
 - 测试先行要求：每个 A/B 只改变一个变量；先记录原始 10/53 基线，再比较 halo 数量/最大偏差和透明页中心像素。若 A/B 改变了透明页白底，记录为副作用而不是修复通过。
+### P2-A/B1 结果与架构决策
+- 已完成白色 backing matte 单变量 A/B：黑页 halo 从 10/53 降为 0/53；透明页 fallback 同时从白色变为暗色。
+- 决策：不把 backing 改深色合入生产。透明页面的不透明 fallback 是必须保持的兼容行为。
+- 继续验证更小、更正交的变量：圆角裁剪 owner。目标是保留每个 WebContentsView 的白色 backing，只把圆角裁剪集中到父级 page-surface host。

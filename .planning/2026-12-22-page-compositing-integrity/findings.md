@@ -130,3 +130,10 @@
 - 黑页：53 个外沿采样点中 10 个偏离周围背景，最大通道偏差 52；黑色页面中心像素仍为纯黑。白页/透明页外沿也存在像素差异，但视觉上与白色内容连续，因此黑页对比最明显。
 - 该测试按预期 FAIL（检测到黑页 halo）；不是生产回归测试通过。它证明当前实现可被稳定量化，并为 backing-color A/B 和 clip-owner A/B 提供基线。
 - 限制：目前只完成单轮完整 fixture 采样；需要重复采样确认稳定性，并分别隔离 backing 色与裁剪 owner。
+## F-016：白色 backing matte 是圆角白线的直接贡献因素，但不能单独改深色
+- 状态：A/B CAUSAL CONTRIBUTION CONFIRMED; SIMPLE COLOR CHANGE REJECTED AS FINAL FIX
+- 实验隔离：在独立 detached worktree `/tmp/bface-corner-ab`、独立用户数据和端口 19224 中，只把新建 WebContentsView 的 backing 从 `#FFFFFF` 改为 PageManager 当前 `_backdropColor`（暗色主题 `#0F0F13`）；原测试窗口 PID 82090 未关闭/重启，原 main 工作树未改生产代码。
+- 同一角落像素测试结果：黑页 halo 从基线 10/53 降到 0/53；最大 ring delta 从 52 降到 10。黑页中心仍为 [0,0,0]。这确认白色 backing matte 参与了黑页圆角外沿的亮像素合成。
+- 白页中心仍为 [255,255,255]；透明页中心由原来的 [255,255,255] 变为 [15,15,19]。因此将所有页面 backing 直接改为 pageSurfaceColor 虽消除了黑页白线，却破坏了透明页面当前不透明白色 fallback 语义。
+- 决策：不接受“所有 WebContentsView backing 改成暗色”作为最终修复。下一步只测试 clip owner：让单一 parent page-surface host 负责 radius，页面和背板子视图保持矩形，同时 backing 继续白色；只有它能消除外沿 halo 且透明页仍为白色，才接受此架构。
+- 证据：`/tmp/bface-corner-e2e/`（基线）和 `/tmp/bface-corner-ab-results/`（A/B）。
