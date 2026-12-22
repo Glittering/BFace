@@ -29,8 +29,9 @@
 4. [已完成] 聚焦 tests：provider 42、agent 45、UI 19、tabbar 55。
 5. [已完成] 全量 tests → README 更新 → commit `c86ec7e` → build/install → 恢复用户标签。
 6. [已完成] 实机验证 widget 顶栏锚点、面板、电脑操作开关、注入按钮。
-7. [进行中] ChatGPT trustedInput + blur 根因修复已通过全量测试；下一步 commit →
-   重 build/install → 实机重测自动化发送、监听、read_page、截图回传 → 清理。
+7. [已完成] ChatGPT trustedInput + blur、登录态 union 选择器、idAttributes、header slot 锚点、
+   截图附件 selector 修复 → 全量测试 → commit → build/install → 登录态实机自动发送、监听、
+   read_page、computer screenshot 附件回传 → 清理。
 
 ## 约束
 
@@ -43,3 +44,12 @@
   回到 `wc.insertText` + blur；全量 159 files / 2711 passed，待 commit。
 - 匿名 ChatGPT 目前持续 400；最终自动发送/监听端到端验证需登录或等限额恢复。
 - 回退已提交 `a31e0d4` 并 build/install；用户 8 个标签已恢复，测试标签与本地服务器已清理。
+
+
+## 2026-12-22 08:34 完成
+
+- 最终安装构建对应 commit `4dfb5c4`；全量 159 files / 2714 passed。
+- 登录态 ChatGPT 实机端到端通过：自动发送、监听、read_page、computer screenshot
+  （`screenshot_attached:true`，会话内图片附件）。证据与结论见 findings.md 末尾。
+- 已停止监听、关闭电脑操作与面板；用户标签 2–9 保留，ChatGPT tab7 当前对话激活；
+  测试标签和本地测试服务器已清理；`AGENTS.md` 仍未跟踪、未提交。

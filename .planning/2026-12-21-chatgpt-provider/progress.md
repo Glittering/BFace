@@ -52,3 +52,12 @@
   attachment 因逗号 CSS union 被 `refShapeError` 拒绝而 screenshot_attached:false。
 - 已改为单个 `input[type="file"][accept="image/*"][multiple]` 并更新断言，
   provider 43 passed；待全量测试 → commit → build/install → 复验 screenshot 回传。
+- 08:29 全量 159 files/2714 passed；commit `4dfb5c4`；build/verify/install 成功，
+  恢复用户 8 标签（ChatGPT=tab7），保持登录态。
+- 08:32 实机端到端：注入→自动发送成功；read_page 返回 Google 搜索并 final 回填；
+  computer screenshot 第二次附截图成功：工具结果 screenshot_attached:true，ChatGPT final
+  “screenshot_attached 为 true”，会话 DOM 出现图片附件。证据截图
+  /tmp/bface-chatgpt-attachment-proof.png（已读）。
+- 08:34 清理：停止监听（未监听）、电脑操作关闭、关闭面板；最终截图
+  /tmp/bface-chatgpt-attachment-final.png。用户标签 2–9 与 ChatGPT 当前对话保留，
+  无测试标签、无本地测试服务器。工作区仅 `?? AGENTS.md`。任务完成。

@@ -232,3 +232,30 @@
 - 修改：provider 的 input/send/agentReply/generating/attachmentInput/headerAnchor 全部改 union；
   reader 支持 idAttributes；测试：AI-1 断言新选择器、AI-6e(contenteditable JSDOM) 新增、
   A-2f(登录态回复)新增、UI-10d(登录态 header slot 挂载)新增。聚焦 provider43 / agent46 / UI20 通过。
+
+## 2026-12-22 08:29–08:34 最终实机端到端通过（登录态，安装构建 `4dfb5c4`）
+
+- 全量 `npm test`：159 files / 2714 tests passed（08:29，/tmp/bface-chatgpt-attachment-tests.log）；
+  commit `4dfb5c4`；build/verify/install 成功。重装后恢复用户 8 标签，ChatGPT 在 tab7
+  （`/c/6b29c1f0-801c-83ea-8560-6ea4a091e28b`，title 登录状态回复）。
+- 登录态 ChatGPT + 安装构建实机通过：
+  1) header start slot 锚点挂载 BFace host，面板操作页 = Google 搜索；电脑操作开启；
+     注入提示词 → 自动发送 → ChatGPT 回复“好的，请告诉我接下来要完成什么任务。”；
+  2) 发送 read_page 协议 → ChatGPT 调 `{"tool":"read_page","args":{}}` → BFace 回填
+     `title:"Google 搜索"` 等结果 → ChatGPT final `{"title":"Google 搜索"}`（截图
+     /tmp/bface-chatgpt-loggedin-tool-roundtrip.png）；
+  3) 发送 computer screenshot 协议 → ChatGPT 调 `{"tool":"computer","args":{"action":"screenshot"}}`
+     → BFace 截图(ok,width1470,height956,scale2) → 新工具结果
+     `{"ok":true,"width":1470,"scale":2,"height":956,"screenshot_attached":true}`。
+     会话 DOM 出现图片 `<img alt="bface-computer-8E4B8436-2780-41AC-A7B6-393C80E1ADBA.webp"
+     src="data:image/png;base64,...">`，ChatGPT final
+     `{"tool":"final","args":{"text":"screenshot_attached 为 true。"}}`。
+     最终证据截图 /tmp/bface-chatgpt-attachment-proof.png。
+- 拆掉 `attachmentInput` 的逗号分组选择器（改单个 `input[type="file"][accept="image/*"][multiple]`）
+  是 screenshot 附件从 false→true 的关键；`ref_guard` 的 selector 枚举不接受逗号，这个
+  限制本身合理，不应为站点特例绕过。
+- 08:34 清理：点“停止监听”→ 未监听；点电脑操作：关闭 → 关闭；点 host 关面板。
+  最终截图 /tmp/bface-chatgpt-attachment-final.png 显示 host `未监听`、无面板；tab7
+  仍是 ChatGPT 当前对话，tab2–9 为恢复后的用户页，无测试标签，本地测试服务器已停。
+- 代码终态：HEAD=`4dfb5c4`；工作区仅未跟踪的 AGENTS.md。新增测试：AI-6e、A-2f、UI-10d
+  等，全量 2714 passed。先前匿名 400/无痕限额的诊断仍成立，但不影响登录态最终验证。
