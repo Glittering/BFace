@@ -10,3 +10,5 @@
 - 22:35–22:40 — 实机跑通“ChatGPT 输出说明+JSON→解析→read_page→回填”，但发现回填后自动发送卡住（手动点发送可用）。
 - 22:40 — 定位 `buildAutoSendScript` 模板字符串把 `\s` 生成成 `s` 的既有 bug；改 `src/shared/ai_providers.cjs` 两处为 `\\s`（生成脚本正则恢复空白归一），新增 `tests/test_ai_providers.js` AI-6f。provider 专项 44/44 通过。
 - 22:41 — 现场复测同文本：修复后 `filled` →（220ms）`click:1120,648`。
+- 22:43 — c746f17 已构建/验证（133/133）/安装；新聊天 host `[272,10,171.7,32]`。注入系统提示自动发送成功。
+- 22:44 — 实机“说明+read_page JSON→自动执行→自动回填→auto 自动发送→final 文字回复”全链路通过，n 1→2→3；不再需要“继续”。

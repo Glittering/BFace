@@ -15,3 +15,8 @@
 - 根因：`src/shared/ai_providers.cjs` 的 `buildAutoSendScript` 是 Node 模板字符串；里面写的是 `replace(/\s+/g, '')`，生成的浏览器脚本实际变成 `replace(/s+/g, '')`（只删字母 s，不删空白）。换行/空白因此无法归一；pretty 的 ```json 回填经 contenteditable 解析后 textContent 与 cfg.text 的空白不同（实测 ct197 vs tt175），于是每一轮都再返回 `need_type`，主进程最多 insertText 3 次后超时。
 - 修复：源码里这两处改成 `\\s+`（生成脚本能看到 `/\\s+/g`）。修复后现场评估同一段文本：首次 `filled`，隔 220ms 后 `click:1120,648`；`window.__aiBrowserAsk` 键恢复（227 长）。新增 `AI-6f` 回归：contenteditable 填充后 `<p>` 块间 textContent 与 prompt 换行不同，也必须进入 filled 而不是 need_type。
 - 这是已有缺陷，被之前“一行 JSON 的文本空白偶然相等”掩盖；本次 pretty 回填暴露。它不是另一个特例补丁，而是把原定“空白归一”的意图真正生成到位。
+
+## 22:43 安装 c746f17 后的实机端到端
+- 恢复 tab2=旧 ChatGPT 会话，tab3=about:blank；把 tab2 导航到 `/` 新聊天，host rect `[272,10,171.7,32]`。点 widget 的“注入提示词”（350,258）后，3045 字系统提示自动发出（不是手工点），ChatGPT 回复“好的，我等你说明具体目标…”。
+- 发一条要求“一句话说明+单独 read_page JSON”的消息：3s 时 ChatGPT 回复“我先读取当前工作页。\n\nJSON\n{...read_page...}”（n=2），监听器**自动**执行 read_page，把结果填入 composer（ce=219），**无需人工点击**，4s 时 ce=1 且开始生成，6s 时 n=3，回复“当前工作页是空白页（about:blank）…请告诉我接下来要完成什么任务。”，7s stop=false。
+- 这就是用户要的“AI 回文字+JSON也能自己继续”的端到端证据。截图 `/tmp/bface-protocolfix-tool-auto-continue.png`。
