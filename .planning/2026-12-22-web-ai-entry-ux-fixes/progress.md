@@ -9,3 +9,5 @@
 - 08:47 — 按 `/tmp/bface-ux-tabs-before-build.json` 恢复 tab2–9，active=7，8 页全部 ready。
 - 08:47 — 实机确认：Qwen `/chat` 的 host rect `[812.3,14,171.7,32]`；ChatGPT `/` host rect `[272,10,171.7,32]`、`marginLeft=12px`、父层是唯一可见 header。截图 `/tmp/bface-ux-qwen-newchat-fixed.png`、`/tmp/bface-ux-chatgpt-newchat-fixed.png`。
 - 08:48 — 实机开面板确认：豆包操作页显示 `chatgpt_百度搜索`（不再是千问）；ChatGPT 显示 `Google 搜索`（仍是最近活动非 AI 页，规则如此，可点「换一个」）。截图 `/tmp/bface-ux-doubao-panel-fixed.png`、`/tmp/bface-ux-chatgpt-panel-target-fixed.png`。已把两块面板关掉，active 回到 tab7。
+- 08:57 — 用户追加问题：ChatGPT 新聊天标签可见但真实鼠标点击没反应；定位为 header 的 Electron 拖拽区吞 click。
+- 08:58 — `src/preload/ai_agent_ui.cjs` 的 `:host` 增加 `-webkit-app-region: no-drag`；`tests/test_ai_agent_ui.js` UI-10d/e 断言 shadow 样式含该声明。UI 专项 21/21 通过。

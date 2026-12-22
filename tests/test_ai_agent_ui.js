@@ -497,6 +497,8 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(host.previousElementSibling.getAttribute('data-app-shell-header-slot')).toBe('start');
     expect(host.nextElementSibling.getAttribute('data-app-shell-main-titlebar')).toBe('true');
     expect(host.style.marginLeft).toBe('12px');
+    expect(controller.mounted.shadow.querySelector('style').textContent)
+      .toContain('-webkit-app-region: no-drag');
     controller.destroy();
   });
 
@@ -531,6 +533,8 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(host.parentElement).toBe(shown);
     expect(host.previousElementSibling.getAttribute('data-app-shell-header-slot')).toBe('start');
     expect(host.style.marginLeft).toBe('12px');
+    expect(controller.mounted.shadow.querySelector('style').textContent)
+      .toContain('-webkit-app-region: no-drag');
     host.getBoundingClientRect = () => {
       const holder = host.closest('header');
       const size = holder ? holder.getBoundingClientRect() : rect(0, 0);

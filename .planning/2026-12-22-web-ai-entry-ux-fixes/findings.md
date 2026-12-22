@@ -20,3 +20,10 @@
 - Qwen `/chat` 页 host 已出现：[812.3,14,171.7,32]；ChatGPT `/` 页 host 在唯一可见 header 内：[272,10,171.7,32]，`style.marginLeft=12px`。
 - 豆包面板的操作页变为 `chatgpt_百度搜索`，不再是千问；千问 `/chat` 已被识别为 AI 聊天页并从可操作候选里排除。
 - ChatGPT 面板仍显示 `Google 搜索`——当前会话是首次打开时按最近活动非 AI 页解析的结果。要操作别的页面，点「换一个」；这是 `resolveTargetTab` 的既有规则，不是 Qwen bug 的残留。
+
+## 追加（08:57）：ChatGPT 顶栏目测点击没反应
+
+- 用户报告新开 ChatGPT tab 里双面标签点击没反应。tab10 host rect `[272,10,171.7,32]`，`ui.act` CDP 点击可以打开面板；所以不是 JS 监听或遮挡到 DOM 的普通问题。
+- 根因：host 被挂在 ChatGPT 的可见 header内，该 header computed `-webkit-app-region: drag`（Electron 窗口拖拽区）；真实鼠标落在拖拽区会拿去拖窗口，click 不会到 shadow 内按钮。CDP `Input.dispatchMouseEvent` 绕过拖拽区，所以自动化仍能点开。
+- 修：`:host` 规则（在 `all: initial` 后）加 `-webkit-app-region: no-drag`。不能在 `host.style` 断言：JSDOM 会直接丢弃不认识的 vendor 属性；测试改为断言 `controller.mounted.shadow` 的 style 文本包含该声明。实机安装后应查 getComputedStyle(host).webkitAppRegion === 'no-drag'。
+- 约束：尝试 cua OS 真实点击验证时 `getApp('com.glittering.ai-browser')` 返回 `APP_ACCESS_TIMED_OUT`（审批超时），按规则不重试；用 computed style + 发布后请用户点一次确认。
