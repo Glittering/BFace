@@ -21,7 +21,8 @@ const guard = require('./_spawn_guard.cjs');
 const ROOT = path.resolve(__dirname, '..');
 const { Browser } = require(path.join(ROOT, 'tools/browser.cjs'));
 const WS_PORT = Number(process.env.AI_BROWSER_PORT) || 9245;
-const TAB_BAR_HEIGHT = 74;
+const { PANEL_GAP } = require(path.join(ROOT, 'src/shared/panel_layout.cjs'));
+let TAB_BAR_HEIGHT = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unwrap = (r) => (r && r.result !== undefined ? r.result : r);
@@ -82,6 +83,7 @@ async function metrics(b, tab) {
 }
 
 async function main() {
+  ({ config: { tabBarHeight: TAB_BAR_HEIGHT } } = await import(path.join(ROOT, 'src/shared/config.js')));
   const server = await startServer();
   const URL = `http://127.0.0.1:${server.address().port}/`;
   console.log(`fixture @ ${URL}`);
@@ -109,10 +111,14 @@ async function main() {
     const view = (g.views || {})[tab] || {};
     const content = g.content || {};
     check('G1 能读到窗口与视图几何', !!g.bounds && !!view.width, JSON.stringify({ bounds: g.bounds, view }));
-    check('G1 视图从标签栏下方开始', view.y === TAB_BAR_HEIGHT, `view.y=${view.y} tabBar=${TAB_BAR_HEIGHT}`);
-    check('G1 视图宽度 == 窗口内容宽度', view.width === content.width, `view=${view.width} content=${content.width}`);
-    check('G1 视图高度 == 内容高度 - 标签栏', view.height === content.height - TAB_BAR_HEIGHT,
-      `view=${view.height} expected=${content.height - TAB_BAR_HEIGHT}`);
+    check('G1 页面卡片位于标签栏下方并保留顶部外缝',
+      view.y === TAB_BAR_HEIGHT + PANEL_GAP, 'view.y=' + view.y + ' header=' + TAB_BAR_HEIGHT + ' gap=' + PANEL_GAP);
+    check('G1 页面卡片左右各保留一个外缝',
+      view.x === PANEL_GAP && view.width === content.width - PANEL_GAP * 2,
+      'view=' + view.x + '+' + view.width + ' content=' + content.width + ' gap=' + PANEL_GAP);
+    check('G1 页面卡片高度扣除头部和上下外缝',
+      view.height === content.height - TAB_BAR_HEIGHT - PANEL_GAP * 2,
+      'view=' + view.height + ' expected=' + (content.height - TAB_BAR_HEIGHT - PANEL_GAP * 2));
     const m = await metrics(b, tab);
     check('G1 渲染视口宽度 == 视图宽度（被缩放时这条会先红）', m && Math.abs(m.iw - view.width) <= 2,
       `innerWidth=${m && m.iw} view=${view.width}`);
@@ -136,8 +142,10 @@ async function main() {
     const view = (g.views || {})[tab] || {};
     const content = g.content || {};
     check(`G2 ${size.width}x${size.height} 视图跟随窗口`,
-      view.width === content.width && Math.abs(view.height - (content.height - TAB_BAR_HEIGHT)) <= 2,
-      `view=${view.width}x${view.height} content=${content.width}x${content.height}`);
+      view.x === PANEL_GAP && view.y === TAB_BAR_HEIGHT + PANEL_GAP &&
+      Math.abs(view.width - (content.width - PANEL_GAP * 2)) <= 2 &&
+      Math.abs(view.height - (content.height - TAB_BAR_HEIGHT - PANEL_GAP * 2)) <= 2,
+      'view=' + JSON.stringify(view) + ' content=' + JSON.stringify(content) + ' header=' + TAB_BAR_HEIGHT + ' gap=' + PANEL_GAP);
     check(`G2 ${size.width}x${size.height} 渲染视口跟随视图`,
       m && Math.abs(m.iw - view.width) <= 2, `innerWidth=${m && m.iw} view=${view.width}`);
   }
