@@ -76,6 +76,9 @@ function backdropColor(host, view) {
 const SHADOW_CSS = `
 :host {
   all: initial;
+  /* ChatGPT 的顶栏是 Electron 窗口拖拽区（-webkit-app-region: drag）。落在
+     里面的控件必须显式退出拖拽区，否则真实鼠标会被当作拖窗口而不是点击。 */
+  -webkit-app-region: no-drag;
   /* 主题由脚本按宿主页控件所在位置的实际背景亮度选择，不跟随系统偏好。 */
   color-scheme: light;
   display: inline-flex;
