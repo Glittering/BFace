@@ -26,3 +26,11 @@
 
 - 单测 `tests/test_external_url.js` 4 passed；`npm test` 161 files / 2732 passed（`/tmp/bface-default-browser-tests.log`）。
 - 待做：构建安装，`NSWorkspace.urlsForApplications` 是否出现 BFace；用 argv 或 `open -a BFace https://...` 触发 single-instance/open-url 真的新开 tab；确认“系统设置→默认浏览器”列表出现 BFace。
+
+## 冷启动验证：一开始的“open 不开”是测试环境假阳性
+
+- 之前 `open -a /Applications/BFace.app URL` 起不来、无 boot 日志，曾怀疑 mcp_server / LaunchServices / plist。真正原因：DSH 的 bash 环境里带有 `ELECTRON_RUN_AS_NODE=1`，`open` 传给被启动进程；Electron 因此按 Node 运行，见 `bad option: -psn_...`，不会走 main/index。
+- 用 `env -u ELECTRON_RUN_AS_NODE open -a /Applications/BFace.app 'https://example.com/?bface_open_env_clean=1'`：1 秒内 9223 起来，tab2 = Example Domain active；证明冷 LaunchServices + open-url 链路通过。
+- 用户从 Finder / Dock / 系统“默认浏览器”启动不带这个开发环境变量，不受影响。恢复用户 7 个页签（旧2 ChatGPT→新3 active、旧3→4、旧4→5，旧5→6，旧6→7、旧7→8、旧8→9）。
+- 注意：`open` 不传 URL 的冷启动此前失败同样由这个 env 解释，不是产品缺陷。
+- `/private/tmp/bface-default-browser-tabs-restored.json` 存了恢复映射。
