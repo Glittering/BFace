@@ -205,9 +205,12 @@ vi.mock('electron', async () => {
       // 不再新建（window.open 那条路靠这个把内核建好的页收编成一页）。
       this.webContents = (opts && opts.webContents) ? opts.webContents : new FakeWebContents();
       this.bounds = null;
+      this.visible = true;
     }
     setBounds(b) { this.bounds = b; }
     getBounds() { return this.bounds; }
+    setVisible(value) { this.visible = !!value; }
+    getVisible() { return this.visible; }
     setBackgroundColor(c) { this.bgColor = c; }
     setBorderRadius(r) { this.borderRadius = r; }
     setAutoResize() {}
@@ -741,6 +744,7 @@ describe('原生视图栈只读诊断契约', () => {
   it('windowBounds 返回有序的页面/背板/头部视图快照，且读取不改变 z-order', () => {
     const tabBar = new electronMock.WebContentsView({});
     tabBar.webContents.url = 'file:///app/renderer/tab_bar.html';
+    tabBar.setBounds({ x: 0, y: 0, width: 1280, height: 86 });
     pm.window.contentView.addChildView(tabBar);
     const first = pm.newTab('https://first.example/');
     const second = pm.newTab('https://second.example/', { show: false });
@@ -752,10 +756,10 @@ describe('原生视图栈只读诊断契约', () => {
     const after = pm.window.contentView.children.slice();
 
     expect(snapshot.viewStack).toEqual([
-      expect.objectContaining({ role: 'tab-bar', index: 0 }),
-      expect.objectContaining({ role: 'page', tabId: second, index: 1 }),
-      expect.objectContaining({ role: 'page-backdrop', index: 2 }),
-      expect.objectContaining({ role: 'page', tabId: first, index: 3 }),
+      expect.objectContaining({ role: 'tab-bar', index: 0, visible: true }),
+      expect.objectContaining({ role: 'page', tabId: second, index: 1, visible: true }),
+      expect.objectContaining({ role: 'page-backdrop', index: 2, visible: true }),
+      expect.objectContaining({ role: 'page', tabId: first, index: 3, visible: true }),
     ]);
     expect(snapshot.activeTab).toBe(first);
     expect(snapshot.viewStack.map((v) => v.bounds)).toEqual(after.map((v) => v.getBounds()));
