@@ -14,3 +14,10 @@
 4. `node scripts/release.cjs patch --full-test --platforms=... --notes=...`（如果中途失败，按脚本的 `--resume` 续跑）。
 5. 核对 GitHub Release 资产 / npm / MCP registry；核对已安装 App 版本；恢复用户页签。
 6. 提交记录文档并最终报告。
+
+## 完成（2026-12-23 01:35）
+
+- 单测：162 files / 2742 passed。
+- e2e：31 套件 / 1059 断言 / 0 失败（修复后台输入丢字 bug 与两个陈旧测试后）。
+- 四平台构建与 verify_build 通过；GitHub Release v3.5.2 五个资产 uploaded；npm 两个包名 3.5.2；MCP registry 3.5.2 active；已装 App 3.5.2、shipped_ws PASS=22。
+- 剩余：恢复发版前保存的用户页签并关闭本次测试标签。

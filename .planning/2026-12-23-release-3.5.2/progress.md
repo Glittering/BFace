@@ -11,3 +11,7 @@
   选择并补 SPEC 说明。单套复跑：paint 26 PASS、audit 35 PASS。
 - 00:43 — 全量单测 162 files / 2742 通过；启动全量 e2e 重跑。
 - 00:54 — 全量 e2e 通过：31 套件 / 1059 断言 / 0 失败。准备提交修复与文档，然后发版。
+- 01:26 — GitHub Release 资产上传完毕：arm64 dmg / x64 dmg / win32-x64 portable zip / linux-x64 tar.gz / SHA256SUMS.txt（均为 uploaded）。npm 两个包名已发布，等待 registry 索引。
+- 01:32 — `release.cjs` 结束，退出码文件 `EXIT=2`：只有 MCP registry 失败（registry JWT `token_expired`，gh 的 `gho_` OAuth token 不被 MCP GITHUB token exchange 接受）。其余步骤通过；已装 App 3.5.2 的 shipped_ws PASS=22，技能副本 15，本机安装成功。
+- 01:34 — 用 `mcp-publisher login github` 完成 GitHub device flow（代码 C2FD-A479，浏览器里以 Glittering 授权 MCP Registry Login (Prod)）后，`mcp-publisher publish` → Successfully published `io.github.Glittering/BFace@3.5.2`，EXIT=0；registry API 返回 3.5.2、status active、isLatest true。
+- 01:35 — 最终核对：gh release v3.5.2（非 draft/prerelease）5 个资产均 uploaded；npm `@glittering0717/bface@3.5.2` 与旧名 `@glittering0717/ai-browser@3.5.2` 均为 3.5.2；/Applications/BFace.app 的 CFBundleShortVersionString=3.5.2；核对时 HEAD e05e59b（之后仅追加本段记录并提交文档），工作区干净。
