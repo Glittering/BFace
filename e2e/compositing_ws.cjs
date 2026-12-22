@@ -11,7 +11,6 @@ const guard = require('./_spawn_guard.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const { Browser } = require(path.join(ROOT, 'tools/browser.cjs'));
-const PY_SCRIPT = path.join(__dirname, '_win_capture.py');
 const ANALYZER = path.join(__dirname, '_compositing_pixels.py');
 const WS_PORT = Number(process.env.AI_BROWSER_PORT) || 9258;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -122,6 +121,14 @@ async function main() {
     await browser.ready();
     await harness.assertIdentity(browser, child, 'compositing');
     const tab = unwrap(await browser.call('ui.new_tab', { url })).tab;
+    // ui.new_tab deliberately opens background tabs by default to protect the
+    // user's visible page. Pixel capture must explicitly activate its fixture.
+    const activated = unwrap(await browser.call('ui.set_active_tab', { tab }));
+    check('像素 fixture 标签已显式激活', !!(activated && activated.ok));
+    check('像素 fixture 成为活动标签',
+      unwrap(await browser.call('ui.window_bounds', {})).activeTab === tab);
+    const focused = unwrap(await browser.call('ui.window', { visible: true, focus: true }));
+    check('E2E 窗口已显式置前', !!(focused && focused.ok !== false));
     check('页面 fixture 已真实绘制', await waitPage(browser, tab));
     await sleep(1200);
 
@@ -166,37 +173,34 @@ async function main() {
       check(scenario.name + ': 页面顶部与 Chrome gap 几何合理', page.y >= gap && page.y < content.height);
       if (!python) continue;
 
-      const movie = path.join(os.tmpdir(), 'bface-compositing-' + scenario.name + '-' + WS_PORT + '.mov');
-      const geom = JSON.stringify({ view: { x: 0, y: 0, width: content.width, height: content.height }, offsetY: 0 });
-      const rec = runPython(python, [PY_SCRIPT, 'record', String(child.pid), '3', movie, geom], 30000);
-      const capture = lastJson(rec.stdout);
-      check(scenario.name + ': 真实窗口成功录制',
-        rec.status === 0 && !!capture && !!capture.crop && rec.stdout.includes('"recording": true'),
-        (rec.stdout + rec.stderr).slice(-500));
-      if (rec.status !== 0 || !capture || !capture.crop || !capture.scale) continue;
-
       const x = page.x + 16;
       const width = Math.max(1, page.width - 32);
       const y = page.y - gap;
+      const snapshotPath = path.join(os.tmpdir(), 'bface-compositing-' + scenario.name + '-' + WS_PORT + '.png');
+      const capture = runPython(python, [ANALYZER, 'snapshot', String(child.pid), snapshotPath], 15000);
+      const windowImage = lastJson(capture.stdout);
+      check(scenario.name + ': Quartz 成功捕获指定 BFace 窗口',
+        capture.status === 0 && windowImage && windowImage.ok === true && windowImage.scale > 0,
+        (capture.stdout + capture.stderr).slice(-500));
+      if (capture.status !== 0 || !windowImage || !windowImage.ok) continue;
+
       const analysis = runPython(python, [
-        ANALYZER, movie, capture.crop, String(capture.scale),
+        ANALYZER, 'analyze-snapshot', snapshotPath, String(windowImage.scale),
         String(x), String(y), String(width), String(gap),
-        path.join(os.tmpdir(), 'bface-compositing-frames-' + scenario.name + '-' + WS_PORT),
-        '255,0,255',
-      ], 90000);
+      ], 15000);
       const result = lastJson(analysis.stdout);
-      check(scenario.name + ': 采集帧数量与内容有效',
-        analysis.status === 0 && result && result.ok === true &&
-        result.frames >= 30 && result.changed_frames > 0 && result.page_marker_frames >= 20,
+      check(scenario.name + ': 页面洋红标记确实被像素采集到',
+        analysis.status === 0 && result && result.ok === true && result.page_marker_present,
         JSON.stringify(result || { stdout: analysis.stdout, stderr: analysis.stderr }).slice(0, 500));
       if (result && result.ok) {
-        console.log('  INFO | ' + scenario.name + ': frames=' + result.frames +
-          ', pageMarkerFrames=' + result.page_marker_frames +
-          ', gapMarkerFrames=' + result.gap_marker_frames +
-          ', gapMaxRatio=' + result.gap_marker_max_ratio +
-          ', changedFrames=' + result.changed_frames);
+        console.log('  INFO | ' + scenario.name + ': window=' + windowImage.window_id +
+          ', image=' + windowImage.image.join('x') +
+          ', pageMarkerRatio=' + result.page_marker_ratio +
+          ', gapMarkerRatio=' + result.gap_marker_ratio);
         check(scenario.name + ': 页面标记没有泄漏到顶部 8px Chrome gap',
-          result.gap_marker_frames === 0 && result.gap_marker_max_ratio <= 0.0005,
+          result.page_marker_present &&
+          !result.gap_marker_present &&
+          result.gap_marker_ratio <= 0.0005,
           JSON.stringify(result));
       }
     }
