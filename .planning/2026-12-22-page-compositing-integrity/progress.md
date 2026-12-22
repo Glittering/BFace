@@ -118,3 +118,12 @@
 - 测试先行提交：`361e12f test(rendering): define backdrop theme update contract`；`be80768 test(rendering): specify fixed background document updates`。
 - 实现提交：`19dd316 fix(rendering): update background surfaces without navigation`。
 - 该提交只改变背景颜色更新机制；未删除任何背景 WebContentsView，未改变页面/头部 bounds、z-order、圆角或布局公式。
+
+### P1-E1：真实窗口手动主题切换观察（2026-12-22 11:47–11:50 +0800）
+- 用户在独立源码测试窗口手动切换了一次主题；用户反馈界面正常，未复现此前异常。
+- 保持窗口 PID `82090` 运行，未关闭、未重启。独立数据目录 `~/.bface-rendering-test`，WebSocket `127.0.0.1:19223`。
+- 真实窗口截图采集：1280×800 logical / 2560×1600 physical。切换后画面无异常残影；Chrome gap（x=20..1260, y=86..94）像素 39,680 个全部为 RGB(249,244,240)，标准差为 0，证明该区域当前帧是纯色，没有页面内容泄漏。
+- 公开只读接口检查：窗口仍可见；页面区域几何为 x=8,y=94,w=1264,h=698；Page Backdrop 存在、attached=true、z-order index=5、frameRadius=12；活动页 ready。未修改标签/页面状态。
+- 日志检查：未发现 error/uncaught/render_crash/gpu_crash/nav 类记录；只有 macOS 输入法/辅助服务启动信息。进程持续运行，端口 19223 正常监听。
+- 回归：背景 helper + PageManager + contract + imports 测试 465/465 PASS。
+- 验收边界：已完成用户手动一次主题切换后的视觉/像素观察；由于没有切换前基线截图，也尚未观察反向切换，完整 light→dark→light 双向像素验收仍未闭环。继续保持窗口打开，待用户再切换一次后采集反向状态。
