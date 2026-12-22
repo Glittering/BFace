@@ -17,6 +17,7 @@ import profileUtil from '../shared/profile.cjs';
 import { createGroupPanel } from './group_panel.js';
 import { config } from '../shared/config.js';
 import { updateBackgroundDocument } from '../shared/background_surface.js';
+import { externalUrlsFromArgv, externalWebUrl } from '../shared/external_url.js';
 import { VERSION } from '../shared/version.js';
 import updateUtil from '../shared/update_check.cjs';
 import { createUpdateChecker, UPDATE_START_DELAY_MS } from './update_checker.js';
@@ -1481,14 +1482,62 @@ let cookiePersistDone = false;
 // 其余路径全部忽略；固化完成回来时走 _finishCleanup 而不是再进这里。
 let cleanupStarted = false;
 
+// 默认浏览器：URL 可能从 macOS 的 open-url 事件，或 Windows/Linux 第二次启动的
+// argv 进来。应用刚启动、pageManager 还没建好时先排队，建好后 drain。
+const pendingExternalUrls = [];
+function queueExternalUrl(raw) {
+  const url = externalWebUrl(raw);
+  if (!url || pendingExternalUrls.includes(url)) return false;
+  pendingExternalUrls.push(url);
+  return true;
+}
+function drainPendingExternalUrls() {
+  if (!pageManager || !mainWindow || mainWindow.isDestroyed()) return 0;
+  let opened = 0;
+  while (pendingExternalUrls.length) {
+    const url = pendingExternalUrls.shift();
+    const startupOnly = pageManager.startupTab && pageManager.tabs.size === 1 ? pageManager.startupTab : null;
+    try {
+      pageManager.newTab(url);
+      if (startupOnly !== null && pageManager.tabs.has(startupOnly) && pageManager.tabs.size === 2) {
+        try { pageManager.closeTab(startupOnly); } catch (_) { /* 启动页已不在也无所谓 */ }
+      }
+      opened += 1;
+    } catch (e) {
+      console.error('[index] external URL open failed:', url, e && e.message);
+    }
+  }
+  if (!opened) return 0;
+  try { refreshTabBar(); } catch (_) { /* tabBar 尚未创建时由后续启动刷新 */ }
+  try {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (pageManager && typeof pageManager.setWindowVisible === 'function') {
+      pageManager.setWindowVisible(true, { focus: true });
+    } else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  } catch (_) { /* 窗口正在关闭 */ }
+  return opened;
+}
+for (const url of externalUrlsFromArgv(process.argv)) queueExternalUrl(url);
+
 // === Single instance lock — second launch just focuses the existing window ===
 const gotLock = app.requestSingleInstanceLock();
 if (gotLock) {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    for (const url of externalUrlsFromArgv(argv)) queueExternalUrl(url);
+    drainPendingExternalUrls();
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
+  });
+  // macOS 把要打开的外部链接交给 open-url；它可能早于 ready / 窗口创建。
+  app.on('open-url', (event, rawUrl) => {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+    queueExternalUrl(rawUrl);
+    drainPendingExternalUrls();
   });
   // Dock 图标被点击（macOS 上"再点一次已运行的应用"、或窗口被隐藏后想找回它）。
   //
@@ -3256,6 +3305,7 @@ app.whenReady().then(() => {
     });
   } catch (_) { /* 仅影响"关于"面板，不影响启动 */ }
   createWindow();
+  drainPendingExternalUrls();
   // 图标这条链的"实际状态"挂到 pageManager 上，由 ui.server_info 报出去 ——
   // "图标大小不对"否则只能靠肉眼比；有了 content_ratio 就能判定（期望 ≈0.805）。
   if (pageManager) pageManager.appIcon = appIconState;
