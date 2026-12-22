@@ -1661,6 +1661,31 @@ describe('动作之前先确认这一页收得到输入（hidden 文档会吞掉
     wc.debugger.sendCommand = async () => { throw new Error('不该被等到'); };
     expect(await pm._inputGate('click', 'e:1', tid), '探针坏了也要放行').toBe(null);
   });
+
+  it('PM-60 后台页受信输入的那一下必须原生可见；结束后立即恢复，不改 activeTab', async () => {
+    const tid = bgTab('s18');
+    const view = pm.tabs.get(tid);
+    const activeBefore = pm.activeTab;
+    let seen = null;
+    expect(view.getVisible(), '前置：A 模式下后台页是隐藏的').toBe(false);
+
+    const out = await pm._withInputViewRevealed(tid, 'click', async () => {
+      seen = view.getVisible();
+      return 'sent';
+    });
+    expect(seen, '焦点伪造不够；发 CDP 输入的那一刻原生 view 必须可见，否则事件被丢').toBe(true);
+    expect(out).toBe('sent');
+    expect(view.getVisible(), '结束后立即恢复 A 模式的不可见').toBe(false);
+    expect(pm.activeTab).toBe(activeBefore);
+
+    await pm._withInputViewRevealed(tid, 'click', async () => { throw new Error('boom'); })
+      .catch(() => {});
+    expect(view.getVisible(), '动作抛错也必须恢复').toBe(false);
+
+    let seenNonTrusted = null;
+    await pm._withInputViewRevealed(tid, 'scroll', async () => { seenNonTrusted = view.getVisible(); });
+    expect(seenNonTrusted, '非受信动作根本不需要揭示视图').toBe(false);
+  });
 });
 
 // 2026-11-29 用户报的现场：阿里国际站活动报名页 ERR_CONNECTION_REFUSED 之后，

@@ -4454,11 +4454,11 @@ class PageManager {
     }
 
     try {
-      const res = await withDeadline(
+      const res = await this._withInputViewRevealed(tid, action, () => withDeadline(
         this._executeActionInner(action, target, actionParams, tabId),
         ms,
         `action:${action}`
-      );
+      ));
       let out = this._annotateActResult(res, action, target, tid);
       if (probeBefore) {
         await new Promise((r) => setTimeout(r, pageProbe.settleMs(action)));
@@ -4492,6 +4492,32 @@ class PageManager {
         }, action, target, tid));
       }
       throw e;
+    }
+  }
+
+  /**
+   * 后台页被 setVisible(false) 后，Chromium 会把它的 CDP 受信输入丢掉。
+   * 焦点伪造只能让 document 自报 visible，不能让原生 Input 路由恢复。
+   * 所以只在真正发输入的这段时间临时把目标视图设为可见；活动页仍在它上面，
+   * activeTab 和叠放顺序都不变，finally 里立即恢复。轮询、读树、截图都不需要这样做。
+   */
+  async _withInputViewRevealed(tid, action, fn) {
+    if (tid === this.activeTab || !inputRouting.trustedInputAction(action)) return fn();
+    const view = this._getView(tid);
+    let revealed = false;
+    try {
+      if (view && typeof view.setVisible === 'function') {
+        const wasVisible = typeof view.getVisible === 'function' ? view.getVisible() : false;
+        if (wasVisible !== true) {
+          view.setVisible(true);
+          revealed = true;
+        }
+      }
+      return await fn();
+    } finally {
+      if (revealed && this.activeTab !== tid && this._getView(tid) === view) {
+        try { view.setVisible(false); } catch (_) { /* 视图已销毁或在切换中 */ }
+      }
     }
   }
 
