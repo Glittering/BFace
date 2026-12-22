@@ -108,3 +108,16 @@
 - 共享 helper 同时更新 documentElement/body，安全序列化颜色，并处理销毁/同步异常/异步 rejection。
 - 验证：helper 单测 3 PASS；PageManager 与 imports 单测通过；稳定态布局和像素 E2E 无回归。
 - 限制：真实窗口主题切换后的 Chrome base / Page Backdrop 像素变化仍待验收。
+
+## F-014：黑色页面圆角处的灰白弧线来自 BFace 原生合成边界，不是网页 DOM
+- 状态：NATIVE COMPOSITING ARTIFACT CONFIRMED; PRECISE MECHANISM NARROWED; FIX NOT YET PROVEN
+- 复现对象：独立源码测试窗口 PID 82090；Doubao tab 2 与 DeepSeek tab 3。两者均可观察到页面卡片左上圆角处的灰白点状弧线。
+- 决定性对照：同一 DeepSeek tab、同一时段，`ui.screenshot(source='cdp')` 的 Chromium 页面截图没有弧线；Quartz `CGWindowListCreateImage` 捕获的真实原生窗口截图有弧线。故弧线不是页面 DOM/CSS/canvas 绘制，而是在 Chromium 页面帧输出之后、Electron/AppKit 原生视图合成阶段引入。
+- 视图栈证据：`ui.window_bounds` 显示 6 个页面 WebContentsView 全部 attached/visible，bounds 完全重叠为 `{x:8,y:94,width:1264,height:698}`，每个 `frameRadius=12`；Page Backdrop 也有相同 bounds 和 radius=12，位于活动页下方。活动页通过 raise 决定最上层。
+- 代码证据：`PageManager._applyFrameRadius()` 将同一圆角分别设置到每一个页面 WebContentsView 和 Page Backdrop；`_layoutAllViews()` 让每层使用相同页面矩形；`newTab()` 无条件将每个页面 WebContentsView 的背景设为 `#FFFFFF`（`src/main/page_manager.js:5345`）。但暗色主题的 Page Backdrop 使用 `pageSurfaceColor() = #0F0F13`（`src/main/index.js:1094`）。
+- 根因判断：架构把页面卡片的圆角裁剪分散到多个重叠的原生 WebContentsView，而不是由一个共同的父级表面负责；每个 surface 自己做圆角边缘抗锯齿/透明合成。再叠加页面 view 固定白色 backing 与暗色 page backdrop 不一致，边缘像素可能混入错误的 matte，黑色页面上形成高对比灰白弧线。前半（原生合成层引入）已被 CDP/Quartz 对照证明；白色 matte 是强嫌疑因素，尚需 A/B 验证其像素因果。
+- 这也解释了为何黑色页面更显眼、不同网站都可能出现、CDP 页面截图看不到、出现概率可能受表面创建/首帧/合成时序影响。
+- 不应把问题归咎于站点 CSS，也不应继续只调整 Chrome base/Page Backdrop 颜色。F-012/F-013 的主题文档更新缺陷与本问题是不同故障层。
+- 下一步测试先行：① 用纯黑/纯白/透明根页面固定夹具，逐像素比较 CDP 页面帧与 Quartz 原生窗口帧；② A/B 将页面 WebContentsView 的 backing 从硬编码白色改为与 Page Backdrop 一致的主题 pageSurfaceColor，观察圆弧颜色/覆盖率；③ A/B 将圆角从每个 WebContentsView 移到单一父级页面容器，页面与背板子视图不再分别裁圆角；④ 覆盖导航、切 tab、主题切换、resize、全屏和透明页面，防止修复旧的透明页串画问题。
+- 架构方向（待测试验证，不是已实施决定）：一个 page-surface host 负责 bounds、背景和唯一圆角裁剪；活动页/背板在 host 内按矩形表面绘制，z-order 仅决定内容层，不再让每个 tab 自己拥有一份相同圆角 clip。不得在 A/B 前直接删除 Page Backdrop 或白色 fallback。
+- 证据文件：`/tmp/deepseek-native.png` 与 `/tmp/deepseek-cdp.png`（测试机器临时文件）；真实窗口仍保持打开。

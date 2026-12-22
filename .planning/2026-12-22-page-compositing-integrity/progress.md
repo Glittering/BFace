@@ -135,3 +135,12 @@
 - 窗口仍为 PID `82090`，WebSocket 19223 仍监听；未重启、未关闭。未发现 error/uncaught/render_crash/gpu_crash/nav 类日志。
 - 与前一次用户主题切换后的采样对照，Chrome gap 颜色确实发生反向变化；P1-E1 的双向真实窗口主题像素验收通过。
 - 注意：本验收证明主题切换时背景像素正确更新，不等于证明此前偶发渲染 bug 永不复发；仍需后续跨页面导航/多次主题切换观察。
+
+### F-014：黑色页面角落灰白弧线定位（2026-12-22）
+- 用户提供 64×62 像素角落截图；弧线形态与当前页面卡片左上角 12px 圆角边界一致。
+- 在独立源码窗口 PID 82090 中分别观察 Doubao（tab 2）与 DeepSeek（tab 3）；Quartz 原生窗口截图均出现同类灰白点状弧线。
+- 对同一个 DeepSeek tab 做同一时段双路截图：`ui.screenshot(source='cdp')` 不含弧线；`CGWindowListCreateImage` 原生窗口截图含弧线。由此将故障层定位在 Chromium 页面帧之后的 Electron/AppKit 原生视图合成，不是网站 DOM/CSS/canvas。
+- `ui.window_bounds` 运行时证实 6 个 tab WebContentsView 全部 visible、同 bounds `{x:8,y:94,width:1264,height:698}`、各自 frameRadius=12；Page Backdrop 同样 bounds/radius，活动页在其上方。
+- 静态代码发现 `newTab()` 将每个页面 WebContentsView 背景固定为 `#FFFFFF`，而暗色 Page Backdrop 使用 `#0F0F13`。与多层独立圆角 clip 组合，构成白色 matte/抗锯齿边缘的强嫌疑机制。
+- 没有修改生产代码；没有关闭/重启独立测试窗口。完成后将活动 tab 恢复为 Doubao（tab 2）。
+- 根因边界：原生合成层伪影已确认；每视图圆角裁剪与白色 backing 的具体因果贡献仍需 A/B 像素实验。下一步按 F-014 的测试矩阵测试，不直接改代码。
