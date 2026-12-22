@@ -476,6 +476,29 @@ describe('豆包标题栏内 BFace 控件', () => {
     shareController.destroy();
   });
 
+  it('UI-10d ChatGPT 登录态：header 三段 slot 时挂在 start 与主标题栏之间', async () => {
+    const gptPage = (
+      '<header>' +
+        '<div data-app-shell-header-slot="start"><span>侧栏</span></div>' +
+        '<div data-app-shell-main-titlebar="true" data-testid="app-shell-header-context-menu-surface"><span>对话标题</span></div>' +
+        '<div data-app-shell-header-slot="end"></div>' +
+      '</header><main>对话</main>'
+    );
+    const fake = makeIpc();
+    const dom = new JSDOM('<body>' + gptPage + '</body>', {
+      url: 'https://chatgpt.com/c/6b29c1f0-801c-83ea-8560-6ea4a091e28b', runScripts: 'dangerously',
+    });
+    const doc = dom.window.document;
+    const controller = ui.installAiAgentUi({ win: dom.window, doc, ipc: fake.ipc });
+    if (doc.readyState === 'loading') doc.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+    await until(() => !!doc.getElementById(ui.HOST_ID), 1500);
+    const host = doc.getElementById(ui.HOST_ID);
+    expect(host.parentElement).toBe(doc.querySelector('header'));
+    expect(host.previousElementSibling.getAttribute('data-app-shell-header-slot')).toBe('start');
+    expect(host.nextElementSibling.getAttribute('data-app-shell-main-titlebar')).toBe('true');
+    controller.destroy();
+  });
+
   it('UI-11 右侧触发器展开后向左收进视口，重复开关不累计偏移', () => {
     const { dom, mounted } = makeGeometryUi();
     const { trigger, panel } = mounted.elements;

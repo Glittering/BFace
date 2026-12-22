@@ -186,3 +186,31 @@
   邮箱或电话号码（`#identifierId` 空）——BFace 里没有可用的 Google 登录账号，
   没有输入任何账号密码。已导航回 ChatGPT 根页并重新打开登录弹窗留在 tab7，
   等用户登录后继续自动发送 → 监听 → 工具回传实测。
+
+## 登录态 ChatGPT（用户 08:18 已登录）的 DOM —— 与匿名页是两套布局
+
+- 登录后 `chatgpt.com` 根页标题 `ChatGPT`；没有 `#mobile-composer-prompt`/textarea，
+  输入框是 `div.ProseMirror[contenteditable="true"][role="textbox"][aria-label="询问 ChatGPT"][data-composer-markdown]`。
+  UI 树 role=textbox；点击后出现 `button[aria-label="发送"]`（不是移动端的“发送消息”）。
+- header 仍是 `<header>`，但直接子元素是 3 个 slot：`data-app-shell-header-slot="start"`、
+  `data-app-shell-main-titlebar="true"`、`data-app-shell-header-slot="end"`；没有直接 `<span>`。
+  原 `header > span:first-child` 锚点挂载失败（host absent）；用 start slot 作锚点。
+- 消息没有匿名页的 `data-message-role`。真实 DOM：
+  - assistant 容器 `div[data-turn-response="answer"][data-transcript-key="assistant-message-0"]`，
+    正文 `div[data-dil-response]`（innerText = 纯回答，无 “ChatGPT 说：” 前缀）；
+    消息 UUID 在嵌套 `div[data-dil-message-id][data-dil-response]` 的属性 `data-dil-message-id`。
+  - user 容器 `div[data-accepted-prompt-id="…"]`（innerText = 完整用户文本）。
+  - 没有 data-message-role / data-message-id / article / data-turn 等匿名选择器。
+- streaming：发送后 `button[aria-label="停止"]` 出现（0.8–5.2s），结束后变回“开始语音”；
+  `[data-turn-response=answer]` 在约 2.8s 出现第二个，其 `data-dil-message-id` 一出现就是最终 UUID
+  （不是匿名页的 pending uuid）；正文逐步增长。`data-talvt-turn-state` 在 0.8s 时还是 complete，
+  2.8s 才 in_progress，5.2s 回 complete —— **不能用它单独判定生成中**；用 stopping 按钮全局判定。
+- 图片文件输入：`input[type=file][accept="image/*"][multiple]`（aria-label=添加照片）是
+  登录态 composer 的图片上传 input；id `_r_7v_` 是 React 随机 id，不能当选择器。
+  另有 `#octane-mobile-composer-photos-input`（匿名） → union。
+- 旧匿名 `data-message-role`/`data-assistant-markdown`/`data-message-streaming`/id 的选择器
+  继续保留成 union。多 id 属性需要通用 `idAttributes`（replyListScript 与 readAgentMessageIds
+  都要遍历）：匿名用 `id`，登录态用 `data-dil-message-id`。
+- 修改：provider 的 input/send/agentReply/generating/attachmentInput/headerAnchor 全部改 union；
+  reader 支持 idAttributes；测试：AI-1 断言新选择器、AI-6e(contenteditable JSDOM) 新增、
+  A-2f(登录态回复)新增、UI-10d(登录态 header slot 挂载)新增。聚焦 provider43 / agent46 / UI20 通过。

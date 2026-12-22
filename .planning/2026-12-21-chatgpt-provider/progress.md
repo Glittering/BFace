@@ -41,3 +41,8 @@
   自动发送→监听端到端实机验证。
 - 01:05 打开 ChatGPT 登录弹窗；Google 登录跳到 accounts.google.com 要求输入
   邮箱，没有可用账号，未继续。已把 tab7 留在登录弹窗，等用户登录。
+- 08:18 用户已登录 ChatGPT 并回复“已登录，可以继续”。页面 layout 完全变为登录态新版：
+  contenteditable ProseMirror 输入、header 三段 slot、`data-turn-response=answer` 消息。
+- 已补函数级选择器（union 匿名 + 登录）、idAttributes 数组、header 新锚点、图片 input。
+  AI-1/AI-6e/A-2f/UI-10d 新增，聚焦 provider 43 passed、agent 46 passed、UI 20 passed。
+  下一步：全量测试 →  commit → build/verify/install → 实机端到端。

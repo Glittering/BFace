@@ -576,6 +576,40 @@ describe('Web AI agent 文本协议', () => {
     ]);
     expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual(['u1', 'a1', 'u2', 'a2']);
   });
+
+  it('A-2f ChatGPT 登录态：data-turn-response / data-dil-response / data-dil-message-id 读取回复与用户文本', async () => {
+    const dom = new JSDOM(
+      '<main>' +
+        '<div data-accepted-prompt-id="u1">第一问</div>' +
+        '<div data-turn-response="answer"><div data-dil-response>第一答</div><div data-dil-message-id="m1"></div></div>' +
+        '<div data-accepted-prompt-id="u2">第二问</div>' +
+        '<div data-turn-response="answer"><div data-dil-response></div><div data-dil-message-id="m2"></div></div>' +
+        '<button aria-label="停止">停止</button>' +
+      '</main>',
+      { url: 'https://chatgpt.com/c/6b29c1f0-801c-83ea-8560-6ea4a091e28b', runScripts: 'dangerously' }
+    );
+    const doc = dom.window.document;
+    const wc = {
+      getURL: () => dom.window.location.href,
+      isDestroyed: () => false,
+      executeJavaScript: (js) => dom.window.eval(js),
+    };
+    const pageManager = { tabs: new Map([[2, { webContents: wc }]]) };
+    const provider = ai.getAiProvider('chatgpt');
+    expect(await readAgentMessageIds(pageManager, 2, provider)).toEqual(['m1', 'm2']);
+    expect(await readAgentReplies(pageManager, 2, provider)).toEqual([
+      { id: 'm1', text: '第一答', streaming: true },
+      { id: 'm2', text: '', streaming: true },
+    ]);
+    expect(await readAgentUserTexts(pageManager, 2, provider)).toEqual(['第一问', '第二问']);
+
+    doc.querySelector('button[aria-label="停止"]').remove();
+    doc.querySelectorAll('[data-dil-response]')[1].textContent = '第二答';
+    expect(await readAgentReplies(pageManager, 2, provider)).toEqual([
+      { id: 'm1', text: '第一答', streaming: false },
+      { id: 'm2', text: '第二答', streaming: false },
+    ]);
+  });
 });
 
 describe('网页操作工具（复用 PageManager）', () => {

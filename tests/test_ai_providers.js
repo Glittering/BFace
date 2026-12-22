@@ -89,7 +89,12 @@ describe('AI 搜索平台定义', () => {
     expect(gpt.icon).toContain('assets/ai-chatgpt.svg');
     expect(gpt.color).toBe('#10A37F');
     expect(list.find((p) => p.id === 'chatgpt').agent).toBe(true);
-    expect(gpt.agentReply.attachmentInput).toBe('#octane-mobile-composer-photos-input');
+    expect(gpt.agentReply.attachmentInput).toContain('#octane-mobile-composer-photos-input');
+    expect(gpt.agentReply.attachmentInput).toContain('input[type="file"][accept="image/*"][multiple]');
+    expect(gpt.inputSelectors).toContain('div.ProseMirror[contenteditable="true"][data-composer-markdown]');
+    expect(gpt.sendSelectors).toContain('button[aria-label="发送"]');
+    expect(gpt.agentReply.idAttributes).toEqual(['id', 'data-dil-message-id']);
+    expect(gpt.agentUi.headerAnchorSelectors).toContain('header [data-app-shell-header-slot="start"]');
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-deepseek.svg'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-doubao.png'))).toBe(true);
@@ -333,6 +338,32 @@ describe('页面注入脚本', () => {
     state.armedAt = Date.now() - 500;
     expect(window.eval(script)).toBe('click:50,15');
     expect(logins).toBe(0);
+  });
+
+
+  it('AI-6e ChatGPT 登录态 contenteditable：可信输入后由「发送」按钮发送', () => {
+    const dom = new JSDOM(
+      '<header><div data-app-shell-header-slot="start"></div><div data-app-shell-main-titlebar="true"></div></header>' +
+      '<div contenteditable="true" role="textbox" aria-label="询问 ChatGPT" data-composer-markdown class="ProseMirror"><p><br></p></div>' +
+      '<button aria-label="发送" disabled></button>',
+      { url: 'https://chatgpt.com/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    const ed = doc.querySelector('[contenteditable="true"]');
+    const send = doc.querySelector('button[aria-label="发送"]');
+    patchRect(ed); patchRect(send);
+    const script = ai.buildAutoSendScript('chatgpt', '登录态命令');
+    expect(window.eval(script)).toBe('need_type');
+    expect(ed.textContent.trim()).toBe('');
+    ed.innerHTML = '<p>登录态命令</p>';
+    send.disabled = false;
+    expect(window.eval(script)).toBe('filled');
+    const state = window.__aiBrowserAsk['chatgpt\u0000登录态命令'];
+    expect(state).toBeTruthy();
+    expect(window.eval(script)).toBe('filled');
+    state.armedAt = Date.now() - 500;
+    expect(window.eval(script)).toBe('click:50,15');
   });
 
   it('AI-7 登录页返回 login_required', () => {

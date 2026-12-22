@@ -141,6 +141,9 @@ const PROVIDERS = [
     inputSelectors: [
       '#mobile-composer-prompt',
       'textarea[data-mobile-composer-prompt]',
+      // 登录后的新版 Web 用 ProseMirror contenteditable，没有 textarea。
+      'div.ProseMirror[contenteditable="true"][data-composer-markdown]',
+      'div[contenteditable="true"][role="textbox"]',
       '#prompt-textarea',
       'textarea[placeholder*="ChatGPT"]',
       'textarea',
@@ -148,6 +151,7 @@ const PROVIDERS = [
     sendSelectors: [
       'button[data-composer-submit]',
       'button[aria-label="发送消息"]',
+      'button[aria-label="发送"]',
       '#composer-submit-button',
       '[data-testid="send-button"]',
     ],
@@ -159,21 +163,23 @@ const PROVIDERS = [
     // 不能把它当登录门禁（否则会像千问/豆包一样永远被挡在聊天页外）。
     loginTip: 'ChatGPT 需要先登录：请登录后再点一次 AI 按钮发送',
     agentReply: {
-      // 顶层消息是带真正 id 的 li；id 在生成期间为 pending-<uuid>，结束后
-      // 换成正式 uuid。因此先按 streaming 等完成，再以最终 id 判重。
-      message: '[data-message-role="assistant"]',
-      userMessage: '[data-message-role="user"]',
-      text: '[data-assistant-markdown]',
-      id: '[data-message-role]',
-      idAttribute: 'id',
-      generating: '[data-message-streaming]',
-      // 匿名布局的隐藏 input 同时负责粘贴和上传；它是页面自己的稳定 id。
-      attachmentInput: '#octane-mobile-composer-photos-input',
+      // 匿名布局是 data-message-role 的 li + 正文 data-assistant-markdown；
+      // 登录后的 Web 是 data-turn-response="answer" + 正文 data-dil-response。
+      // 两套同时保留 union，页面从匿名切到登录不至于丢监听。
+      message: '[data-message-role="assistant"], [data-turn-response="answer"]',
+      userMessage: '[data-message-role="user"], [data-accepted-prompt-id]',
+      text: '[data-assistant-markdown], [data-dil-response]',
+      id: '[data-message-role], [data-dil-message-id]',
+      // 匿名消息把 uuid 放 id；登录态在正文内核 data-dil-message-id 上。
+      idAttributes: ['id', 'data-dil-message-id'],
+      generating: '[data-message-streaming], button[aria-label="停止"]',
+      // 匿名布局的隐藏 input；登录态是接受单张图片的 multiple file input。
+      attachmentInput: '#octane-mobile-composer-photos-input, input[type="file"][accept="image/*"][multiple]',
     },
     agentUi: {
-      // 主顶栏的登录/操作组靠右；插在撑开空间的 span 后面（即操作组左边）。
+      // 匿名页有撑开空间的 span；登录页是 header 的三段 slot，start 后面插入。
       headerSelector: 'header',
-      headerAnchorSelectors: ['header > span:first-child'],
+      headerAnchorSelectors: ['header > span:first-child', 'header [data-app-shell-header-slot="start"]'],
       sidebarSelector: 'nav',
     },
   },
