@@ -7,6 +7,7 @@ import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 import {
   buildAgentPrompt,
+  buildToolResultMessage,
   compactTreeNodes,
   createAiAgentRuntime,
   executeAgentTool,
@@ -265,7 +266,7 @@ function makeHarness() {
 }
 
 describe('Web AI agent 文本协议', () => {
-  it('A-1 提示词给出持续会话、收敛工具集和单行 JSON 约束', () => {
+  it('A-1 提示词给出持续会话、收敛工具集、通用 JSON 形状和完成即止', () => {
     const prompt = buildAgentPrompt(ai.getAiProvider('doubao'), '  读一下\n这个页面  ');
     expect(prompt).toContain('持续会话');
     expect(prompt).toContain('read_page()');
@@ -300,11 +301,13 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
+    expect(prompt).toContain('OpenAI 通用形状');
+    expect(prompt).toContain('任务完成后直接正常回答用户即可，不需要输出 JSON');
     expect(prompt).toContain('本次用户目标：读一下 这个页面');
     expect(prompt).not.toContain('\n');
   });
 
-  it('A-2 JSON 解析、URL 归一化和常驻模式的严格判定', () => {
+  it('A-2 JSON 解析、URL 归一化和常驻模式的工具判定', () => {
     expect(parseAgentAction('{"tool":"read_page","args":{}}')).toEqual({
       ok: true, action: { type: 'tool', name: 'read_page', args: {} },
     });
@@ -371,15 +374,38 @@ describe('Web AI agent 文本协议', () => {
     expect(normalizeAgentUrl('javascript:alert(1)')).toBe('');
 
     expect(parseListenableReply('```json\n{"tool":"read_page","args":{}}\n```').kind).toBe('tool');
-    // 协议就是纯 JSON；前导说明是模型内容不合规，不能靠解析特例当命令执行。
+    // 说明文字或代码围栏里的工具调用也要执行：常驻会话不能因为多一句解释就停住。
     expect(parseListenableReply('我先帮你开第一个站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}').kind)
-      .toBe('chat');
-    expect(parseListenableReply('我先说明一下。\n```json\n{"tool":"read_page","args":{}}\n```').kind).toBe('chat');
+      .toBe('tool');
+    expect(parseListenableReply('我先说明一下。\n```json\n{"tool":"read_page","args":{}}\n```').kind).toBe('tool');
     expect(parseListenableReply('{"tool":"final","args":{"text":"好"}}').kind).toBe('final');
-    // 解释里夹的 JSON 不能触发工具；普通聊天必须能留在同一个持续会话里。
-    expect(parseListenableReply('示例：{"tool":"open_url","args":{"url":"https://example.com"}} 仅供理解').kind).toBe('chat');
+    expect(parseListenableReply('示例：{"tool":"open_url","args":{"url":"https://example.com"}} 仅供理解').kind).toBe('tool');
     expect(parseListenableReply('{"tool":"nope","args":{}}')).toMatchObject({ kind: 'invalid', error: 'unknown_tool' });
     expect(parseListenableReply('今天顺便聊点别的').kind).toBe('chat');
+  });
+
+  it('A-2g OpenAI / Anthropic 标准工具调用和 DSML 都归一为内部 action', () => {
+    expect(parseAgentAction(JSON.stringify({
+      tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'read_page', arguments: '{}' } }],
+    }))).toEqual({ ok: true, action: { type: 'tool', name: 'read_page', args: {} } });
+    expect(parseListenableReply('先看一眼。\n{"type":"function_call","name":"list_tabs","arguments":"{}"}'))
+      .toMatchObject({ kind: 'tool', action: { type: 'tool', name: 'list_tabs', args: {} } });
+    expect(parseListenableReply('{"type":"tool_use","id":"toolu_1","name":"read_page","input":{}}'))
+      .toMatchObject({ kind: 'tool', action: { type: 'tool', name: 'read_page', args: {} } });
+    expect(parseListenableReply('说明文字 {"tool":"get_tree","arguments":"{\\"query\\":\\"搜索\\"}"}'))
+      .toMatchObject({ kind: 'tool', action: { name: 'get_tree', args: { query: '搜索' } } });
+    expect(parseListenableReply(JSON.stringify({
+      tool_calls: [{ type: 'function', function: { name: 'read_page', arguments: '{oops' } }],
+    }))).toMatchObject({ kind: 'invalid', error: 'invalid_json' });
+
+    const dsml = '<｜tool▁calls▁begin｜>\n<｜tool▁call▁begin｜>function<｜tool▁sep｜>'
+      + '{"name":"read_page","arguments":"{}"}<｜tool▁call▁end｜>\n<｜tool▁calls▁end｜>';
+    expect(parseListenableReply('我先看一下页面。\n' + dsml))
+      .toMatchObject({ kind: 'tool', action: { type: 'tool', name: 'read_page', args: {} } });
+    expect(parseListenableReply('{"tool":"read_page","args":{}} 然后 {"tool":"final","args":{"text":"完成"}}'))
+      .toEqual({ kind: 'final', action: { type: 'final', text: '完成' } });
+    expect(parseListenableReply('{"tool":"read_page","args":{}} 备用说明 {"tool":"nope","args":{}}').kind)
+      .toBe('tool');
   });
 
   it('A-2b 从真实豆包 DOM 形状读取全部助手消息（ID 在 message_content 上）', async () => {
@@ -988,14 +1014,13 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-18 说明+JSON 是内容不合协议：当普通回复，不执行，也不自动纠错刷屏', async () => {
+  it('A-18 说明+JSON 也能提取并执行工具调用，不会当作普通回复停住', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '我先帮你开第一个脑洞向的站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}');
     h.runtime.startListening(h.chat);
-    await until(() => h.state().status.includes('等待你的下一条消息'), 'treated as ordinary chat');
-    expect(h.toolCalls).toHaveLength(0);
-    expect(h.sent).toHaveLength(1); // 没有发“回复无效，请重试”之类纠错消息
-    expect(h.state().target.id).toBe(h.target);
+    await until(() => h.state().target && h.state().target.url === 'https://absurd.website/', 'mixed-text open_url dispatched');
+    expect(h.state().target.id).not.toBe(h.target);
+    expect(h.sent.length).toBeGreaterThan(1);
     h.runtime.dispose();
   });
 
@@ -1155,7 +1180,7 @@ describe('常驻会话状态机', () => {
     await until(() => h.state().status.includes('等待回复'), 'screenshot result sent');
     expect(h.uploads[0].target).toContain('upload-file-input');
     expect(h.uploads[0].bytes).toBe(4);
-    expect(h.sent.at(-1).text).toContain('"screenshot_attached":true');
+    expect(h.sent.at(-1).text).toContain('"screenshot_attached": true');
     expect(h.sent.at(-1).text).not.toContain(file);
     await until(() => !fs.existsSync(file), 'temp screenshot cleaned');
     expect(h.state().toolCalls).toBe(1);
@@ -1197,21 +1222,22 @@ describe('常驻会话状态机', () => {
     expect(evals.some((e) => e.js.includes('上传图片'))).toBe(true);
     expect(h.uploads[0].target).toBe('[data-ai-id="bface-attachment-option"]');
     expect(h.uploads[0].bytes).toBe(4);
-    expect(h.sent.at(-1).text).toContain('"screenshot_attached":true');
+    expect(h.sent.at(-1).text).toContain('"screenshot_attached": true');
     expect(h.sent.at(-1).text).not.toContain(file);
     await until(() => !fs.existsSync(file), 'qwen temp screenshot cleaned');
     h.runtime.dispose();
   });
 
-  it('A-30 协议只执行整条 JSON；超长工具结果仍是合法 JSON 并带截断标记', () => {
+  it('A-30 混合文字里的工具调用也会执行；超长工具结果仍是合法 JSON 并带截断标记', () => {
     expect(parseAgentAction('说明 {"tool":"read_page","args":{}}'))
       .toMatchObject({ ok: false, error: 'invalid_json' });
     expect(parseListenableReply('{坏} {"tool":"read_page","args":{}}'))
-      .toMatchObject({ kind: 'invalid', error: 'invalid_json' });
-    expect(parseListenableReply('{坏} {"tool":"read_page","args":{}}').detail).toBeTruthy();
+      .toMatchObject({ kind: 'tool', action: { type: 'tool', name: 'read_page', args: {} } });
 
     const normal = serializeToolResult({ ok: true, value: 1 });
     expect(JSON.parse(normal)).toEqual({ ok: true, value: 1 });
+    const shown = buildToolResultMessage(1, 'read_page', { ok: true, value: 1 });
+    expect(shown).toContain('```json\n{\n  "ok": true,\n  "value": 1\n}\n```');
 
     const huge = serializeToolResult({ ok: true, stdout: 'x'.repeat(30000), stderr: '' });
     expect(huge.length).toBeLessThanOrEqual(18000);
@@ -1270,7 +1296,7 @@ describe('常驻会话状态机', () => {
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
     h.reply(h.chat, '{"tool":"computer","args":{"action":"list"}}', { id: 'use-computer' });
     await until(() => h.computerCalls.filter((x) => !x.__close).length === 1, 'computer started');
-    await until(() => h.sent.some((x) => x.text.includes('"text":"COMPUTER_OK"')), 'computer result sent');
+    await until(() => h.sent.some((x) => x.text.includes('"text": "COMPUTER_OK"')), 'computer result sent');
 
     h.setMessageIds(h.chat, ['other-history']);
     h.reply(h.chat, '旧对话回答', { id: 'other-history' });
@@ -1291,7 +1317,7 @@ describe('常驻会话状态机', () => {
     await until(() => off.shellSignals.length === 1, 'shell started');
     off.runtime.handleUi(off.chat, { action: 'system_off' });
     expect(off.shellSignals[0].aborted).toBe(true);
-    await until(() => off.sent.at(-1).text.includes('"aborted":true'), 'abort result delivered');
+    await until(() => off.sent.at(-1).text.includes('"aborted": true'), 'abort result delivered');
 
     const stopped = makeHarness();
     stopped.runtime.handleUi(stopped.chat, { action: 'system_on' });
