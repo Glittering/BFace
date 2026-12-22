@@ -16,6 +16,7 @@ import profileUtil from '../shared/profile.cjs';
 // 几何与开关判据在 shared/group_panel.cjs（纯函数），这里只接线。
 import { createGroupPanel } from './group_panel.js';
 import { config } from '../shared/config.js';
+import { updateBackgroundDocument } from '../shared/background_surface.js';
 import { VERSION } from '../shared/version.js';
 import updateUtil from '../shared/update_check.cjs';
 import { createUpdateChecker, UPDATE_START_DELAY_MS } from './update_checker.js';
@@ -1132,8 +1133,8 @@ function syncChromeBaseColor() {
   if (!wc || wc.isDestroyed()) return;
   const color = chromeBgColor();
   if (color === chromeBaseColor) return;
+  if (!updateBackgroundDocument(wc, color)) return;
   chromeBaseColor = color;
-  try { wc.loadURL(chromeBaseDataUrl(color)).catch(() => {}); } catch (_) {}
 }
 
 function pushThemeState() {

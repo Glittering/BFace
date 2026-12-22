@@ -7,6 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from '../shared/config.js';
+import { updateBackgroundDocument } from '../shared/background_surface.js';
 import faviconUtil from '../shared/favicon.cjs';
 import identityUtil from '../shared/browser_identity.cjs';
 import acceptCh from '../shared/accept_ch.cjs';
@@ -1764,18 +1765,24 @@ class PageManager {
     return true;
   }
 
-  /** 主题切换时更新背板底色：与当前主题的页面底色一致（圆角抗锯齿处不露白边）。 */
+  /**
+   * 更新固定背板文档的底色。颜色是绘制状态，不是导航：
+   * 重载 data URL 会重置 WebContents/surface，可能重新暴露合成器旧帧。
+   */
   setBackdropBackground(color) {
     const c = String(color || '');
     if (!c) return false;
-    this._backdropColor = c;
-    if (!this._backdrop) return true;
+    if (c === this._backdropColor) return true;
+    if (!this._backdrop) {
+      this._backdropColor = c;
+      return true;
+    }
     try {
       if (typeof this._backdrop.setBackgroundColor === 'function') {
         this._backdrop.setBackgroundColor(c);
       }
-      const html = '<html><body style="margin:0;background:' + encodeURIComponent(c) + '"></body></html>';
-      this._backdrop.webContents.loadURL('data:text/html,' + html).catch(() => {});
+      if (!updateBackgroundDocument(this._backdrop.webContents, c)) return false;
+      this._backdropColor = c;
     } catch (_) { return false; }
     return true;
   }
