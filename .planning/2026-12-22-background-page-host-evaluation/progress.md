@@ -205,3 +205,36 @@ background_host_matrix_probe.cjs 全量运行一次：9 种配置、3 项失败�
 - C：两种前台状态下均约 60 FPS；适合要求高帧率、低帧延迟的后台图形任务。
 - D：两种前台状态下均约 30 FPS；适合允许 30 FPS、希望限制渲染频率的后台任务。
 - 这三组是相同 fixture、相同机器、相同 30 秒阶段的受控 rAF 对照；它们还不是完整六页功能和资源对照。此前 C/D 的 60 秒资源样本仍需与 A 的六页干净基线统一负载后再做最终比较。
+
+## C：独立隐藏 BrowserWindow 六页完整矩阵（三轮完成）
+
+测试计划：c-plan.md
+测试结果：c-results.md
+脚本：e2e/background_host_c_full_matrix.cjs
+补充探针：e2e/background_host_c_input_probe.cjs、e2e/background_host_c_embed_probe.cjs
+三轮原始报告：evidence/C/run-1.json、run-2.json、run-3.json
+
+### 三轮 120 秒结果
+
+- 三轮完整 120 秒六页负载全部通过：25/25、27/27、27/27；失败均为 0。
+- 每轮均创建六个不同 origin 的隐藏 BrowserWindow：媒体、上传、下载、JS/Fetch/WebSocket、Canvas 2D/WebGL、Canvas 游戏；另有一个可见前台宿主窗口。
+- 两种前台状态（静态页、Canvas 动画页）下，后台 Canvas/Game 三轮均稳定约 60 FPS。
+- 后台 timer 约 20 Hz，Fetch/WebSocket 各约 4 次/秒；120 秒持续推进。
+- 后台视频累计播放约 118.8–119.0 秒；真实输入事件解除静音后保持 muted=false。
+- 上传 77,824 字节，服务端内容校验一致；下载 262,144 字节，真实落盘。
+- 隐藏窗口鼠标/键盘输入回读成功；截图六页均非空；window.open 能创建隐藏弹窗。
+- 主窗口隐藏再恢复、单窗口关闭重建均通过。
+- 两轮执行 Renderer 强制崩溃：均收到 render-process-gone；重建单页后 Fetch/WebSocket 恢复，其他后台页持续运行。
+- 三轮平均 CPU 约 55.04%，峰值最高 65.7%；平均进程组 RSS 约 1,688 MB，峰值最高约 1,716 MB；进程约 25（7 Renderer、3 GPU）。
+- 与 A 六页基线相比，RSS 接近，但 C CPU 更高、进程和 GPU process 更多。A 基线约 22.2% CPU，但后台图形帧率仅约 21 FPS；因此不是等帧率能效对照，不能简单判定单位帧能耗。
+
+### C 的产品集成阻碍（关键发现）
+
+- background_host_c_embed_probe.cjs 验证：尝试把隐藏 BrowserWindow 的主 webContents 包装成 WebContentsView 并挂入主窗口，Electron 45.5.0 抛错：options.webContents is already attached to a window。
+- 这意味着 C 的独立 BrowserWindow 页面不能直接搬进当前 BFace 主窗口。若坚持单一可见圆角窗口，必须另行设计显示层（例如独立内容窗口覆盖主 UI、隐藏 BrowserWindow 内部放置可迁移 WebContentsView，或 Offscreen），不能直接把 C 当成 A 的替代品。
+- 隐藏 BrowserWindow 的页面仍报告 document.visibilityState=visible；这有利于 rAF，但网页会认为自己处于前台。
+- 权限请求回调、原生文件选择对话框、真实网站兼容性、独立 session 隔离、IME/剪贴板/拖放、显示器变化和窗口缩放/全屏仍未验收。
+
+### 决策
+
+C 的后台执行与图形渲染能力已获得三轮稳定性证据；但单窗口产品集成边界未解决，且 CPU 成本较高。保留 C 为后台高帧率渲染候选，不替换 A，不修改生产代码。下一步先评估 C 的显示层集成是否能满足单一圆角主窗口约束，再决定是否投入实现。

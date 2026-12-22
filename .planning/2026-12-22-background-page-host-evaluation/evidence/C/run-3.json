@@ -1,0 +1,675 @@
+{
+  "startedAt": "2026-12-22T11:46:14.622Z",
+  "durationMs": 120000,
+  "pages": {
+    "media": {
+      "capture": true,
+      "size": {
+        "width": 1280,
+        "height": 776
+      }
+    },
+    "upload": {
+      "capture": true,
+      "size": {
+        "width": 1280,
+        "height": 776
+      }
+    },
+    "download": {
+      "capture": true,
+      "size": {
+        "width": 1280,
+        "height": 776
+      }
+    },
+    "js": {
+      "capture": true,
+      "size": {
+        "width": 1280,
+        "height": 776
+      }
+    },
+    "canvas": {
+      "capture": true,
+      "size": {
+        "width": 1280,
+        "height": 776
+      }
+    },
+    "game": {
+      "capture": true,
+      "size": {
+        "width": 1280,
+        "height": 776
+      }
+    }
+  },
+  "samples": [
+    {
+      "atMs": 1,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 62.199999999999996,
+        "rssMB": 1665.40625,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 3.308301,
+          "paused": false,
+          "ticks": 1362
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 21,
+          "fetch": 4,
+          "ws": 4,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 4036,
+          "webgl": true
+        },
+        "game": {
+          "frames": 4022,
+          "moves": 4022
+        }
+      }
+    },
+    {
+      "atMs": 10120,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 65.7,
+        "rssMB": 1669.328125,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 5.356714,
+          "paused": false,
+          "ticks": 1564
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 223,
+          "fetch": 44,
+          "ws": 44,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 4644,
+          "webgl": true
+        },
+        "game": {
+          "frames": 4630,
+          "moves": 4630
+        }
+      }
+    },
+    {
+      "atMs": 20245,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 44.2,
+        "rssMB": 1672.09375,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 7.38444,
+          "paused": false,
+          "ticks": 1767
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 426,
+          "fetch": 85,
+          "ws": 84,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 5250,
+          "webgl": true
+        },
+        "game": {
+          "frames": 5236,
+          "moves": 5236
+        }
+      }
+    },
+    {
+      "atMs": 30362,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 54.3,
+        "rssMB": 1675.4375,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 1.328899,
+          "paused": false,
+          "ticks": 1969
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 628,
+          "fetch": 125,
+          "ws": 124,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 5857,
+          "webgl": true
+        },
+        "game": {
+          "frames": 5843,
+          "moves": 5843
+        }
+      }
+    },
+    {
+      "atMs": 40459,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 46.800000000000004,
+        "rssMB": 1677.921875,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 3.368442,
+          "paused": false,
+          "ticks": 2171
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 830,
+          "fetch": 166,
+          "ws": 165,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 6464,
+          "webgl": true
+        },
+        "game": {
+          "frames": 6450,
+          "moves": 6450
+        }
+      }
+    },
+    {
+      "atMs": 50575,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 58.00000000000001,
+        "rssMB": 1679.578125,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 5.397711,
+          "paused": false,
+          "ticks": 2373
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 1032,
+          "fetch": 206,
+          "ws": 205,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 7071,
+          "webgl": true
+        },
+        "game": {
+          "frames": 7057,
+          "moves": 7057
+        }
+      }
+    },
+    {
+      "atMs": 60728,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 55.900000000000006,
+        "rssMB": 1681.140625,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 7.478766,
+          "paused": false,
+          "ticks": 2577
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 1235,
+          "fetch": 247,
+          "ws": 245,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 7681,
+          "webgl": true
+        },
+        "game": {
+          "frames": 7667,
+          "moves": 7667
+        }
+      }
+    },
+    {
+      "atMs": 70872,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 56.199999999999996,
+        "rssMB": 1683.109375,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 1.4532,
+          "paused": false,
+          "ticks": 2779
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 1438,
+          "fetch": 287,
+          "ws": 286,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 8290,
+          "webgl": true
+        },
+        "game": {
+          "frames": 8276,
+          "moves": 8276
+        }
+      }
+    },
+    {
+      "atMs": 81016,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 57.800000000000004,
+        "rssMB": 1685.9375,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 3.524561,
+          "paused": false,
+          "ticks": 2982
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 1641,
+          "fetch": 328,
+          "ws": 326,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 8902,
+          "webgl": true
+        },
+        "game": {
+          "frames": 8888,
+          "moves": 8888
+        }
+      }
+    },
+    {
+      "atMs": 91176,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 41.6,
+        "rssMB": 1689.03125,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 5.597756,
+          "paused": false,
+          "ticks": 3185
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 1844,
+          "fetch": 368,
+          "ws": 366,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 9511,
+          "webgl": true
+        },
+        "game": {
+          "frames": 9497,
+          "moves": 9497
+        }
+      }
+    },
+    {
+      "atMs": 101307,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 50.6,
+        "rssMB": 1692.078125,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 7.645178,
+          "paused": false,
+          "ticks": 3388
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 2047,
+          "fetch": 409,
+          "ws": 407,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 10120,
+          "webgl": true
+        },
+        "game": {
+          "frames": 10106,
+          "moves": 10106
+        }
+      }
+    },
+    {
+      "atMs": 111461,
+      "fgVisible": true,
+      "fgFocused": true,
+      "proc": {
+        "pgid": 86242,
+        "count": 25,
+        "cpu": 52.300000000000004,
+        "rssMB": 1692.75,
+        "renderers": 7,
+        "gpu": 3
+      },
+      "pages": {
+        "media": {
+          "time": 1.633649,
+          "paused": false,
+          "ticks": 3591
+        },
+        "upload": {
+          "visibility": "visible"
+        },
+        "download": {
+          "visibility": "visible"
+        },
+        "js": {
+          "ticks": 2250,
+          "fetch": 450,
+          "ws": 447,
+          "errors": 0
+        },
+        "canvas": {
+          "frames": 10730,
+          "webgl": true
+        },
+        "game": {
+          "frames": 10716,
+          "moves": 10716
+        }
+      }
+    }
+  ],
+  "events": [],
+  "tmp": "/var/folders/c2/1hnpdbsx1572pyw4y0b3jssc0000gp/T/bface-c-full-hkeaF6",
+  "permissionChecks": [
+    "background-sync",
+    "background-sync",
+    "geolocation",
+    "geolocation",
+    "background-sync",
+    "background-sync",
+    "background-sync",
+    "background-sync"
+  ],
+  "mediaGesture": {
+    "muted": false,
+    "paused": false,
+    "played": 2.777517,
+    "clicks": 1
+  },
+  "uploadAck": "upload.bin:77824:true",
+  "download": {
+    "state": "completed",
+    "path": "/var/folders/c2/1hnpdbsx1572pyw4y0b3jssc0000gp/T/bface-c-full-hkeaF6/downloads/c-host-download.bin",
+    "bytes": 262144
+  },
+  "hiddenInput": {
+    "clicks": 1,
+    "keys": 1
+  },
+  "popupUrl": "http://popup.localhost:58609/static",
+  "popupHidden": true,
+  "permissionResult": "granted",
+  "phases": {
+    "static-foreground": {
+      "first": {
+        "js": {
+          "ticks": 64,
+          "fetch": 12,
+          "ws": 12
+        },
+        "canvas": {
+          "frames": 182,
+          "moves": 0
+        },
+        "game": {
+          "frames": 168,
+          "moves": 168
+        }
+      },
+      "last": {
+        "js": {
+          "ticks": 664,
+          "fetch": 132,
+          "ws": 132
+        },
+        "canvas": {
+          "frames": 1986,
+          "moves": 0
+        },
+        "game": {
+          "frames": 1972,
+          "moves": 1972
+        }
+      },
+      "rate": {
+        "canvas": 60.13333333333333,
+        "game": 60.13333333333333,
+        "timer": 20,
+        "fetch": 4,
+        "ws": 4
+      }
+    },
+    "canvas-foreground": {
+      "first": {
+        "js": {
+          "ticks": 671,
+          "fetch": 134,
+          "ws": 133
+        },
+        "canvas": {
+          "frames": 2007,
+          "moves": 0
+        },
+        "game": {
+          "frames": 1994,
+          "moves": 1994
+        }
+      },
+      "last": {
+        "js": {
+          "ticks": 1271,
+          "fetch": 254,
+          "ws": 253
+        },
+        "canvas": {
+          "frames": 3809,
+          "moves": 0
+        },
+        "game": {
+          "frames": 3795,
+          "moves": 3795
+        }
+      },
+      "rate": {
+        "canvas": 60.06666666666667,
+        "game": 60.03333333333333,
+        "timer": 20,
+        "fetch": 4,
+        "ws": 4
+      }
+    }
+  },
+  "mediaPlayedAtStart": 67.24084500000002,
+  "final": {
+    "media": {
+      "time": 2.237002,
+      "paused": false,
+      "muted": false,
+      "errors": []
+    },
+    "js": {
+      "ticks": 2424,
+      "fetch": 484,
+      "ws": 482,
+      "errors": []
+    },
+    "canvas": {
+      "frames": 11250,
+      "webgl": true
+    },
+    "game": {
+      "frames": 11236,
+      "moves": 11236
+    },
+    "mediaPlayedDelta": 118.98965599999958
+  },
+  "completedAt": "2026-12-22T11:49:23.059Z",
+  "summary": {
+    "pass": 27,
+    "fail": 0,
+    "avgCpu": 53.800000000000004,
+    "peakCpu": 65.7,
+    "avgRssMB": 1680.3177083333333,
+    "peakRssMB": 1692.75,
+    "avgRenderers": 7
+  }
+}
