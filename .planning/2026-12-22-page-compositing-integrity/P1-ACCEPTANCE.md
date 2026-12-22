@@ -28,3 +28,11 @@ Make background color changes update the existing drawing surfaces without unnec
 - Do not remove Page Backdrop or Chrome base.
 - Do not change PANEL_GAP, PANEL_RADIUS, or header geometry.
 - Do not redesign theme colors or renderer theme ownership.
+
+## Execution status (2026-12-22)
+- [x] P1-U1: Page Backdrop no-op and fixed-document update contract.
+- [x] P1-U2: shared background document helper, including safe color serialization and destroyed-WebContents/error handling.
+- [x] Chrome base color sync now uses the same helper after its one-time initial data URL load.
+- [x] Targeted unit/import regression: 465 PASS; layout E2E 25/25; stable-state compositing E2E 33/33.
+- [ ] P1-E1: real Electron light → dark → light pixel transition. Current test harness cannot reliably actuate the tab-bar theme control; coordinate-injection experiment was rejected as untrustworthy. No test-only IPC was added.
+- Stage 1 remains OPEN until P1-E1 is verified. Stable-state P0 passing is not a substitute for theme-transition verification.

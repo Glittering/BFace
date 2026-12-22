@@ -93,3 +93,18 @@
 - 视图栈、活动页/背板顺序、圆角一致、诊断只读性均通过。
 - 限制：没有覆盖所有异步状态转换帧；用户最初截图中的异常尚未复现。不能据此声称原问题已修复。
 - 决策：进入阶段 1 前，保留 F-004 背景 data URL 导航作为待验证设计风险；不直接删除 Page Backdrop 或 Chrome base。
+
+## F-012：Page Backdrop 主题更新曾重复导航固定文档
+- 状态：DESIGN DEFECT CONFIRMED; FIX IMPLEMENTED; ORIGINAL SCREENSHOT CAUSALITY UNPROVEN
+- 证据：`PageManager.setBackdropBackground()` 每次收到颜色时都会 `loadURL(data:text/html,...)`，即使颜色与当前值相同；`applyWindowBackdrop()` 在主题状态推送时会调用该方法。
+- 影响：颜色状态变化被错误表达为文档导航；同色重复推送也会重置 WebContents/surface。此设计不符合背板“固定、不移动、只绘制纯色”的职责。
+- 修正：相同颜色严格 no-op；颜色变化使用 `updateBackgroundDocument()` 更新同一文档的 html/body 背景 CSS，不再导航。
+- 验证：PageManager 主题更新契约测试覆盖 no-op、light/dark 多次切换、WebContents 身份不变；相关单测通过。
+- 限制：真实 Electron light → dark → light 像素验收尚未完成；不能宣称原始截图由此问题导致。
+## F-013：Chrome base 主题更新也曾重新导航主窗口 WebContents
+- 状态：DESIGN DEFECT CONFIRMED; FIX IMPLEMENTED; PIXEL TRANSITION VERIFICATION PENDING
+- 证据：`syncChromeBaseColor()` 在颜色变化时调用 `mainWindow.webContents.loadURL(chromeBaseDataUrl(color))`；`ensureChromeBase()` 已负责首次固定文档加载。
+- 修正：首次 `ensureChromeBase()` 仍加载一次 data URL；后续 `syncChromeBaseColor()` 使用共享 `updateBackgroundDocument()` 改写现有文档背景，不重新导航。
+- 共享 helper 同时更新 documentElement/body，安全序列化颜色，并处理销毁/同步异常/异步 rejection。
+- 验证：helper 单测 3 PASS；PageManager 与 imports 单测通过；稳定态布局和像素 E2E 无回归。
+- 限制：真实窗口主题切换后的 Chrome base / Page Backdrop 像素变化仍待验收。

@@ -105,3 +105,16 @@
 - 新增 `tests/test_background_surface.js`，要求固定文档颜色更新通过 `executeJavaScript`，不导航；颜色以 JSON 字符串字面量安全注入；同步异常和异步 renderer rejection 均受控。
 - 首次运行按预期失败：helper 模块尚不存在；同时 P1-U1 两项仍按预期失败。
 - 计划采用一个共享的小 helper，供 Page Backdrop 与 Chrome base 共用同一份固定文档 CSS 更新逻辑，避免两套实现漂移。
+
+### P1-U1 / P1-U2：固定背景文档更新实现
+- 新增 `src/shared/background_surface.js`：对已有、未销毁的 WebContents 执行安全序列化的 CSS 更新，同时更新 `document.documentElement` 与 `document.body`；捕获同步异常并消费异步 rejection。
+- `PageManager.setBackdropBackground()`：相同颜色严格 no-op；不同颜色更新原生 fallback 色和既有文档 CSS；不再对 Page Backdrop 调用 `loadURL(data:...)`。
+- `syncChromeBaseColor()`：保留 `ensureChromeBase()` 的首次 data URL 加载；后续颜色变化改为更新同一个主窗口 WebContents 文档，不再重新导航。
+- 测试：`tests/test_background_surface.js` 3 PASS；`tests/test_page_manager.js` 336 PASS；`tests/test_page_manager_contract.js` 6 PASS；`tests/test_imports.js` 120 PASS；合计 465 PASS。
+- 真实 Electron 回归：`e2e/layout_ws.cjs` 25/25；`e2e/compositing_ws.cjs` 33/33；P0 稳定态像素边界无回归。
+- P1-E1 尚未验收：当前测试环境无法可靠地通过受支持的 UI 自动化触发 tab-bar 的主题按钮；尝试的坐标注入未能证明点击生效，已撤销该实验，不加入测试专用 IPC，也不声称真实主题切换已通过。下一步需用可靠的 UI 交互或手动确认完成 light → dark → light 的真实窗口像素验收。
+
+### P1 实现提交
+- 测试先行提交：`361e12f test(rendering): define backdrop theme update contract`；`be80768 test(rendering): specify fixed background document updates`。
+- 实现提交：`19dd316 fix(rendering): update background surfaces without navigation`。
+- 该提交只改变背景颜色更新机制；未删除任何背景 WebContentsView，未改变页面/头部 bounds、z-order、圆角或布局公式。

@@ -2,7 +2,7 @@
 
 创建日期：2026-12-22
 项目：BFace（双面）
-状态：阶段 0 已完成；阶段 1 待执行
+状态：阶段 0 已完成；阶段 1 进行中（P1-E1 待验收）
 唯一目标：消除页面主体、头部、背景之间的错误绘制、残帧和内容泄漏，并建立可重复的回归验证。
 
 ## 1. 问题定义
@@ -31,8 +31,8 @@
 - `e2e/flicker_ws.cjs`：已有真实屏幕帧级采集测试，已记录固定 60fps、动态裁切坐标和采集有效性要求。
 - `e2e/layout_ws.cjs`：已有布局/窗口几何端到端测试。
 - `e2e/background_ws.cjs`：覆盖隐藏窗口能力，不等同于背景像素边界测试。
-- `page_manager.js:setBackdropBackground()` 会同时调用原生背景色 API 和 `webContents.loadURL(data:...)`；这是主题切换路径的候选问题，但尚未证明是用户截图的根因。
-- `index.js:ensureChromeBase()/syncChromeBaseColor()` 也通过主窗口 webContents 导航 data URL 建立/更新 Chrome 底色；不能在没有确认主窗口 webContents 的真实职责与表面行为前直接替换。
+- `page_manager.js:setBackdropBackground()` 原先每次颜色推送都会 `loadURL(data:...)`，现已改为相同颜色 no-op、不同颜色更新固定文档 CSS；真实主题切换像素仍待验收。
+- `index.js:ensureChromeBase()` 保留首次 data URL 文档加载；`syncChromeBaseColor()` 已改为通过同一固定文档的 CSS 更新颜色，不再重新导航。
 - `page_manager.js:setBackdropView()` 将页面背板挂入窗口，并通过 `_raiseView()` 使活动页面位于背板之上。背板只覆盖页面内容区，不应负责 Chrome 缝隙。
 
 ## 4. 范围
@@ -158,14 +158,14 @@
 - 提交说明使用 `test(rendering): ...`、`fix(rendering): ...`、`docs(rendering): ...` 等清晰前缀。
 - 每次提交前记录：改了什么、为什么改、解决什么、测试命令及真实结果、未解决事项。
 - 不提交工作区已有的 `AGENTS.md` 未跟踪文件，不修改它。
-- 当前分支为 `main`，本地领先 `origin/main` 24 个提交；本任务只在当前分支产生本地提交，不执行 push。
+- 当前分支为 `main`；本任务只在当前分支产生本地提交，不执行 push。
 
 ## 8. 当前阶段状态
 
 - [x] 静态代码和现有测试资产盘点。
 - [x] 项目计划和治理规则建立。
 - [x] 阶段 0：绘制边界测试与运行时取证。
-- [ ] 阶段 1：背景表面职责与主题更新。
+- [ ] 阶段 1：背景表面职责与主题更新（P1-U1/P1-U2 已实现；P1-E1 真实主题像素验收待完成）。
 - [ ] 阶段 2：头部与页面原生边界契约。
 - [ ] 阶段 3：状态转换和真实像素回归。
 - [ ] 阶段 4：清理与最终验收。
