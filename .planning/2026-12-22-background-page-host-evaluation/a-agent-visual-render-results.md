@@ -54,3 +54,12 @@
 - `evidence/A-agent-visual/underlay-full-1797943727691.json`
 - `evidence/A-agent-visual/offscreen-320-1797943830540.json`
 - `evidence/A-agent-visual/underlay-320-1797943891962.json`（源 Canvas/视频改为 320×180；焦点中途变化，仅作探索性记录）
+## 最终系统级遮挡/鼠标命中检查
+
+本轮新增 `e2e/background_host_a_underlay_real_pixel_hittest.cjs`，尝试用真实桌面截图采样和 OS 鼠标事件验证 underlay 的像素遮挡及点击命中。
+
+结果：**环境阻断，非通过**。测试 Electron 窗口始终未成为 macOS frontmost（`win.isFocused()` 前后均为 false，系统 frontmost PID 是其他应用）。桌面截图采样到的是其他窗口/桌面像素，OS 鼠标点击也未成功；前台/后台按钮计数均为 0。不能从该次结果推断 underlay 的像素遮挡或鼠标 hit-test 正常/异常。
+
+可确认的部分：native View 顺序仍是 underlay 在前、foreground 在后；被遮挡页 rAF 继续增长；CDP Runtime.evaluate 可访问 underlay。
+
+最终选择仍为 A hidden 默认模式。underlay 未通过系统级验收，且此前 CPU 试跑成本偏高；不值得在证据不足时替换当前默认模式。没有生产代码变更。

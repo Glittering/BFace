@@ -284,3 +284,13 @@ C 的后台执行与图形渲染能力已获得三轮稳定性证据；但单窗
 - underlay 不同 View 尺寸 CPU pilot 均约 12%（full/640/320 分别约 12.2/12.6/12.1%），没有随尺寸下降的趋势。低源分辨率 320×180 探索样本焦点中途变化，不用于资源比较；目前不能证明缩小或降源分辨率有明显节能收益。
 - 决策：offscreen 排除；underlay 不作为默认后台策略；hidden 继续作为普通后台默认。视频是否播放应独立考虑，hidden 不会自动暂停视频解码。Agent 低分辨率优化不能只改 View bounds，必须考虑实际 Canvas backing store、视频源解码分辨率和帧率。
 - 本轮仅 pilot，无生产代码修改；长时重复、Quartz 最终像素和真实鼠标 hit-test 仍是后续验收项。
+## 2026-12-22 最终系统级遮挡/鼠标命中验证（环境阻断）
+
+测试脚本：`e2e/background_host_a_underlay_real_pixel_hittest.cjs`
+原始结果：`evidence/A-agent-visual/underlay-real-pixel-hit-test-1797946919911.json`
+
+- Native View child 顺序确认是 `[underlay, foreground]`，被遮挡页 rAF 继续增长，CDP Runtime.evaluate 对 underlay 成功。
+- 但独立 Electron 测试窗口未能成为 macOS frontmost（测试前后 `win.isFocused() === false`，frontmost PID 指向其他应用）。
+- 因测试窗口不在前台，桌面截图采样得到的是其他窗口/桌面颜色，不是测试窗口像素；OS 级点击也未能发送成功，两个按钮计数均为 0。
+- 因此真实桌面像素遮挡与鼠标 hit-test **没有得到有效结论**，不能将其标记为通过，也不能据此判断 underlay 有穿透问题。
+- 决策：不采用 underlay 作为默认策略；继续保持已验证的 A hidden 后台模式。原因不是这次测试证明 underlay 有缺陷，而是它尚未通过最后的系统级验收，且此前资源试跑显示 underlay 成本较高。生产代码不变。

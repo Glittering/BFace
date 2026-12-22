@@ -1,0 +1,51 @@
+{
+  "window": {
+    "bounds": {
+      "x": 120,
+      "y": 100,
+      "width": 800,
+      "height": 600
+    },
+    "focusedBefore": false,
+    "focusedAfter": false
+  },
+  "nativeStack": [
+    "underlay",
+    "foreground"
+  ],
+  "desktopPixel": {
+    "ok": true,
+    "pixelRGB": "(33, 55, 55)",
+    "path": "/var/folders/c2/1hnpdbsx1572pyw4y0b3jssc0000gp/T/bface-underlay-desktop-4905.png"
+  },
+  "expectedForegroundColor": "(32, 192, 64)",
+  "osMouseClick": {
+    "ok": false,
+    "error": ""
+  },
+  "before": {
+    "focused": false,
+    "under": {
+      "raf": 71,
+      "underClicks": 0
+    },
+    "front": {
+      "frontClicks": 0
+    }
+  },
+  "after": {
+    "focused": false,
+    "under": {
+      "raf": 391,
+      "underClicks": 0
+    },
+    "front": {
+      "frontClicks": 0
+    }
+  },
+  "cdp": {
+    "ok": true,
+    "value": 42
+  },
+  "pass": false
+}
