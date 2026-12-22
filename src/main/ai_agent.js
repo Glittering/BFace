@@ -85,7 +85,10 @@ export function createAiAgentRuntime(options = {}) {
   function isEligibleTarget(tab) {
     if (!tab || !tab.url) return false;
     if (!/^https?:/i.test(tab.url) && tab.url !== 'about:blank') return false;
-    return !getProviderForUrl(tab.url);
+    // 同组的其它 AI 聊天页也必须是可操作目标：否则“DeepSeek 当架构师，
+    // 让千问/豆包写代码、测试”的跨 AI 协作根本发现不了目标。防自环靠
+    // targetCandidates 的 tab.id !== chatTabId 已足够，不能用地址类型一刀切。
+    return true;
   }
 
   function targetCandidates(chatTabId) {
