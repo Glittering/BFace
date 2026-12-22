@@ -42,6 +42,12 @@ async function main() {
       const page = geometry.views && geometry.views[tab];
       const active = (geometry.viewStack || []).find(v => v.role === 'page' && v.tabId === tab);
       if (!page || !active || geometry.activeTab !== tab) throw new Error('missing active page geometry: ' + name);
+      const pageEntries = (geometry.viewStack || []).filter(v => v.role === 'page');
+      if (pageEntries.some(v => v.tabId === tab
+        ? v.frameRadius !== 12 || v.visible !== true
+        : v.frameRadius !== 0 || v.visible !== false)) {
+        throw new Error('only the active page may be visible/rounded: ' + JSON.stringify(pageEntries));
+      }
       let pageState = null;
       for (let attempt = 0; attempt < 40; attempt++) {
         pageState = un(await browser.call('ui.evaluate', { tab, js: 'document.querySelector("#fixture") ? JSON.stringify({bg:getComputedStyle(document.documentElement).backgroundColor,body:getComputedStyle(document.body).backgroundColor}) : null' }));
@@ -62,6 +68,36 @@ async function main() {
       if (!centerOk) semanticFailures.push(name + ': ' + JSON.stringify(center));
       if (name === 'black' && metrics.contaminated_pixels > 0) failures++;
     }
+    const hiddenChecks = [];
+    for (let index = 0; index < tabs.length - 1; index++) {
+      const tab = tabs[index];
+      const name = Object.keys(fixtures)[index];
+      un(await browser.call('ui.evaluate', { tab, js: 'window.__probeTicks=0;window.__probeTimer=setInterval(()=>window.__probeTicks++,50)' }));
+      await sleep(350);
+      const state = un(await browser.call('ui.evaluate', {
+        tab,
+        js: 'JSON.stringify({ticks:window.__probeTicks,visibility:document.visibilityState})',
+      }));
+      const parsed = state && state.value ? JSON.parse(state.value) : null;
+      if (!parsed || parsed.visibility !== 'visible' || parsed.ticks < 2) {
+        throw new Error('hidden page stopped executing or changed visibility semantics: ' + name + ' ' + JSON.stringify(state));
+      }
+      for (const source of ['cdp', 'surface']) {
+        const shot = un(await browser.call('ui.screenshot', { tab, format: 'png', source }, 45000));
+        if (!shot || shot.ok !== true || !shot.data || shot.bytes <= 0) {
+          throw new Error('hidden page screenshot failed: ' + name + '/' + source + ' ' + JSON.stringify(shot));
+        }
+        const pixel = spawnSync(PYTHON, ['-c',
+          'import base64,io,json,sys; from PIL import Image; im=Image.open(io.BytesIO(base64.b64decode(sys.stdin.read()))).convert("RGB"); print(json.dumps(im.getpixel((im.width//2,im.height//2))))'
+        ], { input: shot.data, encoding: 'utf8', timeout: 30000 });
+        if (pixel.status !== 0) throw new Error('hidden screenshot decode failed: ' + pixel.stderr);
+        const center = JSON.parse(pixel.stdout.trim());
+        const expected = name === 'black' ? Math.max(...center) < 10 : Math.min(...center) > 245;
+        if (!expected) throw new Error('hidden screenshot captured wrong page pixels: ' + name + '/' + source + ' ' + JSON.stringify(center));
+        hiddenChecks.push({ tab, fixture: name, source, bytes: shot.bytes, center });
+      }
+    }
+    console.log('hidden-page-integrity: PASS ' + JSON.stringify(hiddenChecks));
   } finally {
     if (original !== null) await browser.call('ui.set_active_tab', { tab: original }).catch(() => {});
     for (const tab of tabs) await browser.call('ui.close_tab', { tab }).catch(() => {});

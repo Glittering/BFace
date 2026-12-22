@@ -757,7 +757,7 @@ describe('原生视图栈只读诊断契约', () => {
 
     expect(snapshot.viewStack).toEqual([
       expect.objectContaining({ role: 'tab-bar', index: 0, visible: true }),
-      expect.objectContaining({ role: 'page', tabId: second, index: 1, visible: true }),
+      expect.objectContaining({ role: 'page', tabId: second, index: 1, visible: false }),
       expect.objectContaining({ role: 'page-backdrop', index: 2, visible: true }),
       expect.objectContaining({ role: 'page', tabId: first, index: 3, visible: true }),
     ]);
@@ -832,7 +832,7 @@ describe('页面合成边界契约（Page Card / Backdrop）', () => {
     );
   });
 
-  it('页面、背板的圆角必须由同一个 frame radius 同步控制', () => {
+  it('只有活动页面拥有页面圆角；后台页面保持矩形，背板维持独立圆角', () => {
     const first = pm.newTab('https://first.example/');
     const second = pm.newTab('https://second.example/', { show: false });
     const backdrop = new electronMock.WebContentsView({});
@@ -840,7 +840,16 @@ describe('页面合成边界契约（Page Card / Backdrop）', () => {
 
     pm.setFrameRadius(12);
     expect(pm.tabs.get(first).borderRadius).toBe(12);
+    expect(pm.tabs.get(first).getVisible()).toBe(true);
+    expect(pm.tabs.get(second).__frameRadius).toBe(0);
+    expect(pm.tabs.get(second).getVisible()).toBe(false);
+    expect(backdrop.borderRadius).toBe(12);
+
+    pm.setActive(second);
+    expect(pm.tabs.get(first).__frameRadius).toBe(0);
+    expect(pm.tabs.get(first).getVisible()).toBe(false);
     expect(pm.tabs.get(second).borderRadius).toBe(12);
+    expect(pm.tabs.get(second).getVisible()).toBe(true);
     expect(backdrop.borderRadius).toBe(12);
 
     pm.setFrameRadius(0);
