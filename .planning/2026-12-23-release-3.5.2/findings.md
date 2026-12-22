@@ -60,3 +60,8 @@
 - `mcp-publisher publish` 返回 401 `token_expired`。release 脚本的自动续期拿 gh CLI 的 OAuth token（`gho_`）走 `MCP_GITHUB_TOKEN`，服务端明确不接受：需要 `ghp_` / `github_pat_`，或交互 `mcp-publisher login github`。
 - 在 BFace 浏览器完成 GitHub device flow（/login/device → 8 格代码 C2FD-A479 → “MCP Registry Login (Prod)” Authorize）后，mcp-publisher 本地会话更新；再执行 `mcp-publisher publish` 成功，registry API 确认 `io.github.Glittering/BFace` 3.5.2 active/isLatest。
 - 综上：发版所有产物已上线，只是 release 脚本的 MCP 自动续期路径对当前 gh 认证方式不可用；它退出 2，但手工重登后续发布通过。
+
+## 2026-12-23 01:36 重启后的页签恢复
+
+- 普通标签通过 ui.new_tab group=human 恢复，id 重新分配为 3–9，active ChatGPT=3，状态 ready。
+- 进程重启后 agent 组消失；旧 group id 不能 newTabInGroup（group_not_found）。用当前 MCP 连接 browse_tabs new 恢复 Vidleaf 页到新的 Agent 1 组（URL 相同）。标签内容恢复了，但组的会话身份/上限设置由新连接决定。

@@ -20,4 +20,4 @@
 - 单测：162 files / 2742 passed。
 - e2e：31 套件 / 1059 断言 / 0 失败（修复后台输入丢字 bug 与两个陈旧测试后）。
 - 四平台构建与 verify_build 通过；GitHub Release v3.5.2 五个资产 uploaded；npm 两个包名 3.5.2；MCP registry 3.5.2 active；已装 App 3.5.2、shipped_ws PASS=22。
-- 剩余：恢复发版前保存的用户页签并关闭本次测试标签。
+- 01:36 已恢复发版前保存的用户页签（7 个 human 标签 + Agent 1 组的 Vidleaf 标签）；本次测试用空白标签已关闭。

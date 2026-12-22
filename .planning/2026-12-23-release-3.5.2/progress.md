@@ -15,3 +15,4 @@
 - 01:32 — `release.cjs` 结束，退出码文件 `EXIT=2`：只有 MCP registry 失败（registry JWT `token_expired`，gh 的 `gho_` OAuth token 不被 MCP GITHUB token exchange 接受）。其余步骤通过；已装 App 3.5.2 的 shipped_ws PASS=22，技能副本 15，本机安装成功。
 - 01:34 — 用 `mcp-publisher login github` 完成 GitHub device flow（代码 C2FD-A479，浏览器里以 Glittering 授权 MCP Registry Login (Prod)）后，`mcp-publisher publish` → Successfully published `io.github.Glittering/BFace@3.5.2`，EXIT=0；registry API 返回 3.5.2、status active、isLatest true。
 - 01:35 — 最终核对：gh release v3.5.2（非 draft/prerelease）5 个资产均 uploaded；npm `@glittering0717/bface@3.5.2` 与旧名 `@glittering0717/ai-browser@3.5.2` 均为 3.5.2；/Applications/BFace.app 的 CFBundleShortVersionString=3.5.2；核对时 HEAD e05e59b（之后仅追加本段记录并提交文档），工作区干净。
+- 01:36 — 页签恢复：7 个 human 标签（ChatGPT 激活、空白x2、DeepSeek、东方财富三页）+ 当前连接的 Agent 1 组 Vidleaf 标签；启动空白页已关闭。组对象随进程重启消失，原 group id 不能复用，Agent 1 组由 MCP 连接重建（同一 URL，新 group id）。
