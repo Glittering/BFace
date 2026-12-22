@@ -28,6 +28,10 @@ describe('background surface document updates', () => {
 
   it('contains synchronous failures and asynchronous renderer rejection', async () => {
     expect(updateBackgroundDocument(null, '#000000')).toBe(false);
+    expect(updateBackgroundDocument({
+      isDestroyed: () => true,
+      executeJavaScript: vi.fn(),
+    }, '#000000')).toBe(false);
     expect(updateBackgroundDocument({ executeJavaScript: () => { throw new Error('destroyed'); } }, '#000000')).toBe(false);
 
     const webContents = { executeJavaScript: vi.fn(() => Promise.reject(new Error('renderer gone'))) };
