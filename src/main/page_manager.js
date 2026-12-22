@@ -1682,15 +1682,17 @@ class PageManager {
     return this._viewBounds(this._windowContentBox());
   }
 
-  /** 主进程按当前卡片布局更新页面圆角；所有页面视图与背板同步（浮层模式传 0）。 */
+  /** 页面卡片圆角只属于活动页；Page Backdrop 保持同一几何圆角。 */
   setFrameRadius(radius) {
     this._frameRadius = Math.max(0, Number(radius) || 0);
-    for (const [, view] of this.tabs) this._applyFrameRadius(view);
-    this._applyFrameRadius(this._backdrop);
+    for (const [id, view] of this.tabs) {
+      this._applyFrameRadius(view, id === this.activeTab ? this._frameRadius : 0);
+    }
+    this._applyFrameRadius(this._backdrop, this._frameRadius);
   }
 
-  _applyFrameRadius(view) {
-    const r = this._frameRadius || 0;
+  _applyFrameRadius(view, radius = this._frameRadius) {
+    const r = Math.max(0, Number(radius) || 0);
     if (!view || typeof view.setBorderRadius !== 'function') return;
     if (view.__frameRadius === r) return;
     // 圆角为 0 且从未设置过：跳过 setBorderRadius，避免给每个页面视图白建一层圆角裁剪。
@@ -1738,7 +1740,7 @@ class PageManager {
     }
     for (const [id, view] of this.tabs) {
       view.setBounds(this._expectedBounds(id, box));
-      this._applyFrameRadius(view);
+      this._applyFrameRadius(view, id === this.activeTab ? this._frameRadius : 0);
     }
   }
 
@@ -6209,7 +6211,8 @@ class PageManager {
         const flight = flightBegin('native:addChildView');
         try { attach(this.window, view); } finally { flightEnd(flight); }
       }
-      this._applyFrameRadius(view);
+      const tabId = this._tabIdForView(view);
+      this._applyFrameRadius(view, tabId === this.activeTab ? this._frameRadius : 0);
     } catch (_) { /* 窗口正在销毁 */ }
   }
 
@@ -6222,6 +6225,17 @@ class PageManager {
    */
   _raiseView(view) {
     if (!view || !this.window) return;
+    const activeId = this._tabIdForView(view);
+    for (const [id, tabView] of this.tabs) {
+      const active = id === activeId;
+      this._applyFrameRadius(tabView, active ? this._frameRadius : 0);
+      try {
+        const visible = typeof tabView.getVisible === 'function' ? tabView.getVisible() : undefined;
+        if (typeof tabView.setVisible === 'function' && visible !== active) tabView.setVisible(active);
+      } catch (_) { /* 视图正在销毁 */ }
+    }
+    // 只有活动页参与原生合成；后台 WebContents 仍 attached，可继续执行并按 surface 截图。
+    // 隐藏后台原生 View，避免它们从活动页圆角边缘参与像素混合。
     // 先摆背板，再摆活动页 = 两层一起当"可见性"的唯一入口。
     // 顺序不能反：背板一上来就把所有后台视图压在下面，活动页再盖住背板。
     // 导航中活动页没有帧时，露出来的是那张永不导航的白页，不是另一个标签页
@@ -6595,8 +6609,9 @@ class PageManager {
 
   _layoutView(view) {
     // 弹窗按它请求的矩形，其余铺满 —— 判据只在 _expectedBounds 一处，别再抄第二份。
-    view.setBounds(this._expectedBounds(this._tabIdForView(view)));
-    this._applyFrameRadius(view);
+    const tabId = this._tabIdForView(view);
+    view.setBounds(this._expectedBounds(tabId));
+    this._applyFrameRadius(view, tabId === this.activeTab ? this._frameRadius : 0);
   }
 
   addSubscription(sessionId, events) {
