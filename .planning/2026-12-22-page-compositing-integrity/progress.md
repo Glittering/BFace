@@ -1,13 +1,13 @@
 # Progress — Page Compositing Integrity
 
-## 2026-12-22：计划与阶段 0
+## 2026-12-22：阶段 0 已完成
 
 ### 基线
 - 项目路径：`/Users/Zhuanz/Documents/trae_projects/ai-browser`
 - 分支：`main`
 - 计划建立前 HEAD：`82bb06d`
 - 工作区原有未跟踪文件：`AGENTS.md`；本任务不触碰、不纳入提交。
-- 本任务开始时本地 `main` 领先 `origin/main` 24 个提交；当前不推送远程。
+- 本任务只在本地提交，不推送远程。
 
 ### 关键架构证据
 - `src/shared/panel_layout.cjs` 是页面/侧栏几何的单一来源，暂不重写。
@@ -18,22 +18,35 @@
 
 ### P0-U1：PageManager 页面/背板合成契约
 - 文件：`tests/test_page_manager.js`
-- 新增测试覆盖：背板完整页面矩形、活动页/背板/后台页 z-order、切换活动标签后 z-order、页面和背板圆角同步。
-- 结果：PASS，1 个文件、332 个测试通过（初版）。
+- 覆盖：背板完整页面矩形、活动页/背板/后台页 z-order、切换活动标签后 z-order、页面和背板圆角同步。
+- 结果：PASS，333 个测试通过。
 
 ### P0-E2：只读视图栈诊断契约（先红后实现）
 - 测试要求 `ui.window_bounds` 返回 tab-bar、page-backdrop、page 的有序快照，并证明重复读取不改变 children 顺序。
 - 第一次运行：FAIL，333 tests 中 332 PASS / 1 FAIL；唯一失败为 `snapshot.viewStack` 是 undefined。
-- 随后增加 `visible` 断言，再次运行先红，证明旧快照也缺少原生 View 可见状态。
+- 随后增加 `visible` 断言，再次先红，证明旧快照也缺少原生 View 可见状态。
 - 根据 Electron 45 `View.getVisible()` 类型定义实现可见性读取。
 - 测试提交：`8aec2ed`、`d27c540`。
 
 ### P0-E1：真实窗口像素边界 E2E
-- 新增 `e2e/compositing_ws.cjs` 和 `e2e/_compositing_pixels.py`。
-- Fixture 在网页 viewport 顶部绘制洋红色 12px 标记；测试分析页面顶部 8px Chrome gap，检测页面标记是否泄漏。
-- 覆盖初始态、导航后、窗口缩放后三个状态；真实像素部分复用 `e2e/_win_capture.py` 的 Quartz/60fps 采集。
-- JS/Python 语法检查：PASS。
-- 真实屏幕像素采集：SKIP。当前机器 Python 缺少 `pyobjc-framework-Quartz`，没有可用 Quartz/numpy/Pillow 组合；因此未运行录屏和像素分析。**像素边界仍未验收。**
+- 文件：`e2e/compositing_ws.cjs`、`e2e/_compositing_pixels.py`。
+- fixture 在网页 viewport 顶部绘制 12px 洋红标记；检查页面顶部标记存在，并且其上方 8px Chrome gap 不含该标记。
+- 依赖安装在独立临时虚拟环境：`/tmp/bface-compositing-venv`，含 pyobjc-framework-Quartz、numpy、Pillow；未修改系统 Python 或项目依赖。
+- 初始测试发现两个测试测量缺陷：
+  1. `ui.new_tab` 默认不显示新标签，原测试却把后台标签当成前台画面。
+  2. 全屏 avfoundation 录制后按矩形裁切会受到其他桌面窗口遮挡，造成采样目标不是 BFace 窗口；且只检查 gap 无标记会允许“页面标记根本没采到”的假 PASS。
+- 修正：显式调用 `ui.set_active_tab` 和 `ui.window({visible:true, focus:true})`；改用 Quartz `CGWindowListCreateImage` 按目标 PID 的 Window ID 捕获独立窗口；分析器同时要求页面标记可见和 gap 标记缺失。
+- 颜色阈值按实际 Quartz 输出校准：CSS magenta 在截图中变为约 RGB(234,51,247)，不再错误要求绿色通道低于 35。
+- 运行命令：
+  `AIB_PYTHON=/tmp/bface-compositing-venv/bin/python PATH=/opt/homebrew/bin:$PATH node e2e/compositing_ws.cjs`
+- 连续三轮运行结果：每轮 PASS 33 / FAIL 0。
+- 三轮、三个状态（initial/navigation/resize）均满足：
+  - Quartz 捕获指定 BFace Window ID 成功；
+  - 图像 backing scale 正确（初始/导航 2560×1600，缩放后 2360×1640）；
+  - 页面标记比例 1.0（采样区域内完整可见）；
+  - Chrome gap 标记比例 0；
+  - 页面内容未泄漏到页面上方 8px Chrome gap。
+- 重要限制：这是初始、导航后、缩放后的稳定态窗口像素验证；不代表已覆盖所有异步转换帧或复现了用户原始截图异常。
 
 ### P0-E2：只读视图栈诊断实现
 - 位置：`src/main/page_manager.js:windowBounds()`
@@ -41,33 +54,38 @@
 - 新增字段：`activeTab`、`viewStack[]`（role/index/tabId/bounds/visible/frameRadius）。
 - 只遍历当前 contentView.children；按对象身份识别 page/backdrop，按 tab_bar.html 文档 URL 识别头部。
 - 不执行 attach/raise/invalidate，不输出网页 URL。
-- 测试命令：`PATH=/opt/homebrew/bin:$PATH node node_modules/vitest/vitest.mjs run tests/test_page_manager.js tests/test_page_manager_contract.js --reporter=dot`
-- 结果：PASS，2 个文件、339 个测试通过。
-- E2E 命令：`PATH=/opt/homebrew/bin:$PATH node e2e/compositing_ws.cjs`
-- 结果：只读诊断 PASS 21 / FAIL 0；初始、导航、缩放三个状态均确认 tab-bar、page-backdrop、active page 的栈关系、bounds、圆角契约和诊断只读性。
-- 像素采集仍 SKIP；E2E 没有报告像素 PASS。
+- E2E：初始、导航、缩放三个状态的视图栈诊断 21/21 PASS。
 
 ### P0-E3：修正既有布局 E2E 的过期断言
-- 运行原 `e2e/layout_ws.cjs` 首次结果：PASS 19 / FAIL 6。
-- 失败证据：测试仍硬编码 tabBarHeight=74、页面占满内容宽度；实际产品配置为 86px 头部，页面卡片四周各留 8px 外缝（实测 page bounds：x=8、y=94、width=content-16、height=content-102）。
-- 判定：这是过期测试假设，不是生产布局错误。未修改生产布局。
-- 修正：E2E 从 `config.tabBarHeight` 和 `PANEL_GAP` 读取当前契约，断言页面卡片的 x/y/width/height。
-- 命令：`PATH=/opt/homebrew/bin:$PATH node e2e/layout_ws.cjs`
+- 原 `e2e/layout_ws.cjs` 首次结果：PASS 19 / FAIL 6。
+- 失败证据：测试硬编码 tabBarHeight=74、页面占满内容宽度；实际产品配置为头部 86px，页面卡片四周各留 8px 外缝。
+- 判定：过期测试假设，不是生产布局错误。
+- 修正：测试从 `config.tabBarHeight` 和 `PANEL_GAP` 读取当前契约，不修改生产布局。
 - 结果：PASS 25 / FAIL 0，包含窗口 800×600、1100×900、900×700 缩放和导航稳定性。
 
-### 当前实现范围
-- 生产代码仅增加 `PageManager.windowBounds()` 的只读视图栈诊断字段。
-- 测试维护只修正过期的 E2E 几何预期；未改变页面布局、z-order、背景色、背景导航、Renderer CSS 或 surface 生命周期。
-- 诊断字段用于后续异常帧归属，不是对截图问题的修复。
+### 阶段 0 综合回归
+- 命令：`PATH=/opt/homebrew/bin:$PATH node node_modules/vitest/vitest.mjs run tests/test_page_manager.js tests/test_page_manager_contract.js --reporter=dot`
+- 结果：2 个文件、339 个测试 PASS。
+- 命令：`PATH=/opt/homebrew/bin:$PATH node e2e/layout_ws.cjs`
+- 结果：PASS 25 / FAIL 0。
+- 命令：`AIB_PYTHON=/tmp/bface-compositing-venv/bin/python PATH=/opt/homebrew/bin:$PATH node e2e/compositing_ws.cjs`
+- 结果：连续 3 轮，每轮 PASS 33 / FAIL 0。
+- 生产渲染代码只增加只读诊断字段；阶段 0 没有修改布局、z-order、背景色、背景导航、Renderer CSS 或 surface 生命周期。
 
-### 当前状态
-- [x] 项目规划与治理规则提交（`fadf060`）。
+### 当前结论
+- 已证明：当前产品布局几何、视图栈、圆角，以及三个稳定状态下的页面/Chrome 像素边界符合测试契约。
+- 尚未证明：用户原始截图中的异常像素来自哪个视图/生命周期；该异常尚未复现。
+- 禁止结论：不能因为当前稳定态像素测试通过，就宣布原始问题已修复。
+- 下一阶段应针对背景表面更新机制，先建立调用/导航/像素契约，再验证固定文档内更新等方案；保留已有 Electron 45 背板证据。
+
+### Git 提交
+- [x] 项目规划与治理规则（`fadf060`）。
 - [x] P0 页面/背板几何、z-order、圆角测试（`8aec2ed`）。
 - [x] P0 可见性契约测试（`d27c540`）。
 - [x] P0 只读视图栈诊断实现（`f126412`）。
-- [x] P0 只读视图栈诊断运行时 21/21。
-- [x] 既有布局 E2E 过期断言修正并通过 25/25。
-- [ ] P0 真实屏幕像素边界采集（SKIP，依赖缺失）。
+- [x] P0 诊断结果记录（`fb31be5`）。
+- [x] 过期布局 E2E 断言修正（`5d0dbe6`）。
+- [x] P0 像素 E2E 的 Quartz 窗口捕获与可靠性修正（`17157db`）。
 - [ ] 阶段 1：背景表面职责与主题更新。
 - [ ] 阶段 2：头部与页面原生边界契约。
 - [ ] 阶段 3：状态转换和真实像素回归。

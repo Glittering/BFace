@@ -72,3 +72,24 @@
 - “Electron compositor 一定保留了旧 surface”。
 - “PANEL_RADIUS / PANEL_GAP 计算错误”。
 - “删除某个 WebContentsView 就能解决”。
+## F-010：原像素 E2E 的采集对象不可靠，已修正
+- 状态：TEST HARNESS DEFECT; FIXED
+- 证据：
+  - `ui.new_tab` 在有活动页面时默认返回 `shown:false`，这是保护用户当前页面的产品契约；旧测试没有显式激活 fixture。
+  - avfoundation 全屏录制再按窗口矩形裁切时，其他桌面窗口可遮挡 BFace，造成裁切内容并非目标页面。
+  - 旧分析器只检查 gap 无标记，没有强制证明页面标记存在，存在“什么都没采到却 PASS”的假阳性。
+- 修正：
+  - 测试显式调用 `ui.set_active_tab` 和 `ui.window({visible:true, focus:true})`。
+  - 使用 Quartz `CGWindowListCreateImage` 按目标进程的 Window ID 捕获窗口本身。
+  - 页面标记缺失时 FAIL；只有页面标记存在且 gap 标记比例低于阈值才 PASS。
+  - 按实际 Quartz 输出校准颜色容差，避免把 RGB 色彩空间转换误判成未采到标记。
+- 位置：`e2e/compositing_ws.cjs`、`e2e/_compositing_pixels.py`。
+
+## F-011：当前稳定态页面像素边界通过，原始异常仍未复现
+- 状态：STABLE-STATE PIXEL CONTRACT VERIFIED; ORIGINAL REPORT OPEN
+- 测试：`e2e/compositing_ws.cjs` 连续三轮，每轮 PASS 33 / FAIL 0。
+- 覆盖：初始、导航后、窗口缩放后三个稳定态。
+- 每个状态均检测到页面标记（pageMarkerRatio=1.0），页面上方 8px Chrome gap 标记比例为 0。
+- 视图栈、活动页/背板顺序、圆角一致、诊断只读性均通过。
+- 限制：没有覆盖所有异步状态转换帧；用户最初截图中的异常尚未复现。不能据此声称原问题已修复。
+- 决策：进入阶段 1 前，保留 F-004 背景 data URL 导航作为待验证设计风险；不直接删除 Page Backdrop 或 Chrome base。
