@@ -1,0 +1,275 @@
+{
+  "mode": "offscreen",
+  "size": "320",
+  "bounds": {
+    "width": 320,
+    "height": 180
+  },
+  "durationMs": 15000,
+  "before": {
+    "focus": false,
+    "foregroundShot": {
+      "bytes": 27487,
+      "size": {
+        "width": 2000,
+        "height": 1520
+      },
+      "hash": "cd02d87e1291c8cd"
+    },
+    "canvas": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": 0,
+      "videoFrames": null,
+      "videoTime": null,
+      "videoPaused": null,
+      "videoWidth": null,
+      "videoHeight": null,
+      "viewport": [
+        1000,
+        760,
+        2,
+        1000,
+        760
+      ],
+      "canvasSize": [
+        640,
+        360
+      ]
+    },
+    "video": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": null,
+      "videoFrames": 0,
+      "videoTime": 1.636367,
+      "videoPaused": false,
+      "videoWidth": 640,
+      "videoHeight": 360,
+      "viewport": [
+        1000,
+        760,
+        2,
+        1000,
+        760
+      ],
+      "canvasSize": [
+        null,
+        null
+      ]
+    }
+  },
+  "after": {
+    "focus": false,
+    "foregroundShot": {
+      "bytes": 27487,
+      "size": {
+        "width": 2000,
+        "height": 1520
+      },
+      "hash": "cd02d87e1291c8cd"
+    },
+    "canvas": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": 0,
+      "videoFrames": null,
+      "videoTime": null,
+      "videoPaused": null,
+      "videoWidth": null,
+      "videoHeight": null,
+      "viewport": [
+        1000,
+        760,
+        2,
+        1000,
+        760
+      ],
+      "canvasSize": [
+        640,
+        360
+      ]
+    },
+    "video": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": null,
+      "videoFrames": 0,
+      "videoTime": 4.721139,
+      "videoPaused": false,
+      "videoWidth": 640,
+      "videoHeight": 360,
+      "viewport": [
+        1000,
+        760,
+        2,
+        1000,
+        760
+      ],
+      "canvasSize": [
+        null,
+        null
+      ]
+    },
+    "canvasShot": {
+      "error": "Current display surface not available for capture"
+    },
+    "videoShot": {
+      "error": "Current display surface not available for capture"
+    },
+    "inputOk": true,
+    "inputValue": "z"
+  },
+  "videoFrameCallbackDelta": 0,
+  "videoTimeDelta": 3.085,
+  "canvasRafDelta": 0,
+  "videoScreenshotHashChanges": 1,
+  "videoScreenshotCount": 6,
+  "samples": [
+    {
+      "elapsedMs": 2503,
+      "canvasRaf": 0,
+      "videoFrames": 0,
+      "videoTime": 4.138624,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "videoShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 2.1,
+      "rssMB": 361.6
+    },
+    {
+      "elapsedMs": 5067,
+      "canvasRaf": 0,
+      "videoFrames": 0,
+      "videoTime": 6.704144,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "videoShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 1.6,
+      "rssMB": 361.7
+    },
+    {
+      "elapsedMs": 7630,
+      "canvasRaf": 0,
+      "videoFrames": 0,
+      "videoTime": 9.26676,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "videoShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 1.6,
+      "rssMB": 362
+    },
+    {
+      "elapsedMs": 10178,
+      "canvasRaf": 0,
+      "videoFrames": 0,
+      "videoTime": 11.815181,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "videoShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 1.1,
+      "rssMB": 362.4
+    },
+    {
+      "elapsedMs": 12737,
+      "canvasRaf": 0,
+      "videoFrames": 0,
+      "videoTime": 2.101452,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "videoShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 1.6,
+      "rssMB": 362.7
+    },
+    {
+      "elapsedMs": 15299,
+      "canvasRaf": 0,
+      "videoFrames": 0,
+      "videoTime": 4.662693,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "videoShot": {
+        "error": "Current display surface not available for capture"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 1.4,
+      "rssMB": 363
+    }
+  ],
+  "resources": {
+    "cpuAvg": 1.6,
+    "cpuMax": 2.1,
+    "rssAvgMB": 362.2
+  },
+  "foregroundUnchanged": true,
+  "focusUnchanged": true
+}

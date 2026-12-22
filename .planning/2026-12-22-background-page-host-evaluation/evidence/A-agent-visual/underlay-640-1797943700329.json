@@ -1,0 +1,345 @@
+{
+  "mode": "underlay",
+  "size": "640",
+  "bounds": {
+    "width": 640,
+    "height": 360
+  },
+  "durationMs": 15000,
+  "before": {
+    "focus": true,
+    "foregroundShot": {
+      "bytes": 27487,
+      "size": {
+        "width": 2000,
+        "height": 1520
+      },
+      "hash": "cd02d87e1291c8cd"
+    },
+    "canvas": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": 87,
+      "videoFrames": null,
+      "videoTime": null,
+      "videoPaused": null,
+      "videoWidth": null,
+      "videoHeight": null,
+      "viewport": [
+        640,
+        360,
+        2,
+        640,
+        360
+      ],
+      "canvasSize": [
+        640,
+        360
+      ]
+    },
+    "video": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": null,
+      "videoFrames": 43,
+      "videoTime": 1.654948,
+      "videoPaused": false,
+      "videoWidth": 640,
+      "videoHeight": 360,
+      "viewport": [
+        640,
+        360,
+        2,
+        640,
+        360
+      ],
+      "canvasSize": [
+        null,
+        null
+      ]
+    }
+  },
+  "after": {
+    "focus": false,
+    "foregroundShot": {
+      "bytes": 27487,
+      "size": {
+        "width": 2000,
+        "height": 1520
+      },
+      "hash": "cd02d87e1291c8cd"
+    },
+    "canvas": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": 1028,
+      "videoFrames": null,
+      "videoTime": null,
+      "videoPaused": null,
+      "videoWidth": null,
+      "videoHeight": null,
+      "viewport": [
+        640,
+        360,
+        2,
+        640,
+        360
+      ],
+      "canvasSize": [
+        640,
+        360
+      ]
+    },
+    "video": {
+      "visibility": "visible",
+      "ready": "complete",
+      "raf": null,
+      "videoFrames": 513,
+      "videoTime": 5.318708,
+      "videoPaused": false,
+      "videoWidth": 640,
+      "videoHeight": 360,
+      "viewport": [
+        640,
+        360,
+        2,
+        640,
+        360
+      ],
+      "canvasSize": [
+        null,
+        null
+      ]
+    },
+    "canvasShot": {
+      "bytes": 4859,
+      "size": {
+        "width": 1280,
+        "height": 720
+      },
+      "hash": "2ad04c2b966cdcfe"
+    },
+    "videoShot": {
+      "bytes": 160299,
+      "size": {
+        "width": 1280,
+        "height": 720
+      },
+      "hash": "24bc7411625a0a2a"
+    },
+    "inputOk": true,
+    "inputValue": "z"
+  },
+  "videoFrameCallbackDelta": 470,
+  "videoTimeDelta": 3.664,
+  "canvasRafDelta": 941,
+  "videoScreenshotHashChanges": 6,
+  "videoScreenshotCount": 6,
+  "samples": [
+    {
+      "elapsedMs": 2588,
+      "canvasRaf": 237,
+      "videoFrames": 118,
+      "videoTime": 4.156569,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "bytes": 4866,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "eaef899678f692db"
+      },
+      "videoShot": {
+        "bytes": 163418,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "df7207db3f72dde8"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 13.1,
+      "rssMB": 371.6
+    },
+    {
+      "elapsedMs": 5208,
+      "canvasRaf": 392,
+      "videoFrames": 196,
+      "videoTime": 6.77657,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "bytes": 4790,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "0082b312a7aa90b6"
+      },
+      "videoShot": {
+        "bytes": 172155,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "1e0c397c5dae3ba2"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 13.3,
+      "rssMB": 372
+    },
+    {
+      "elapsedMs": 7815,
+      "canvasRaf": 548,
+      "videoFrames": 274,
+      "videoTime": 9.396549,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "bytes": 4777,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "f17295369cc51297"
+      },
+      "videoShot": {
+        "bytes": 159160,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "3581e39fa3a22c66"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 12.5,
+      "rssMB": 373.8
+    },
+    {
+      "elapsedMs": 10437,
+      "canvasRaf": 707,
+      "videoFrames": 353,
+      "videoTime": 0.001433,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "bytes": 4857,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "db167221a03a809b"
+      },
+      "videoShot": {
+        "bytes": 149152,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "60e0dcbfaff32a10"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 11.9,
+      "rssMB": 374.5
+    },
+    {
+      "elapsedMs": 13060,
+      "canvasRaf": 864,
+      "videoFrames": 431,
+      "videoTime": 2.582708,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "bytes": 4862,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "a6b8ff7d5878a110"
+      },
+      "videoShot": {
+        "bytes": 169278,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "a7746a3e7347dc74"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 11.7,
+      "rssMB": 374.9
+    },
+    {
+      "elapsedMs": 15675,
+      "canvasRaf": 1021,
+      "videoFrames": 509,
+      "videoTime": 5.205758,
+      "videoPaused": false,
+      "videoSize": [
+        640,
+        360
+      ],
+      "canvasShot": {
+        "bytes": 4861,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "0ba0618cc1d8d50a"
+      },
+      "videoShot": {
+        "bytes": 161823,
+        "size": {
+          "width": 1280,
+          "height": 720
+        },
+        "hash": "83f52b948790bb1f"
+      },
+      "focus": false,
+      "processCount": 5,
+      "rendererCount": 4,
+      "gpuCount": 0,
+      "cpu": 13,
+      "rssMB": 375.4
+    }
+  ],
+  "resources": {
+    "cpuAvg": 12.6,
+    "cpuMax": 13.3,
+    "rssAvgMB": 373.7
+  },
+  "foregroundUnchanged": true,
+  "focusUnchanged": false
+}

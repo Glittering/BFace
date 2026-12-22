@@ -269,3 +269,18 @@ C 的后台执行与图形渲染能力已获得三轮稳定性证据；但单窗
 - Agent 按需激活：三种模式短时测得首张页面截图约 41–57ms、输入回读约 1–2ms。
 - 曾启动 3×120 秒 hidden 长测；约一分钟后测试窗口失去 macOS 前台焦点。为避免反复抢用户焦点，停止该轮，未计入通过。故长时验收仍未完成。
 - 当前决策：保留 A hidden 默认；排除 underlay 和全局 backgroundThrottling=true；保留 Agent 按需激活方向。无生产代码修改。
+
+## 2026-12-22 A Agent 视觉渲染专项试跑
+
+计划：`a-agent-visual-render-plan.md`
+结果：`a-agent-visual-render-results.md`
+测试脚本：`e2e/background_host_a_agent_visual_probe.cjs`
+原始 JSON：`evidence/A-agent-visual/`
+
+- hidden 状态下，Canvas rAF 约 2.5 FPS；但视频 `requestVideoFrameCallback` 约 31 FPS，播放时间推进，6/6 次截图 hash 变化。视频不会像 Canvas 一样随 hidden 一起停帧。
+- offscreen 320×180：Canvas rAF 与视频帧回调均为 0；视频时间仍推进，但 `capturePage()` 报 `Current display surface not available for capture`，不满足 Agent 视觉操作。
+- underlay：Canvas 约 62–64 FPS，视频约 31 FPS；CDP `Input.insertText` 对被遮挡页面成功，活动页 WebContents 截图 hash 前后相同。真实屏幕像素与鼠标 hit-test 仍未完成。
+- hidden View 设置 bounds=320×180 后，页面 viewport 仍是 1000×760；underlay visible 时 viewport 才变成 320×180，截图像素也随之下降。
+- underlay 不同 View 尺寸 CPU pilot 均约 12%（full/640/320 分别约 12.2/12.6/12.1%），没有随尺寸下降的趋势。低源分辨率 320×180 探索样本焦点中途变化，不用于资源比较；目前不能证明缩小或降源分辨率有明显节能收益。
+- 决策：offscreen 排除；underlay 不作为默认后台策略；hidden 继续作为普通后台默认。视频是否播放应独立考虑，hidden 不会自动暂停视频解码。Agent 低分辨率优化不能只改 View bounds，必须考虑实际 Canvas backing store、视频源解码分辨率和帧率。
+- 本轮仅 pilot，无生产代码修改；长时重复、Quartz 最终像素和真实鼠标 hit-test 仍是后续验收项。
