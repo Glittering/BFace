@@ -124,10 +124,13 @@ describe('AI 搜索平台定义', () => {
     expect(ai.isProviderChatUrl('https://www.doubao.com.evil.test/chat/abc', ai.getAiProvider('doubao'))).toBe(false);
     const qw = ai.getAiProvider('qwen');
     expect(ai.isProviderChatUrl('https://www.qianwen.com/', qw)).toBe(true);
+    expect(ai.isProviderChatUrl('https://www.qianwen.com/chat', qw)).toBe(true);
+    expect(ai.isProviderChatUrl('https://www.qianwen.com/chat/', qw)).toBe(true);
     expect(ai.isProviderChatUrl('https://www.qianwen.com/chat/a92e39d0', qw)).toBe(true);
     expect(ai.isProviderChatUrl('https://www.qianwen.com/login', qw)).toBe(false);
     expect(ai.isProviderChatUrl('https://www.qianwen.com.evil.test/', qw)).toBe(false);
     expect(ai.getAgentProviderForUrl('https://www.qianwen.com/')?.id).toBe('qwen');
+    expect(ai.getAgentProviderForUrl('https://www.qianwen.com/chat')?.id).toBe('qwen');
     expect(ai.getAgentProviderForUrl('https://www.qianwen.com/chat/a92e39d0')?.id).toBe('qwen');
     expect(ai.getAgentProviderForUrl('https://www.qianwen.com/login')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://chatgpt.com/')?.id).toBe('chatgpt');

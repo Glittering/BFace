@@ -323,6 +323,15 @@ function isInsideSidebar(el, selector) {
  * 豆包标题栏的插入点：在“收起侧栏/新建对话”所在的左容器右侧，且作为标题栏
  * 的直接子节点（不能放进带 overflow-hidden 的按钮组，否则展开面板会被裁掉）。
  */
+function hasLayoutBox(el) {
+  try {
+    const rect = el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    return !!(rect && rect.width > 0 && rect.height > 0);
+  } catch (_) {
+    return false;
+  }
+}
+
 function findHeaderAnchor(doc, options) {
   if (!doc || typeof doc.querySelectorAll !== 'function') return null;
   const config = options && typeof options === 'object' ? options : {};
@@ -338,26 +347,33 @@ function findHeaderAnchor(doc, options) {
       ];
   const headerSelector = config.headerSelector || '[class*="h-header-height"]';
   const sidebarSelector = config.sidebarSelector || '[data-testid="sidebar-skills"]';
-  let anchor = null;
-  let header = null;
+  let fallback = null;
+  let visible = null;
   for (const selector of selectors) {
     const nodes = Array.from(doc.querySelectorAll(selector));
     for (const node of nodes) {
       if (isInsideSidebar(node, sidebarSelector)) continue;
       let found = null;
       try { found = typeof node.closest === 'function' ? node.closest(headerSelector) : null; } catch (_) {}
-      if (found) { anchor = node; header = found; break; }
+      if (!found) continue;
+      let after = node;
+      for (let i = 0; i < 7 && after && after.parentElement; i++) {
+        if (after.parentElement === found) break;
+        after = after.parentElement;
+      }
+      if (!after || !after.parentElement || after.parentElement !== found) continue;
+      const spot = { header: found, after };
+      if (!fallback) fallback = spot;
+      // ChatGPT 登录态新聊天会同时留着旧 header 的 0×0 壳和真正可见的 header。
+      // 有排版时优先有尺寸的 header；测试环境没有排版引擎时仍用第一个候选。
+      if (hasLayoutBox(found)) {
+        visible = spot;
+        break;
+      }
     }
-    if (anchor) break;
+    if (visible) break;
   }
-  if (!anchor) return null;
-  let after = anchor;
-  for (let i = 0; i < 7 && after && after.parentElement; i++) {
-    if (after.parentElement === header) break;
-    after = after.parentElement;
-  }
-  if (!after || !after.parentElement || after.parentElement !== header) return null;
-  return { header, after };
+  return visible || fallback;
 }
 
 function createAiAgentUi({ doc, ipc, providerId, initial }) {
@@ -374,6 +390,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   const style = doc.createElement('style');
   style.textContent = SHADOW_CSS;
   shadow.appendChild(style);
+  const hostGapLeft = Number(providerConfig && providerConfig.agentUi && providerConfig.agentUi.hostGapLeft) || 0;
   const wrap = doc.createElement('div');
   wrap.innerHTML = SHADOW_HTML;
   shadow.appendChild(wrap);
@@ -422,6 +439,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   function placeHost() {
     // 先去掉自己的修正再量：margin 会改变宿主几何，拿加过 margin 的右缘判断
     // 会反复加、清。以站点排版的原始位置为准，钳制才幂等。
+    host.style.marginLeft = hostGapLeft > 0 ? hostGapLeft + 'px' : '';
     host.style.marginRight = '';
     const rect = host.getBoundingClientRect();
     const width = viewportWidth();
@@ -630,6 +648,15 @@ function installAiAgentUi({ ipc, win, doc } = {}) {
       if (!mounted.host.isConnected) {
         const spot = findHeaderAnchor(d, provider && provider.agentUi);
         if (spot) spot.header.insertBefore(mounted.host, spot.after.nextSibling);
+      } else if (!hasLayoutBox(mounted.host)) {
+        // SPA 的新聊天重渲染可能留下已经折叠的旧 header：host 还 connected，但
+        // 它所在的 header 已 0×0。此时要主动找另一个可见 header，不能只在
+        // isConnected 为 false 时重新挂。
+        const spot = findHeaderAnchor(d, provider && provider.agentUi);
+        if (spot && hasLayoutBox(spot.header)
+            && (mounted.host.parentElement !== spot.header || mounted.host.previousElementSibling !== spot.after)) {
+          spot.header.insertBefore(mounted.host, spot.after.nextSibling);
+        }
       }
       mounted.refreshLayout();
       return;
