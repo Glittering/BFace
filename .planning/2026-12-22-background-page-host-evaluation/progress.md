@@ -155,3 +155,53 @@ background_host_matrix_probe.cjs 全量运行一次：9 种配置、3 项失败�
 - 未修改任何生产代码。
 - 不据此替换 A，也不据此否定 A。A 仍是一般后台网页任务的强基线；但后台图形任务是当前最重要的未决能力，需要与 C（独立隐藏 BrowserWindow）/D（Offscreen）在相同多页负载下对照。
 - 下一步优先：1) 六页不同 origin 的本地干净基线，排除同源 renderer 调度混淆；2) 单个/多个后台 Canvas 页在非 Canvas 活动页前景时的 rAF 分段采样；3) C/D 同负载对照；4) 再做音视频/权限/弹窗/下载等边界矩阵。仍不改生产架构。
+
+
+## A 方案不同 origin 干净基线 + A/C 后台 rAF 对照
+
+### A：六页不同 origin 的 120 秒干净基线
+
+- 将 media/upload/download/js/canvas/game 六个 fixture 分别放到 media.localhost、upload.localhost、download.localhost、js.localhost、canvas.localhost、game.localhost，避免六页共用同一 origin。
+- 120 秒：24/24 检查通过；前台焦点 12/12；15 次标签切换全部成功。
+- 页面功能：视频/音轨持续播放；上传 114,688 字节且服务端内容校验一致；下载 262,144 字节真实落盘；JS timer 约 20Hz、Fetch、WebSocket 持续推进；Canvas 2D/WebGL 与本地游戏循环持续推进。
+- 实际 PageManager 活动页切换调用耗时 2–9ms；测试为保持前台而额外执行的系统窗口提升耗时约 0.43–0.47 秒，不应混入标签切换延迟。
+- 资源：15 个进程、约 11 个 Renderer、1 个 GPU process；CPU 平均约 22.2%、峰值 52.5%；进程组 RSS 平均约 1,686 MB、峰值约 1,701 MB。该数据是六页本地 fixture + BFace UI host 的干净基线。
+
+### A：前台静态页 / 前台 Canvas 页两阶段隔离探针
+
+- 新增 e2e/background_host_a_raf_occlusion_probe.cjs。三个页面使用不同 origin；一个 BFace 前台页，两个隐藏 attached WebContentsView 分别运行 Canvas 和游戏 rAF。窗口全程保持 focused=true。
+- 前台静态页阶段 30 秒：两个后台 Canvas/Game rAF 都约 3.83 FPS；静态页 timer 约 20.03Hz。
+- 前台 Canvas 页阶段 30 秒：前台 Canvas 与另一个后台游戏页 rAF 都约 64.23 FPS；timer 仍约 20.07Hz。
+- 结合 120 秒六页测试：后台页 document.visibilityState 仍报告 visible，但 rAF 会随前台 View 的渲染负载大幅变化。不同 origin、稳定窗口焦点后仍可复现，不能再归因于同源 renderer 或窗口被遮挡在其他应用后面。
+- 这强烈提示 A 的多层 attached View 在前台静态内容时，后台 View 的 BeginFrame/compositor 更新受到抑制；当前只记录为实测相关性，内部 Chromium 根因仍需进一步确认。
+
+### C：独立隐藏 BrowserWindow 的同条件 rAF 对照
+
+- 新增 e2e/background_host_c_raf_occlusion_probe.cjs。一个可见前台 BrowserWindow，两个独立 show:false 的隐藏 BrowserWindow；每个 WebContents 均 setBackgroundThrottling(false)，分别运行 Canvas/Game。
+- 两个隐藏窗口 capturePage 均非空；页面 visibilityState 均为 visible。
+- 前台静态页阶段 30 秒：两个隐藏窗口 rAF 均约 60.47 FPS。
+- 前台 Canvas 页阶段 30 秒：两个隐藏窗口 rAF 均约 60.33 FPS。
+- 因此 C 在这个受控场景中不依赖前台页面是否持续绘制，后台 rAF 保持约 60 FPS；与 A 的 3.83 FPS 静态前台结果形成明确差异。
+
+### 当前架构判断更新
+
+- A：媒体、文件 IO、JS、网络和快速标签切换稳定；但如果前台页面静态，后台图形任务的 rAF 可能掉到约 4 FPS，不能满足“后台游戏持续高帧率”的强要求。
+- C：在受控双后台 Canvas/Game 场景下，后台 rAF 稳定约 60 FPS；是图形密集后台任务的更强候选，但尚未做同等六页完整功能矩阵、资源对照和窗口生命周期压力测试。
+- 这不是最终替换决定。下一步对 D Offscreen 做同样的静态前台/Canvas 前台 rAF 对照，再用相同六页负载比较 A/C/D 的 CPU、RSS、GPU、输入/截图/媒体/上传下载与复杂度。
+- 生产代码仍未修改。
+
+
+### D：Offscreen Rendering 的同条件 rAF 对照
+
+- 新增 e2e/background_host_d_raf_occlusion_probe.cjs。一个可见前台 BrowserWindow，两个独立 show:false 的 offscreen BrowserWindow；offscreen WebContents 设置 setFrameRate(30)，监听 paint 事件并读取页面 rAF。
+- 两个隐藏 offscreen 页面 capturePage 均非空；visibilityState 均为 visible；paint 事件与页面 rAF 计数一致。
+- 前台静态页阶段 30 秒：Canvas/Game 页面 rAF 和 paint 均约 30.03 FPS；timer 约 20.03Hz。
+- 前台 Canvas 页阶段 30 秒：后台 Canvas/Game 页面 rAF 和 paint 均约 30.10 FPS。
+- D 在该受控场景中稳定输出 30 FPS，不依赖前台页面是否绘制；帧率低于 C，但调度稳定且可以限制输出速率。
+
+### A/C/D 受控图形后台任务结论
+
+- A：前台静态页约 3.8 FPS，前台 Canvas 页约 64 FPS；后台帧率随前台内容变化，存在明显不可预测性。
+- C：两种前台状态下均约 60 FPS；适合要求高帧率、低帧延迟的后台图形任务。
+- D：两种前台状态下均约 30 FPS；适合允许 30 FPS、希望限制渲染频率的后台任务。
+- 这三组是相同 fixture、相同机器、相同 30 秒阶段的受控 rAF 对照；它们还不是完整六页功能和资源对照。此前 C/D 的 60 秒资源样本仍需与 A 的六页干净基线统一负载后再做最终比较。
