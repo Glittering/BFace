@@ -209,6 +209,7 @@ vi.mock('electron', async () => {
     setBounds(b) { this.bounds = b; }
     getBounds() { return this.bounds; }
     setBackgroundColor(c) { this.bgColor = c; }
+    setBorderRadius(r) { this.borderRadius = r; }
     setAutoResize() {}
     destroy() { this.webContents.close(); }
   }
@@ -732,6 +733,44 @@ describe('初始下载接管（不依赖 loading.html）', () => {
     pm._onDownloadStarted({ id: 'd2', url, filename: 'export.csv' }, tid);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(show).not.toHaveBeenCalled();
+  });
+});
+
+describe('页面合成边界契约（Page Card / Backdrop）', () => {
+  it('背板覆盖完整页面卡片，活动页覆盖背板，后台页不能夹在二者之间', () => {
+    pm._pageInsets = { left: 8, top: 94, right: 8, bottom: 8 };
+    const first = pm.newTab('https://first.example/');
+    const second = pm.newTab('https://second.example/', { show: false });
+    const backdrop = new electronMock.WebContentsView({});
+
+    expect(pm.setBackdropView(backdrop, { color: '#1D181A' })).toBe(true);
+    expect(backdrop.getBounds()).toEqual({ x: 8, y: 94, width: 1264, height: 698 });
+
+    const children = pm.window.contentView.children;
+    expect(children.indexOf(second), '后台页必须位于兜底背板之下').toBeLessThan(children.indexOf(backdrop));
+    expect(children.indexOf(backdrop), '背板必须紧邻活动页之下').toBe(children.indexOf(pm.tabs.get(first)) - 1);
+
+    pm.setActive(second);
+    expect(pm.window.contentView.children.indexOf(backdrop)).toBe(
+      pm.window.contentView.children.indexOf(pm.tabs.get(second)) - 1,
+    );
+  });
+
+  it('页面、背板的圆角必须由同一个 frame radius 同步控制', () => {
+    const first = pm.newTab('https://first.example/');
+    const second = pm.newTab('https://second.example/', { show: false });
+    const backdrop = new electronMock.WebContentsView({});
+    pm.setBackdropView(backdrop, { color: '#1D181A' });
+
+    pm.setFrameRadius(12);
+    expect(pm.tabs.get(first).borderRadius).toBe(12);
+    expect(pm.tabs.get(second).borderRadius).toBe(12);
+    expect(backdrop.borderRadius).toBe(12);
+
+    pm.setFrameRadius(0);
+    expect(pm.tabs.get(first).borderRadius).toBe(0);
+    expect(pm.tabs.get(second).borderRadius).toBe(0);
+    expect(backdrop.borderRadius).toBe(0);
   });
 });
 
