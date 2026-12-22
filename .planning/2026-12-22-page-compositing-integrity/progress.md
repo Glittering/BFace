@@ -100,3 +100,8 @@
 - 失败 2：不同颜色仍调用 `webContents.loadURL(data:...)`，且没有调用 `executeJavaScript`，证明主题色更新仍与文档导航耦合。
 - 第 3 个缓存颜色用例 PASS，说明无视图时缓存主题色的现有行为已成立。
 - 生产代码尚未修改；下一步仅实现相同颜色 no-op 与固定文档内 CSS 更新，然后重跑单测和真实窗口主题切换像素验收。
+
+### P1-U2：背景文档更新 helper 测试（测试先行）
+- 新增 `tests/test_background_surface.js`，要求固定文档颜色更新通过 `executeJavaScript`，不导航；颜色以 JSON 字符串字面量安全注入；同步异常和异步 renderer rejection 均受控。
+- 首次运行按预期失败：helper 模块尚不存在；同时 P1-U1 两项仍按预期失败。
+- 计划采用一个共享的小 helper，供 Page Backdrop 与 Chrome base 共用同一份固定文档 CSS 更新逻辑，避免两套实现漂移。
