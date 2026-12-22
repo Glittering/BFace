@@ -958,22 +958,6 @@ export function createAiAgentRuntime(options = {}) {
     return { ok: true };
   }
 
-  function nextTarget(tabId) {
-    const provider = providerForTab(tabId);
-    if (!provider) return { ok: false, error: 'not_agent_chat' };
-    const s = ensureSession(tabId, provider);
-    const candidates = targetCandidates(tabId);
-    if (!candidates.length) {
-      s.targetTab = null;
-      pushState(tabId);
-      return { ok: true };
-    }
-    const at = candidates.findIndex((c) => c.id === s.targetTab);
-    s.targetTab = candidates[(at + 1) % candidates.length].id;
-    pushState(tabId);
-    return { ok: true };
-  }
-
   function setSystemEnabled(tabId, enabled) {
     const provider = providerForTab(tabId);
     if (!provider) return { ok: false, error: 'not_agent_chat' };
@@ -1011,7 +995,6 @@ export function createAiAgentRuntime(options = {}) {
     if (action === 'inject') return injectPrompt(tabId);
     if (action === 'listen_on' || (action === 'toggle' && payload && payload.desired === true)) return startListening(tabId);
     if (action === 'listen_off' || (action === 'toggle' && payload && payload.desired === false)) return stopListening(tabId);
-    if (action === 'next_target') return nextTarget(tabId);
     if (action === 'system_on') return setSystemEnabled(tabId, true);
     if (action === 'system_off') return setSystemEnabled(tabId, false);
     if (action === 'computer_on') return setComputerEnabled(tabId, true);
@@ -1049,7 +1032,6 @@ export function createAiAgentRuntime(options = {}) {
     startListening,
     stopListening,
     injectPrompt,
-    nextTarget,
     getState: stateFor,
     pushState,
     closeTabSession,

@@ -204,12 +204,6 @@ const SHADOW_CSS = `
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--bf-fg); opacity: .82; min-width: 0;
 }
-.target-switch {
-  flex: 0 0 auto;
-  border: 0; background: transparent; padding: 0;
-  color: #4e6ef2; cursor: pointer; font-size: 11px;
-}
-.target-switch[hidden] { display: none; }
 .status {
   margin-top: 7px;
   min-height: 30px;
@@ -278,17 +272,16 @@ const SHADOW_HTML = `
       <span class="panel-state" data-role="chip">未监听</span>
     </div>
     <div class="target-row">
-      <span class="target-label">操作页</span>
+      <span class="target-label">当前操作页</span>
       <span class="target-name" data-role="target">—</span>
-      <button type="button" class="target-switch" data-act="next_target" hidden>换一个</button>
     </div>
     <div class="status" data-role="status" role="status" aria-live="polite">未监听</div>
     <div class="meta">
       <span data-role="steps">尚未执行工具</span>
       <span data-role="hint">注入后会自动开始监听</span>
     </div>
-    <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">本机命令：关闭</button>
-    <button type="button" class="system-toggle" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">电脑操作：关闭</button>
+    <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">操作双面：关闭</button>
+    <button type="button" class="system-toggle" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">操作电脑：关闭</button>
     <div class="actions">
       <button type="button" class="primary" data-act="inject" data-role="inject">注入提示词</button>
       <button type="button" data-act="toggle" data-role="toggle">开始监听</button>
@@ -405,7 +398,6 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     chip: wrap.querySelector('[data-role="chip"]'),
     panelState: wrap.querySelector('.panel-state'),
     target: wrap.querySelector('[data-role="target"]'),
-    switch: wrap.querySelector('[data-act="next_target"]'),
     status: wrap.querySelector('[data-role="status"]'),
     steps: wrap.querySelector('[data-role="steps"]'),
     hint: wrap.querySelector('[data-role="hint"]'),
@@ -489,20 +481,19 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     const target = state.target;
     el.target.textContent = target ? (target.title || target.url || '未命名页面') : '未找到可操作页';
     el.target.title = target ? (target.title ? target.title + ' ' + (target.url || '') : target.url || '') : '';
-    el.switch.hidden = Number(state.targetCount) <= 1;
 
     el.inject.textContent = state.injected ? '再次注入' : '注入提示词';
     el.toggle.textContent = state.listening ? '停止监听' : '开始监听';
     el.toggle.classList.toggle('is-on', !!state.listening);
     el.toggle.setAttribute('aria-pressed', state.listening ? 'true' : 'false');
-    el.systemToggle.textContent = state.systemEnabled ? '本机命令：已开启' : '本机命令：关闭';
+    el.systemToggle.textContent = state.systemEnabled ? '操作双面：已开启' : '操作双面：关闭';
     el.systemToggle.classList.toggle('is-on', !!state.systemEnabled);
     el.systemToggle.setAttribute('aria-pressed', state.systemEnabled ? 'true' : 'false');
-    el.systemToggle.title = '允许当前对话在本机以你的用户权限执行 shell 命令；默认关闭，仅本次 BFace 会话有效';
-    el.computerToggle.textContent = state.computerEnabled ? '电脑操作：已开启' : '电脑操作：关闭';
+    el.systemToggle.title = '操作双面：允许当前对话通过 BFace 在本机执行命令（你的用户权限）；默认关闭，仅本次 BFace 会话有效';
+    el.computerToggle.textContent = state.computerEnabled ? '操作电脑：已开启' : '操作电脑：关闭';
     el.computerToggle.classList.toggle('is-on', !!state.computerEnabled);
     el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
-    el.computerToggle.title = '允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
+    el.computerToggle.title = '操作电脑：允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
     el.hint.textContent = state.listening ? '监听不会因一次任务完成而停止' : '注入后会自动开始监听';
     if (!panelOpen) el.panel.style.left = '';
     refreshLayout();
@@ -529,7 +520,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
       send(state.listening ? 'listen_off' : 'listen_on');
       return;
     }
-    if (act === 'inject' || act === 'next_target') send(act);
+    if (act === 'inject') send(act);
     if (act === 'system_toggle') send(state.systemEnabled ? 'system_off' : 'system_on');
     if (act === 'computer_toggle') send(state.computerEnabled ? 'computer_off' : 'computer_on');
   }
