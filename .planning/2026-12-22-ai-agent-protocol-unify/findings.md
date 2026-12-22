@@ -32,3 +32,10 @@
   - `list_tabs` 返回的就是 `listSessionTabs(s)` = `targetCandidates(s.tabId)`，因此 ChatGPT `/c/...` 被过滤。`current_tab_id` 是当前工作目标（about:blank），不是“当前聊天标签/标签组”。
 
 - 用户贴的 `https://chatgpt.com/share/6b2a9286-afd0-83e8-81c1-62b7c0916ee0` 当前不在任何 tab 的 URL 中；现在的 ChatGPT tab2 是 `/c/6b2a9074-...`。ChatGPT 的 `chatPathPattern` 是 `^/(?:$|(?:uc|c)/[^/]+/?$)`，`/share/...` 不匹配 provider 聊天页，**如果** share 链接真的打开为当前 URL，list_tabs 反而会列出它（可作为可操作普通页）。
+
+## 23:19 用户追问跨 AI 协作：过滤其它 AI 聊天页设计错了
+
+- 用户场景：DeepSeek 当架构师，调用 Qwen / 豆包做 coding 和测试。旧实现中 `isEligibleTarget` 把所有 `getProviderForUrl` 命中的聊天页都排除，加上 `tab.id !== chatTabId` 才是真正防自环。两者叠加导致同组其它 AI 聊天页既不可发现，也 `switch_tab` 不可选 —— 跨 AI 协作被堵死。
+- 决定：`isEligibleTarget` 只保留协议校验（http/https/about:blank），**不再按 provider 排除**。防自环继续靠 `tab.id !== chatTabId`。同组边界不变（跨组仍不可见）。其它 AI 聊天页成为普通可选目标，可 read_page/get_tree/act/切换。
+- prompt 的 list_tabs 说明补上：“同组的其它 AI 聊天页（千问、豆包、ChatGPT 等）也是可选目标；只有当前正在对话的 AI 聊天页自身不在列表里”。
+- 测试 A-16 添加同组 ChatGPT tab：list_tabs 含它、可 switch_tab；自己的 chat tab 与跨组仍不出现。全量 160 files / 2727 tests passed。

@@ -274,6 +274,7 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('list_tabs()');
     expect(prompt).toContain('navigate(url)');
     expect(prompt).toContain('switch_tab(tab_id)');
+    expect(prompt).toContain('其它 AI 聊天页');
     expect(prompt).toContain('close_tab(tab_id)');
     expect(prompt).toContain('get_tree(query?)');
     expect(prompt).toContain('act');
@@ -964,10 +965,11 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-16 list_tabs 只列同组可操作页并标 current；跨组/豆包聊天不出现，坏 id 明确报错', async () => {
+  it('A-16 list_tabs 列出同组普通页与其他 AI 聊天页并标 current；自己的聊天页和跨组不出现，坏 id 明确报错', async () => {
     const h = makeHarness();
     const other = h.addTab('https://other.test/', '另一页');
     h.addTab('https://private.test/', '别的组', 'private:1');
+    const gpt = h.addTab('https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da', 'ChatGPT');
     h.runtime.startListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
 
@@ -976,15 +978,21 @@ describe('常驻会话状态机', () => {
     const listed = toolResultFromMessage(h.sent[1].text);
     expect(listed.ok).toBe(true);
     expect(listed.current_tab_id).toBe(h.target);
-    expect(listed.tabs.map((t) => t.id)).toEqual([h.target, other]);
+    expect(listed.tabs.map((t) => t.id)).toEqual([h.target, other, gpt]);
     expect(listed.tabs.find((t) => t.id === h.target).current).toBe(true);
     expect(listed.tabs.find((t) => t.id === other).current).toBe(false);
     expect(listed.tabs.map((t) => t.id)).not.toContain(h.chat);
 
+    // 同一组的另一个 AI 聊天页选中后，才是真正的跨 AI 协作。
+    h.reply(h.chat, JSON.stringify({ tool: 'switch_tab', args: { tab_id: gpt } }), { id: 'switch-gpt' });
+    await until(() => h.sent.length === 3, 'switch other AI chat result');
+    expect(toolResultFromMessage(h.sent[2].text)).toMatchObject({ ok: true, tab_id: gpt });
+    expect(h.state().target.id).toBe(gpt);
+
     h.reply(h.chat, '{"tool":"switch_tab","args":{"tab_id":99999}}', { id: 'bad-switch' });
-    await until(() => h.sent.length === 3, 'bad switch result');
-    expect(toolResultFromMessage(h.sent[2].text)).toMatchObject({ ok: false, error: 'tab_not_found' });
-    expect(h.state().target.id).toBe(h.target);
+    await until(() => h.sent.length === 4, 'bad switch result');
+    expect(toolResultFromMessage(h.sent[3].text)).toMatchObject({ ok: false, error: 'tab_not_found' });
+    expect(h.state().target.id).toBe(gpt);
     h.runtime.dispose();
   });
 

@@ -39,7 +39,7 @@ export function buildAgentPrompt(provider, goal, conversationTag) {
     '现在是持续会话：BFace 会一直在这个对话里监听你的新回复，工具结果会作为用户消息回填。',
     '需要调用下面任一 BFace 工具（网页操作或本机 shell）时，输出工具调用 JSON；不需要调用工具时直接回答用户；任务完成后也直接正常回答或调用 final，不必再输出 JSON。',
     '所有标签操作都只在当前 AI 聊天 tab 所在的标签组内，绝不跨组。',
-    '可用工具：list_tabs() 列出同组可操作标签页（id、title、url 和 current 标记）；',
+    '可用工具：list_tabs() 列出同组可操作标签页（id、title、url 和 current 标记）。同组的其它 AI 聊天页（千问、豆包、ChatGPT 等）也是可选目标，可以分工让它们执行任务；只有当前正在对话的 AI 聊天页自身不在列表里；',
     'read_page() 读取当前工作页的标题、网址和可见文本；',
     'get_tree(query?) 获取当前页可交互元素（id、role、label、value、actions），query 按 label/role 过滤；页面变化后重新调用；',
     'act 对 get_tree 返回的 id 操作，例如 {"tool":"act","args":{"action":"click","target":"e:button-2"}}；',

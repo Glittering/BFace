@@ -12,3 +12,5 @@
 - 22:41 — 现场复测同文本：修复后 `filled` →（220ms）`click:1120,648`。
 - 22:43 — c746f17 已构建/验证（133/133）/安装；新聊天 host `[272,10,171.7,32]`。注入系统提示自动发送成功。
 - 22:44 — 实机“说明+read_page JSON→自动执行→自动回填→auto 自动发送→final 文字回复”全链路通过，n 1→2→3；不再需要“继续”。
+- 23:19 — 放开同组其它 AI 聊天页为目标：`src/main/ai_agent.js isEligibleTarget` 去掉 provider 过滤（自环仍由 tab.id !== chatTabId 防）；prompt 说明；A-16 加 ChatGPT 目标和 switch 断言。
+- 23:20 — `npm test` 160 files / 2727 tests passed（`/tmp/bf-all-ai-target-tests.log`）。
