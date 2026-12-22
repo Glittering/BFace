@@ -82,10 +82,14 @@ async function main() {
       if (!parsed || parsed.visibility !== 'visible' || parsed.ticks < 2) {
         throw new Error('hidden page stopped executing or changed visibility semantics: ' + name + ' ' + JSON.stringify(state));
       }
-      for (const source of ['cdp', 'surface']) {
-        const shot = un(await browser.call('ui.screenshot', { tab, format: 'png', source }, 45000));
+      for (const source of ['auto', 'surface']) {
+        const request = source === 'auto' ? { tab, format: 'png' } : { tab, format: 'png', source };
+        const shot = un(await browser.call('ui.screenshot', request, 45000));
         if (!shot || shot.ok !== true || !shot.data || shot.bytes <= 0) {
           throw new Error('hidden page screenshot failed: ' + name + '/' + source + ' ' + JSON.stringify(shot));
+        }
+        if (source === 'auto' && shot.source !== 'surface') {
+          throw new Error('auto screenshot must select surface for hidden pages: ' + name + ' ' + JSON.stringify(shot));
         }
         const pixel = spawnSync(PYTHON, ['-c',
           'import base64,io,json,sys; from PIL import Image; im=Image.open(io.BytesIO(base64.b64decode(sys.stdin.read()))).convert("RGB"); print(json.dumps(im.getpixel((im.width//2,im.height//2))))'
