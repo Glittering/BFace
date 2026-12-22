@@ -1,0 +1,5 @@
+- 21:50 — BFace 未运行（9223 ECONNREFUSED）；发现今天 09:08 曾有一轮全 renderer SIGTERM/exit15 -> 页面重载、无 shutdown/boot。
+- 21:51 — 启动后新开 4 个主站点核实登录；ChatGPT/Qwen/Doubao/DeepSeek 均登录态，Gemini 在 Google 账户使用限制页。
+- 21:52 — 读 Cookies sqlite：主公共池/ai-browser partition 全量有 expiry、session 0；关键 cookie 到 2027–2028；aliyun-tx8 有 400d 延长痕迹。
+- 21:53 — 读 index.js 的 cookie 固化与 cleanupAndQuit；无异常证据。
+- 21:54 — ui.quit 后重拉（captured stdout），重开 ChatGPT 仍 logged_in=true。
