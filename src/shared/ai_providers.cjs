@@ -395,10 +395,10 @@ function buildAutoSendScript(providerId, text, options) {
       for (var c = excluded.length - 1; c >= 0; c--) {
         if (excluded[c].parentNode) excluded[c].parentNode.removeChild(excluded[c]);
       }
-      return String(copy.textContent || '').replace(/\s+/g, '');
+      return String(copy.textContent || '').replace(/\\s+/g, '');
     }
     function matchesText() {
-      return isCE ? contentText() === String(cfg.text).replace(/\s+/g, '')
+      return isCE ? contentText() === String(cfg.text).replace(/\\s+/g, '')
         : contentText().trim() === cfg.text.trim();
     }
     var store = window.__aiBrowserAsk || (window.__aiBrowserAsk = {});

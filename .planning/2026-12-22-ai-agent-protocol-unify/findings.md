@@ -7,3 +7,11 @@
 - 旧测试 A-18 断言“说明+JSON不执行”，A-30 断言整条 JSON 限制，已按新语义更新。`open_url` 直接调用 `openSessionTab`，不计入 harness `toolCalls`；A-18 改为断言 `state().target.url`。
 - 选“最后一个合法候选”而不是“最后一个候选”：已实测并加回归，避免说明后附带的反例/坏示例把可执行调用遮蔽。
 - 回填 JSON 宽度：`buildToolResultMessage` 在不超过 `MAX_TOOL_RESULT_TEXT` 时用 2 空格缩进和 ```json 围栏；超长仍走紧凑合法 JSON。LLM 输出侧通过提示词要求 ```json 代码块+2空格缩进，不在 vendor 聊天 DOM 上注入格式脚本（避免为四家 UI 做脆弱的 DOM 改写）。
+
+## 22:40 实机发现并修复：模板字符串吃了 `\s` 的反斜杠
+
+- 混排解析实机成功：ChatGPT 输出“正文+```json read_page```”后，`parseListenableReply` 提取工具并调用 `read_page`；回填后页面显示“第 1 步 BFace 工具 read_page 返回…”。
+- 但回填的工具结果两次都卡在 composer 里不发送（`window.__aiBrowserAsk` 键数 0、ce 文本长度 219、stop=false），30s 后回到监听；直接点“发送”才成功，说明问题是 `buildAutoSendScript` 没把自己填入的文本认成 `alreadyFilled`。
+- 根因：`src/shared/ai_providers.cjs` 的 `buildAutoSendScript` 是 Node 模板字符串；里面写的是 `replace(/\s+/g, '')`，生成的浏览器脚本实际变成 `replace(/s+/g, '')`（只删字母 s，不删空白）。换行/空白因此无法归一；pretty 的 ```json 回填经 contenteditable 解析后 textContent 与 cfg.text 的空白不同（实测 ct197 vs tt175），于是每一轮都再返回 `need_type`，主进程最多 insertText 3 次后超时。
+- 修复：源码里这两处改成 `\\s+`（生成脚本能看到 `/\\s+/g`）。修复后现场评估同一段文本：首次 `filled`，隔 220ms 后 `click:1120,648`；`window.__aiBrowserAsk` 键恢复（227 长）。新增 `AI-6f` 回归：contenteditable 填充后 `<p>` 块间 textContent 与 prompt 换行不同，也必须进入 filled 而不是 need_type。
+- 这是已有缺陷，被之前“一行 JSON 的文本空白偶然相等”掩盖；本次 pretty 回填暴露。它不是另一个特例补丁，而是把原定“空白归一”的意图真正生成到位。

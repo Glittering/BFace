@@ -369,6 +369,27 @@ describe('页面注入脚本', () => {
     expect(window.eval(script)).toBe('click:50,15');
   });
 
+  it('AI-6f contenteditable 可信输入后按空白归一比较，不能把换行差异当成没填', () => {
+    const dom = new JSDOM(
+      '<div contenteditable="true" role="textbox" aria-label="询问 ChatGPT" data-composer-markdown class="ProseMirror"><p><br></p></div>' +
+      '<button aria-label="发送" disabled></button>',
+      { url: 'https://chatgpt.com/', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    const ed = doc.querySelector('[contenteditable="true"]');
+    const send = doc.querySelector('button[aria-label="发送"]');
+    patchRect(ed); patchRect(send);
+    const prompt = '第一行\n\n"ok": true\n最后';
+    const script = ai.buildAutoSendScript('chatgpt', prompt);
+    expect(window.eval(script)).toBe('need_type');
+    // ProseMirror 按块渲染后 textContent 不再带原样的换行，但语义上已经填好。
+    ed.innerHTML = '<p>第一行</p><p>"ok": true</p><p>最后</p>';
+    send.disabled = false;
+    expect(window.eval(script)).toBe('filled');
+    expect(window.__aiBrowserAsk['chatgpt\u0000' + prompt]).toBeTruthy();
+  });
+
   it('AI-7 登录页返回 login_required', () => {
     const dom = new JSDOM('<input type="password"><button>登录</button>', {
       url: 'https://chat.deepseek.com/sign_in',

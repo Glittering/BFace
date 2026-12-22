@@ -7,3 +7,6 @@
 - 22:23 — `npm test` 160 files / 2726 tests passed（`/tmp/bface-protocol-tests.log`）。
 - 22:24 — 提示词把“建议”改为“请用 ```json 代码块+2空格缩进”，收紧可读性说明。
 - TODO: 最终全量测试、commit、build/verify/install、在真实 ChatGPT/豆包上跑一轮混排/DSML 验证。
+- 22:35–22:40 — 实机跑通“ChatGPT 输出说明+JSON→解析→read_page→回填”，但发现回填后自动发送卡住（手动点发送可用）。
+- 22:40 — 定位 `buildAutoSendScript` 模板字符串把 `\s` 生成成 `s` 的既有 bug；改 `src/shared/ai_providers.cjs` 两处为 `\\s`（生成脚本正则恢复空白归一），新增 `tests/test_ai_providers.js` AI-6f。provider 专项 44/44 通过。
+- 22:41 — 现场复测同文本：修复后 `filled` →（220ms）`click:1120,648`。
