@@ -767,6 +767,51 @@ describe('原生视图栈只读诊断契约', () => {
   });
 });
 
+describe('Page Backdrop 主题更新契约', () => {
+  it('相同颜色重复设置必须是严格 no-op', () => {
+    const backdrop = new electronMock.WebContentsView({});
+    pm.setBackdropView(backdrop, { color: '#0F0F13' });
+    const setBackgroundColor = vi.spyOn(backdrop, 'setBackgroundColor');
+    const loadURL = vi.spyOn(backdrop.webContents, 'loadURL');
+    const executeJavaScript = vi.spyOn(backdrop.webContents, 'executeJavaScript');
+
+    expect(pm.setBackdropBackground('#0F0F13')).toBe(true);
+
+    expect(setBackgroundColor).not.toHaveBeenCalled();
+    expect(loadURL).not.toHaveBeenCalled();
+    expect(executeJavaScript).not.toHaveBeenCalled();
+  });
+
+  it('颜色变化只更新固定文档样式，不重新导航或替换 WebContents', () => {
+    const backdrop = new electronMock.WebContentsView({});
+    pm.setBackdropView(backdrop, { color: '#0F0F13' });
+    const webContents = backdrop.webContents;
+    const loadURL = vi.spyOn(webContents, 'loadURL');
+    const executeJavaScript = vi.spyOn(webContents, 'executeJavaScript');
+
+    expect(pm.setBackdropBackground('#FAF8F4')).toBe(true);
+    expect(backdrop.bgColor).toBe('#FAF8F4');
+    expect(loadURL).not.toHaveBeenCalled();
+    expect(executeJavaScript).toHaveBeenCalledTimes(1);
+    expect(executeJavaScript.mock.calls[0][0]).toContain('#FAF8F4');
+
+    expect(pm.setBackdropBackground('#1D181A')).toBe(true);
+    expect(pm.setBackdropBackground('#1D181A')).toBe(true);
+    expect(backdrop.webContents).toBe(webContents);
+    expect(loadURL).not.toHaveBeenCalled();
+    expect(executeJavaScript).toHaveBeenCalledTimes(2);
+    expect(executeJavaScript.mock.calls[1][0]).toContain('#1D181A');
+  });
+
+  it('背板创建前收到的主题色会在挂载时成为初始颜色', () => {
+    expect(pm.setBackdropBackground('#FAF8F4')).toBe(true);
+    const backdrop = new electronMock.WebContentsView({});
+
+    expect(pm.setBackdropView(backdrop)).toBe(true);
+    expect(backdrop.bgColor).toBe('#FAF8F4');
+  });
+});
+
 describe('页面合成边界契约（Page Card / Backdrop）', () => {
   it('背板覆盖完整页面卡片，活动页覆盖背板，后台页不能夹在二者之间', () => {
     pm._pageInsets = { left: 8, top: 94, right: 8, bottom: 8 };
