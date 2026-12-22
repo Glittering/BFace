@@ -11,3 +11,6 @@
 - 08:48 — 实机开面板确认：豆包操作页显示 `chatgpt_百度搜索`（不再是千问）；ChatGPT 显示 `Google 搜索`（仍是最近活动非 AI 页，规则如此，可点「换一个」）。截图 `/tmp/bface-ux-doubao-panel-fixed.png`、`/tmp/bface-ux-chatgpt-panel-target-fixed.png`。已把两块面板关掉，active 回到 tab7。
 - 08:57 — 用户追加问题：ChatGPT 新聊天标签可见但真实鼠标点击没反应；定位为 header 的 Electron 拖拽区吞 click。
 - 08:58 — `src/preload/ai_agent_ui.cjs` 的 `:host` 增加 `-webkit-app-region: no-drag`；`tests/test_ai_agent_ui.js` UI-10d/e 断言 shadow 样式含该声明。UI 专项 21/21 通过。
+- 08:58 — 全套 `npm test` 159 files / **2715 passed**（`/tmp/bface-dragfix-tests.log`）；提交 `b1238ef fix(web-ai): 退出顶栏窗口拖拽区，修复 ChatGPT 标签点击`。
+- 08:59 — 构建 DMG 143.2 MB、verify 132/132、install --force 通过（`/tmp/bface-dragfix-{build,verify,install}.log`）；恢复 9 个用户页签，active 新 tab8（原新聊天 tab10）。
+- 08:59 — 实机 computed：tab7/8 host `webkitAppRegion=no-drag`，父 header `drag`；tab5 Qwen 仍挂好。截图 `/tmp/bface-dragfix-installed-chatgpt.png`。

@@ -27,3 +27,9 @@
 - 根因：host 被挂在 ChatGPT 的可见 header内，该 header computed `-webkit-app-region: drag`（Electron 窗口拖拽区）；真实鼠标落在拖拽区会拿去拖窗口，click 不会到 shadow 内按钮。CDP `Input.dispatchMouseEvent` 绕过拖拽区，所以自动化仍能点开。
 - 修：`:host` 规则（在 `all: initial` 后）加 `-webkit-app-region: no-drag`。不能在 `host.style` 断言：JSDOM 会直接丢弃不认识的 vendor 属性；测试改为断言 `controller.mounted.shadow` 的 style 文本包含该声明。实机安装后应查 getComputedStyle(host).webkitAppRegion === 'no-drag'。
 - 约束：尝试 cua OS 真实点击验证时 `getApp('com.glittering.ai-browser')` 返回 `APP_ACCESS_TIMED_OUT`（审批超时），按规则不重试；用 computed style + 发布后请用户点一次确认。
+
+## 安装后核对（b1238ef）
+
+- 安装后恢复 9 个用户页签（旧 tab10 → 新 tab8 active；旧 tab2–7 → 新 tab2–7；旧 tab8 → 9；旧 tab9 → 10）。
+- tab7/8 的 ChatGPT host 都在可见 header 内 rect `[272,10,171.72,32]`；父 header computed `webkitAppRegion=drag`、pointer-events:none；**host computed `webkitAppRegion=no-drag`**（装前是 none），即新 CSS 生效。tab5 千问 `/chat` host 仍在 `[812.31,14,171.72,32]`。
+- 真实 OS 鼠标点击未能复核（cua 审批超时）；CDP 点击和 computed no-drag 证据已有。发布后需要用户点一次确认。
