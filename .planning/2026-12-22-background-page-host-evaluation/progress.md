@@ -94,3 +94,12 @@ background_host_matrix_probe.cjs 全量运行一次：9 种配置、3 项失败�
 - [ ] 首次截图 warm-up 的更多页面类型、并发和失败边界。
 - [ ] macOS 像素级合成采集；Windows/Linux 跨平台差异。
 - [ ] 更新最终评分矩阵并给出是否需要单独 implementation plan 的结论。
+## 2026-12-22 60 秒资源采样（C / D）
+
+同一台 Mac、同一 Electron 版本、同一个本地 canvas + timer + rAF fixture；每种模式 3 个页面，5 秒预热后连续采样 60 秒。主 BrowserWindow 为空白，作为两种模式共同的 UI-host 基线；统计页面 renderer 与 GPU 进程。
+
+- C：3 个隐藏 BrowserWindow 自有 WebContents，setBackgroundThrottling(false)。页面平均 rAF 60.1 FPS、timer 20.0 次/秒；renderer 汇总平均 CPU 1.948%、峰值 2.149%、RSS 324.0 MB、wakeups 240.7/s；GPU 平均 CPU 2.778%、RSS 77.8 MB、wakeups 138.1/s。
+- D：3 个 Offscreen BrowserWindow，setFrameRate(30)。页面平均 rAF 30.05 FPS、timer 20.0 次/秒；renderer 汇总平均 CPU 1.081%、峰值 1.186%、RSS 257.9 MB、wakeups 124.5/s；GPU 平均 CPU 2.785%、RSS 101.2 MB、wakeups 164.6/s；每页 paint 约 1954–1958 帧/60 秒。
+- D 相对 C：renderer CPU 约低 44.5%、renderer RSS 约低 20.4%、renderer wakeups 约低 48.3%；GPU CPU 基本相同，但 GPU RSS 约高 30%、GPU wakeups 约高 19%。
+- 不能据此宣布 D 全面更省：D 的目标帧率是 30 FPS，C 是约 60 FPS，画面输出速率不同；D 的 GPU 内存和 wakeups 更高，且 DPR/输入坐标映射成本仍在。
+- A 的 60 秒采样暂未得到有效数据：showInactive 测试窗口在当前桌面被遮挡时 rAF 为 0，不能代表 BFace 正常可见主窗口，因此该轮数据已作废，不纳入比较。要得到有效 A 数据，需要短时把独立测试窗口置于前台且不被遮挡。
