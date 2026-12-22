@@ -26,7 +26,7 @@
 - 第一次运行：FAIL，333 tests 中 332 PASS / 1 FAIL；唯一失败为 `snapshot.viewStack` 是 undefined。
 - 随后增加 `visible` 断言，再次运行先红，证明旧快照也缺少原生 View 可见状态。
 - 根据 Electron 45 `View.getVisible()` 类型定义实现可见性读取。
-- 测试提交：`8aec2ed`（页面/背板契约与像素测试框架）；`d27c540`（可见性诊断契约）。
+- 测试提交：`8aec2ed`、`d27c540`。
 
 ### P0-E1：真实窗口像素边界 E2E
 - 新增 `e2e/compositing_ws.cjs` 和 `e2e/_compositing_pixels.py`。
@@ -44,20 +44,29 @@
 - 测试命令：`PATH=/opt/homebrew/bin:$PATH node node_modules/vitest/vitest.mjs run tests/test_page_manager.js tests/test_page_manager_contract.js --reporter=dot`
 - 结果：PASS，2 个文件、339 个测试通过。
 - E2E 命令：`PATH=/opt/homebrew/bin:$PATH node e2e/compositing_ws.cjs`
-- 结果：只读诊断 PASS 21 / FAIL 0；初始、导航、缩放三个状态均确认 tab-bar、page-backdrop、active page 的栈关系、bounds、可见性/圆角契约和诊断只读性。
-- 像素采集仍 SKIP（依赖缺失），E2E 没有报告像素 PASS。
+- 结果：只读诊断 PASS 21 / FAIL 0；初始、导航、缩放三个状态均确认 tab-bar、page-backdrop、active page 的栈关系、bounds、圆角契约和诊断只读性。
+- 像素采集仍 SKIP；E2E 没有报告像素 PASS。
+
+### P0-E3：修正既有布局 E2E 的过期断言
+- 运行原 `e2e/layout_ws.cjs` 首次结果：PASS 19 / FAIL 6。
+- 失败证据：测试仍硬编码 tabBarHeight=74、页面占满内容宽度；实际产品配置为 86px 头部，页面卡片四周各留 8px 外缝（实测 page bounds：x=8、y=94、width=content-16、height=content-102）。
+- 判定：这是过期测试假设，不是生产布局错误。未修改生产布局。
+- 修正：E2E 从 `config.tabBarHeight` 和 `PANEL_GAP` 读取当前契约，断言页面卡片的 x/y/width/height。
+- 命令：`PATH=/opt/homebrew/bin:$PATH node e2e/layout_ws.cjs`
+- 结果：PASS 25 / FAIL 0，包含窗口 800×600、1100×900、900×700 缩放和导航稳定性。
 
 ### 当前实现范围
 - 生产代码仅增加 `PageManager.windowBounds()` 的只读视图栈诊断字段。
-- 未改变页面布局、z-order、背景色、背景导航、Renderer CSS 或 surface 生命周期。
-- 这项诊断用于后续异常帧归属，不是对截图问题的修复。
+- 测试维护只修正过期的 E2E 几何预期；未改变页面布局、z-order、背景色、背景导航、Renderer CSS 或 surface 生命周期。
+- 诊断字段用于后续异常帧归属，不是对截图问题的修复。
 
 ### 当前状态
 - [x] 项目规划与治理规则提交（`fadf060`）。
-- [x] P0 页面/背板几何、z-order、圆角测试提交（`8aec2ed`）。
-- [x] P0 可见性契约测试提交（`d27c540`）。
-- [x] P0 只读视图栈诊断实现提交（`f126412`）。
+- [x] P0 页面/背板几何、z-order、圆角测试（`8aec2ed`）。
+- [x] P0 可见性契约测试（`d27c540`）。
+- [x] P0 只读视图栈诊断实现（`f126412`）。
 - [x] P0 只读视图栈诊断运行时 21/21。
+- [x] 既有布局 E2E 过期断言修正并通过 25/25。
 - [ ] P0 真实屏幕像素边界采集（SKIP，依赖缺失）。
 - [ ] 阶段 1：背景表面职责与主题更新。
 - [ ] 阶段 2：头部与页面原生边界契约。

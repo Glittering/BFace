@@ -58,6 +58,14 @@
 - 运行时验证：`e2e/compositing_ws.cjs` 在初始、导航、缩放三个状态通过 21 项诊断检查。
 - 限制：真实屏幕像素录制因当前机器缺少 Quartz Python 依赖而 SKIP；不能据此宣布绘制边界正确。
 
+## F-009：既有 layout E2E 的几何断言已过期
+- 状态：TEST FIXED; RUNTIME VERIFIED
+- 证据：原测试硬编码头部 74px、页面视图铺满内容区；实际产品配置为头部 86px，卡片外缝 8px。真实窗口读取到 page bounds 为 x=8、y=94、width=content-16、height=content-102。
+- 位置：`e2e/layout_ws.cjs`
+- 修正：测试从 `config.tabBarHeight` 和 `PANEL_GAP` 读取当前布局契约，不修改生产布局。
+- 结果：窗口 800×600、1100×900、900×700 缩放及导航测试 PASS 25 / FAIL 0。
+- 含义：此前 6 个 FAIL 是旧测试断言与当前设计不一致，不是页面布局回归。
+
 ## 当前禁止的未经证实结论
 - “透明头部就是根因”。
 - “Chrome base / Page Backdrop 的 loadURL 一定是根因”。
