@@ -48,11 +48,12 @@
 - 缺口：尚未发现一套将视图树契约、真实屏幕像素区域和状态转换帧统一起来的专项验收。
 - 决策：阶段 0 建立边界契约，复用现有 E2E 采集能力。
 
-## F-008：现有 window_bounds 缺少完整视图栈，已补只读诊断
+## F-008：window_bounds 缺少完整视图栈，已补只读诊断
 - 状态：IMPLEMENTED; UNIT + E2E DIAGNOSTIC VERIFIED
-- 证据：新增测试先运行时失败，唯一失败为 `snapshot.viewStack === undefined`；随后补充诊断实现，333 个 PageManager 测试通过。
-- 位置：`src/main/page_manager.js:windowBounds()`。
-- 新字段：`activeTab`、`viewStack[]`（role/index/tabId/bounds/frameRadius）。
+- 证据：测试先运行时失败，先后证明缺少 `viewStack` 和原生 View 可见状态；补齐后测试通过。
+- 位置：`src/main/page_manager.js:windowBounds()`
+- 提交：`f126412`
+- 新字段：`activeTab`、`viewStack[]`（role/index/tabId/bounds/visible/frameRadius）。
 - 只读约束：遍历当前 contentView.children；不调用 attach/raise/invalidate，不输出网页 URL。
 - 运行时验证：`e2e/compositing_ws.cjs` 在初始、导航、缩放三个状态通过 21 项诊断检查。
 - 限制：真实屏幕像素录制因当前机器缺少 Quartz Python 依赖而 SKIP；不能据此宣布绘制边界正确。
