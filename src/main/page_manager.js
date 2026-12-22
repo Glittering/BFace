@@ -6515,6 +6515,41 @@ class PageManager {
         try { views[id] = view.getBounds(); } catch (_) { /* 视图已销毁 */ }
       }
       out.views = views;
+      out.activeTab = this.activeTab;
+      // 只读原生视图栈快照：ui.window_bounds 过去只暴露 tab bounds 和 backdrop
+      // index，无法回答头部/浮层/页面的实际 children 顺序。这里不调用 attach/raise、
+      // 不触发 invalidate，也不读取/暴露页面 URL，只返回角色、索引和当前几何。
+      try {
+        const kids = childrenOf(this.window);
+        out.viewStack = kids.map((view, index) => {
+          let tabId = null;
+          for (const [id, tabView] of this.tabs) {
+            if (tabView === view) { tabId = id; break; }
+          }
+          let role = 'auxiliary';
+          if (view === this._backdrop) role = 'page-backdrop';
+          else if (tabId !== null) role = 'page';
+          else {
+            try {
+              const url = view.webContents && !view.webContents.isDestroyed()
+                ? view.webContents.getURL() : '';
+              if (String(url).endsWith('/tab_bar.html')) role = 'tab-bar';
+            } catch (_) { /* 未知辅助视图 */ }
+          }
+          let bounds = null;
+          let visible = null;
+          try { bounds = view.getBounds(); } catch (_) { /* 视图销毁中 */ }
+          try { visible = view.getVisible(); } catch (_) { /* 旧内核或视图销毁中 */ }
+          return {
+            index,
+            role,
+            ...(tabId !== null ? { tabId } : {}),
+            bounds,
+            visible,
+            frameRadius: Number.isFinite(view.__frameRadius) ? view.__frameRadius : null,
+          };
+        });
+      } catch (_) { /* 诊断快照失败不能影响窗口操作 */ }
       // 背板诊断：z 序错一层，页面加载期就会露出别人的标签页；没有这个字段，
       // "背板没生效"和"背板没画"在截图上长得一模一样。
       try {
