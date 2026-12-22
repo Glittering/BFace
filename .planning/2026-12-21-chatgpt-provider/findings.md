@@ -208,6 +208,24 @@
 - 图片文件输入：`input[type=file][accept="image/*"][multiple]`（aria-label=添加照片）是
   登录态 composer 的图片上传 input；id `_r_7v_` 是 React 随机 id，不能当选择器。
   另有 `#octane-mobile-composer-photos-input`（匿名） → union。
+
+## 2026-12-22 08:24–08:29 登录态实机链路 + 截图附件 selector 修正
+
+- commit `e41168d` 构建/安装后，登录态 ChatGPT（tab8）实测：注入提示词后
+  **自动发送成功**，ChatGPT 回“好的，请告诉我接下来要完成什么任务。”；
+  监听态正常。发送“请调用 BFace 的 read_page 工具读取操作页，然后只调用
+  final 告诉我页面标题”后，BFace 收到 `{"tool":"read_page","args":{}}`，
+  执行 read_page（操作页 Google 搜索），把结果作为用户消息回填，ChatGPT 调用
+  `{"tool":"final","args":{"text":"Google 搜索"}}`。登录态选择器与 id 读取
+  （data-dil-message-id）实机有效。
+- 再让它调用 `computer` screenshot：截图成功（ok,width1470,height956,scale2），
+  但 `screenshot_attached:false`，`screenshot_error` 为
+  `target looks like visible text, not a data-ai-id: "#octane-mobile-composer-photos-input, input[type=\"file\"][acc..."`。
+  原因是 `src/shared/ref_guard.cjs` 的 `looksLikeCssSelector` 字符集不含逗号，
+  upload 的 `refShapeError(..., {allowSelector:true})` 因此拒绝了逗号分组选择器。
+- 修正 provider：`attachmentInput` 只留一个匿名/登录都匹配、且选择器枚举合法的
+  `input[type="file"][accept="image/*"][multiple]`；测试改同一断言。聚焦
+  provider 43 tests passed。待 rebuild/install 后复验真实截图回传。
 - 旧匿名 `data-message-role`/`data-assistant-markdown`/`data-message-streaming`/id 的选择器
   继续保留成 union。多 id 属性需要通用 `idAttributes`（replyListScript 与 readAgentMessageIds
   都要遍历）：匿名用 `id`，登录态用 `data-dil-message-id`。

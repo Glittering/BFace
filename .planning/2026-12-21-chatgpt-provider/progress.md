@@ -46,3 +46,9 @@
 - 已补函数级选择器（union 匿名 + 登录）、idAttributes 数组、header 新锚点、图片 input。
   AI-1/AI-6e/A-2f/UI-10d 新增，聚焦 provider 43 passed、agent 46 passed、UI 20 passed。
   下一步：全量测试 →  commit → build/verify/install → 实机端到端。
+- 08:24 全量 159 files/2714 passed；commit `e41168d`；build/verify/install 成功并恢复
+  用户标签（装后 ChatGPT=tab8）。登录态实机：注入→自动发送→回复成功；
+  read_page 工具调用→结果回填→final 成功。computer screenshot 截图成功但
+  attachment 因逗号 CSS union 被 `refShapeError` 拒绝而 screenshot_attached:false。
+- 已改为单个 `input[type="file"][accept="image/*"][multiple]` 并更新断言，
+  provider 43 passed；待全量测试 → commit → build/install → 复验 screenshot 回传。
