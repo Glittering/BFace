@@ -209,3 +209,23 @@
 - 必须验证：WebContents 对象身份不变；document/JS state 不丢；preload bridge 仍工作；CDP Runtime/Network 域仍启用且请求事件连续；页面焦点、输入、下载、window.open/opener、截图、后台 tab 层级均不回归。
 - 如果 wrapper replacement 不满足任一关键不变量，停止该方案，回到 native surface ownership 的设计评估；不得直接把实验代码合入 PageManager。
 - 只有最小 fixture 同时通过黑/白/透明页面圆角像素验收和 WebContents 连续性验收后，才制定生产集成的测试用例与验收标准。
+
+### P2 计划修订：单一活动原生页面参与合成（2026-12-22，取代 wrapper replacement 与 active-radius-only 方案）
+- 证据依据：F-021 wrapper replacement 被 Electron ownership 限制否定；F-022 证明仅后台 radius=0 会让后台矩形页面从圆角缺口漏出；F-023 证明后台 native View 隐藏、但 WebContents 继续 attached，可以同时消除黑页 halo 并保留后台截图/JS 能力。
+- 生产不变量：
+  - active tab 的 WebContentsView：visible=true，radius=_frameRadius。
+  - inactive tab 的 WebContentsView：attached=true、visible=false、radius=0。
+  - Page Backdrop：visible=true，bounds/radius 与 page card 同步。
+  - 不改变每个页面 WebContents 的 session、preload、CDP、导航和 backing color；不销毁后台 WebContents。
+  - _raiseView() 统一维护 visibility 与 z-order；仅在 getVisible() 状态变化时调用 setVisible()。
+- 已完成的测试先行与实现：
+  - 先提交活动/后台可见性和圆角契约测试，再实现。
+  - Quartz 黑页角落采样由 10/53 降至 0/53；白/透明页中心白色 fallback 保持。
+  - 后台页 JS timer 与 document.visibilityState 不变；auto screenshot 对隐藏 tab 选 surface，显式 surface 也返回该 tab 自身像素。
+  - PageManager/contract/imports 462 PASS；corner compositing PASS；shot_ws 31 PASS；compositing_ws 33 PASS。
+- 明确拒绝：
+  - 不再尝试把同一个已 attached WebContents 迁移到新 WebContentsView wrapper。
+  - 不接受“后台页面只改 radius=0、仍 visible=true”。
+  - 不把所有页面 backing 改成深色；透明页面白色 fallback 必须保留。
+- 下一阶段不是扩大架构，而是进行真实网站 soak：黑色页面、白色页面、透明登录/空白页，在反复切换 tab、导航、主题双向切换、resize/全屏时观察 native Quartz 像素和视图栈；若复发，先记录 view identity/visibility/bounds/radius/z-order 时间线，不先加 CSS 或站点特例。
+- 验收通过前，不删除 Page Backdrop，不改 Chrome base，也不引入新的父级 View clipping host。

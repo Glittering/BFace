@@ -182,3 +182,16 @@
 - `applyPageBox()` 的调用顺序是 setFrameRadius → layoutAllViews；布局内又会为每个 view 设置 bounds 并检查 radius。`_attachView()` attach 后也检查 radius。半径缓存应避免同值重复设置，但多入口交错需要真实 trace 证据。
 - 独立 fixture 的 5/5 通过与正式多层叠加结构并不等价。当前不改生产绘制行为；下一步以只读生命周期 trace 对齐真实截图，定位哪一层在角落露出，以及是否有 bounds/radius/z-order 短暂失配。
 - 另补 detached-load 后换 backing 再首次 attach 的单变量测试。临时脚本写入仍被 Remote Arc Trusted Write Location 的审批边界拦截；用户已在聊天明确批准，但该路径仍要求在 Remote Arc 的具体授权卡片/安全请求中确认。没有尝试绕过该限制。
+
+
+### P2-A/B21：从重复原生合成改为单一活动页面可见（2026-12-22）
+- wrapper replacement 失败：移除旧 WebContentsView 后再将同一个 WebContents 传给新 wrapper，Electron 仍报告已 attached；强制 GC 也不释放。该方向停止。
+- 纠正 F-019：独立 fixture 的页面 y 坐标漏算标题栏 22px，早先 0/61 结果采样在卡片外，作废；后续只使用正式 BFace 窗口几何和 Quartz 截图。
+- 测试先行：把页面 radius 限制为 active=12/inactive=0 后，黑页仍 53/53 角落污染；证明后台矩形视图会从活动页圆角处露出。该方案拒绝。
+- 加上 native visibility 约束后：活动页 visible=true/radius=12；后台页面仍 attached 但 visible=false/radius=0；Page Backdrop 仍 visible/radius=12。_raiseView() 负责切换，getVisible() 防止重复 setVisible。
+- 像素结果：正式页面几何、2x Quartz 截图，黑页角落污染 0/53；白页和透明页中心保持纯白。页面 backing 仍是原来的白色，未修改透明 fallback。
+- 隐藏页能力：后台 WebContents 的 timer 持续增长，document.visibilityState 保持 visible；ui.screenshot 自动档和 surface 档都能拿到隐藏页面自己的正确像素。
+- 当前 main 代码验证：PageManager/contract/imports 462/462；corner compositing PASS；shot_ws 31/31；compositing_ws 33/33。
+- 提交顺序：先测试 4a5fb44，补充隐藏截图契约 f4b1621，再实现 d20b28e。没有提交 AGENTS.md。
+- 原用户测试窗口 PID 82090 / port 19223 未关闭、未重启；当前新源码验收实例 PID 61637 / port 19228 保持运行。后续真实网站观察应在新源码实例进行。
+- 仍待完成：在真实 Doubao/DeepSeek 等黑色页面上重复切 tab、导航、主题切换、窗口 resize/全屏，并持续观察角落像素；重点确认没有白线复发，也没有页面可见性、视频/音频、下载、弹窗或后台截图回归。

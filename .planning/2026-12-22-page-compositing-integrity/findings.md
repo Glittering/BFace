@@ -169,3 +169,38 @@
 - 与独立 fixture 的关键差异：fixture 每次只挂载一个页面 view；正式产品是多个 WebContentsView 长期重叠在同一内容区域，靠 child ordering 切换，且另有一张 WebContentsView backdrop。现有 5/5 像素测试只证明单页面圆角/背景组合成立，不能证明多层长期叠放、主题切换、导航与布局竞争时成立。
 - 当前最值得怀疑的不是单独的圆角 API，而是多层 view 的 z-order / bounds / radius 状态在异步布局、主题变化、导航、窗口尺寸变化之间是否短暂不一致，以及底层 view 是否从卡片角落露出。必须通过真实 PageManager 的按 view 身份记录与像素时间序列证明，不能凭静态代码断言。
 - 下一轮先为 detached fixture 补“页面加载后、仍未 attach 时修改 backing，再首次 attach”的单变量测试；然后对真实 BFace 增加临时只读 trace（不改变绘制行为），记录 tabId、view identity、children 顺序、bounds、radius、native backing color，以及每次 setBounds/setBorderRadius/add/remove/raise 和主题/导航事件的单调时钟时间。出现白线时同步截图并对齐 trace。
+
+## F-021：WebContentsView wrapper replacement 不可作为生产修复路径；F-019 的独立像素结果无效
+- 状态：WRAPPER REPLACEMENT REJECTED; EARLIER PRE-ATTACH PIXEL CLAIM INVALIDATED
+- 最小 Electron 45 fixture：旧 WebContentsView 从 window.contentView 移除后，立即创建 new WebContentsView({ webContents: sameWebContents }) 仍报 options.webContents is already attached to a window。将旧 wrapper 引用置空并触发两次 global.gc()、等待后重试，错误仍在。
+- WebContentsView 没有可用的独立 destroy() API 来释放 wrapper 对 WebContents 的 window ownership。不得继续把 wrapper replacement 当作安全迁移方案；不进入 PageManager。
+- 重要校正：F-019 的 5/5、0/61 结果来自独立窗口 fixture 的错误采样坐标。该 fixture 的 BrowserWindow 标题栏使页面真实原生起点比传入的 y 多 22 logical px；当时 analyzer 仍使用 y=50，采样落在页面卡片之外，故 0/61 不能证明圆角正确。F-019 中关于这些像素结果的结论作废。
+- 之后所有产品结论以正式 PageManager 几何 {x:8,y:94,w:1264,h:698} 和 Quartz 实际窗口截图为准；不能再引用该错误 fixture 证明 backing 生命周期。
+
+## F-022：只让活动页拥有圆角、但让后台页面继续可见，会把后台矩形内容漏到角落
+- 状态：ACTIVE-ONLY-RADIUS WITHOUT VISIBILITY IS REJECTED BY PIXEL TEST
+- 在 detached worktree /tmp/bface-corner-p2 中按测试先行改变 radius：活动页 radius=12，后台页 radius=0；但所有 WebContentsView 仍保持 visible=true。
+- 正式 PageManager 尺寸与 6 个重叠页面视图结构下，黑页外沿采样变为 53/53 污染；后台矩形页面从活动页圆角缺口中露出。说明仅减少圆角数量不成立，必须同时限制哪些 native page surface 参与合成。
+- 该中间方案未进入主分支。
+
+## F-023：活动页是唯一可见的原生页面表面；后台 WebContents 保持 attached 但 native View 隐藏
+- 状态：IMPLEMENTED; UNIT + QUARTZ PIXEL + SCREENSHOT + COMPOSITING E2E PASSED; REAL-WEBSITE SOAK PENDING
+- 最小正确不变量：
+  1. 活动页面 WebContentsView：visible=true，radius=_frameRadius。
+  2. 后台页面 WebContentsView：仍 attached，但 visible=false，radius=0。
+  3. Page Backdrop：保持 visible，bounds/radius 与页面卡片一致；白色透明页 fallback 不变。
+  4. _raiseView() 是活动页可见性与 z-order 的统一出口；通过 getVisible() 避免对状态未变化的 View 重复调用 setVisible()。
+- 根因解释：此前多个页面 WebContentsView 长期重叠且全部 visible。它们不仅在 z-order 上存在，还都参与原生窗口合成；每个 view 各自拥有同一圆角边界，底层页面可在抗锯齿边缘参与像素混合。只把后台 radius 设为 0 会让后台矩形页面直接漏出；把后台 native View 隐藏后，活动页边缘只与 Page Backdrop/Chrome 背景合成。
+- backing 未改色：所有页面仍保留原有 #FFFFFF backing；透明页面中心仍为 [255,255,255]，没有丢失原有白色 fallback 语义。
+- Quartz 像素：正式 PageManager 几何、2x backing scale、黑页圆角外沿 53 个采样点，修复前基线 10/53 污染；修复后 0/53。黑页中心 [0,0,0]。白页/透明页中心均 [255,255,255]；它们的 10/53 高对比边缘采样属于白色页面与深色外部表面的正常抗锯齿，不是黑页灰白 halo。
+- 隐藏页能力：后台 WebContents 仍可执行 JS；测试注入 50ms timer 后 350ms 内 tick 增长，document.visibilityState 仍为 visible。后台 tab 的 ui.screenshot 自动档选择 surface，显式 source=surface 也成功；黑/白页中心像素分别仍是 [0,0,0] / [255,255,255]。显式强制 hidden tab 使用 CDP 可能超时，这是既有取帧契约，自动档必须走 surface。
+- 测试结果（当前 main 代码）：
+  - tests/test_page_manager.js + tests/test_page_manager_contract.js + tests/test_imports.js：462/462 PASS。
+  - e2e/corner_compositing_probe.cjs：PASS；黑页 halo 0/53；白/透明语义中心正确；后台 auto/surface 截图和 JS 执行通过。
+  - e2e/shot_ws.cjs：31/31 PASS；包含被遮挡后台 tab 的 surface 截图与主线程阻塞契约。
+  - e2e/compositing_ws.cjs：33/33 PASS；初始、导航后、resize 三态 Quartz 检查，页面标记未泄漏到 Chrome gap。
+- 提交：
+  - 4a5fb44 test(rendering): enforce single visible page surface
+  - f4b1621 test(rendering): assert hidden tab surface capture
+  - d20b28e fix(rendering): isolate the active native page surface
+- 限制：当前是隔离源码实例的固定 fixture 验收，尚未完成 Doubao/DeepSeek 等真实页面的长时间、多次切 tab/主题切换观察；不能宣称所有偶发显示问题都已彻底消失。
