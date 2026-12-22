@@ -121,3 +121,12 @@
 - 下一步测试先行：① 用纯黑/纯白/透明根页面固定夹具，逐像素比较 CDP 页面帧与 Quartz 原生窗口帧；② A/B 将页面 WebContentsView 的 backing 从硬编码白色改为与 Page Backdrop 一致的主题 pageSurfaceColor，观察圆弧颜色/覆盖率；③ A/B 将圆角从每个 WebContentsView 移到单一父级页面容器，页面与背板子视图不再分别裁圆角；④ 覆盖导航、切 tab、主题切换、resize、全屏和透明页面，防止修复旧的透明页串画问题。
 - 架构方向（待测试验证，不是已实施决定）：一个 page-surface host 负责 bounds、背景和唯一圆角裁剪；活动页/背板在 host 内按矩形表面绘制，z-order 仅决定内容层，不再让每个 tab 自己拥有一份相同圆角 clip。不得在 A/B 前直接删除 Page Backdrop 或白色 fallback。
 - 证据文件：`/tmp/deepseek-native.png` 与 `/tmp/deepseek-cdp.png`（测试机器临时文件）；真实窗口仍保持打开。
+
+## F-015：圆角外沿白色 matte 泄漏已由固定 fixture 像素复现
+- 状态：REPRODUCED; BACKING MATTE IS A STRONG CAUSAL CANDIDATE; CLIP-OWNER FIX NOT YET TESTED
+- 新增诊断：`e2e/corner_compositing_probe.cjs` + `e2e/_corner_compositing_pixels.py`。连接既有独立测试窗口，不关闭/重启窗口；临时创建黑/白/透明 fixture 标签，采集 Quartz 原生窗口像素，最后恢复原活动标签并关闭临时标签。
+- fixture 内容确认：黑页 computed background 为 rgb(0,0,0)，白页为 rgb(255,255,255)，透明页为 rgba(0,0,0,0)。三者中心原生像素分别为 [0,0,0]、[255,255,255]、[255,255,255]，证明透明页面依赖白色 backing 且不能简单取消。
+- 页面原生几何：x=8,y=94，frameRadius=12，backing scale=2。以理想圆角外沿外侧 0–2 physical px 为采样环，局部周围表面基准 RGB=[28,24,26]，偏差阈值 12。
+- 黑页：53 个外沿采样点中 10 个偏离周围背景，最大通道偏差 52；黑色页面中心像素仍为纯黑。白页/透明页外沿也存在像素差异，但视觉上与白色内容连续，因此黑页对比最明显。
+- 该测试按预期 FAIL（检测到黑页 halo）；不是生产回归测试通过。它证明当前实现可被稳定量化，并为 backing-color A/B 和 clip-owner A/B 提供基线。
+- 限制：目前只完成单轮完整 fixture 采样；需要重复采样确认稳定性，并分别隔离 backing 色与裁剪 owner。
