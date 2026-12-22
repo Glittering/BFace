@@ -158,6 +158,27 @@ if (appVer === pkg.version) {
   fail(`打包产物版本 ${appVer || '?'} ≠ package.json ${pkg.version}`);
 }
 
+if (platform === 'darwin') {
+  let schemes = [];
+  try {
+    const raw = require('node:child_process').execFileSync(
+      '/usr/bin/plutil',
+      ['-extract', 'CFBundleURLTypes', 'json', '-o', '-', path.join(appPath, 'Contents', 'Info.plist')],
+      { encoding: 'utf8' }
+    ).trim();
+    const types = JSON.parse(raw);
+    schemes = Array.isArray(types)
+      ? types.flatMap((t) => (Array.isArray(t && t.CFBundleURLSchemes) ? t.CFBundleURLSchemes : []))
+      : [];
+  } catch (_) { /* 缺项按失败处理 */ }
+  if (schemes.includes('http') && schemes.includes('https')) {
+    ok('CFBundleURLTypes 已声明 http/https（可被选为默认浏览器）');
+  } else {
+    problems.push('Info.plist 缺 http/https 的 CFBundleURLTypes（系统“默认浏览器”不会出现 BFace）');
+    fail('Info.plist 缺 http/https 的 CFBundleURLTypes');
+  }
+}
+
 // ---- 3. 内容一致：asar 里的 src/** vs 磁盘 src/** --------------------------
 // @electron/asar 的 extractFile 只接受 asar 内的相对路径，且对不存在的路径抛错；
 // 用它既能比对内容，也能发现"asar 里少了某个新文件"。

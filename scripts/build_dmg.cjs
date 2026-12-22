@@ -44,6 +44,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const pkg = require('../package.json');
+const { BROWSER_URL_TYPES } = require('./lib/macos_browser_info.cjs');
 
 const APP_NAME = 'BFace';
 const OUT_DIR = path.join(root, 'dist');
@@ -206,6 +207,19 @@ function installIcon(appPath) {
   console.log('[build] 图标已安装：icon.icns');
 }
 
+// macOS 的“默认网页浏览器”选区只认 Info.plist 的 CFBundleURLTypes。
+// 没有这项时，BFace 可以下载并运行，但系统永远不把它当成可选的浏览器。
+function installBrowserUrlTypes(appPath) {
+  const plist = path.join(appPath, 'Contents', 'Info.plist');
+  const exists = spawnSync('/usr/bin/plutil', ['-extract', 'CFBundleURLTypes', 'json', '-o', '-', plist], {
+    encoding: 'utf8',
+  }).status === 0;
+  run('/usr/bin/plutil', [
+    exists ? '-replace' : '-insert', 'CFBundleURLTypes', '-json', JSON.stringify(BROWSER_URL_TYPES), plist,
+  ]);
+  console.log('[build] 已声明默认浏览器能力：http/https');
+}
+
 // 让 LaunchServices 忘掉这个 bundle。
 //
 // 为什么必须做：dist 里的 .app 和 /Applications 里的 .app 是**同一个 bundle id**
@@ -329,6 +343,7 @@ function build(packager, args) {
       console.log(`[build] app bundle: ${appPath}`);
       console.log(`[build] app size:   ${mb(size)}`);
       installIcon(appPath);
+      installBrowserUrlTypes(appPath);
       installChineseLocalization(appPath);
       installComputerHelper(appPath, helperForArch);
       unregisterBundle(appPath);
