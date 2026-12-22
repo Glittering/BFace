@@ -5,4 +5,7 @@
 - 08:45 — 补测试：AI-2b `/chat`/`/chat/`、UI-10d gap 断言、UI-10e 可见 header 迁移。
 - 08:45 — `vitest run tests/test_ai_providers.js tests/test_ai_agent_ui.js`：64 passed。
 - 08:46 — `npm test` 全套 **159 files / 2715 tests passed**（`/tmp/bface-ux-fixes-tests.log`）。
-- 待办：git commit → build_dmg/verify/install → 实机验证 → 清理。
+- 08:46 — 提交 `87e0c7b`；构建 DMG 143.2 MB；verify（132/132 文件一致）和 `install_app --force` 通过。
+- 08:47 — 按 `/tmp/bface-ux-tabs-before-build.json` 恢复 tab2–9，active=7，8 页全部 ready。
+- 08:47 — 实机确认：Qwen `/chat` 的 host rect `[812.3,14,171.7,32]`；ChatGPT `/` host rect `[272,10,171.7,32]`、`marginLeft=12px`、父层是唯一可见 header。截图 `/tmp/bface-ux-qwen-newchat-fixed.png`、`/tmp/bface-ux-chatgpt-newchat-fixed.png`。
+- 08:48 — 实机开面板确认：豆包操作页显示 `chatgpt_百度搜索`（不再是千问）；ChatGPT 显示 `Google 搜索`（仍是最近活动非 AI 页，规则如此，可点「换一个」）。截图 `/tmp/bface-ux-doubao-panel-fixed.png`、`/tmp/bface-ux-chatgpt-panel-target-fixed.png`。已把两块面板关掉，active 回到 tab7。
