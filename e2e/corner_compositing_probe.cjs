@@ -30,6 +30,7 @@ async function main() {
   const original = un(await browser.call('ui.window_bounds', {})).activeTab;
   const tabs = [];
   let failures = 0;
+  const semanticFailures = [];
   try {
     for (const name of Object.keys(fixtures)) {
       const tab = un(await browser.call('ui.new_tab', { url: 'http://127.0.0.1:' + server.address().port + '/' + name })).tab;
@@ -58,7 +59,7 @@ async function main() {
       console.log(JSON.stringify({ fixture: name, tab, page: { x: page.x, y: page.y, width: page.width, height: page.height }, frameRadius: active.frameRadius, pageState: pageState.value, nativeWindow: meta.window_id, metrics }));
       const center = metrics.center_rgb;
       const centerOk = name === 'black' ? Math.max(...center) < 10 : Math.min(...center) > 245;
-      if (!centerOk) throw new Error('fixture center/backing semantics changed: ' + name + ' ' + JSON.stringify(metrics));
+      if (!centerOk) semanticFailures.push(name + ': ' + JSON.stringify(center));
       if (name === 'black' && metrics.contaminated_pixels > 0) failures++;
     }
   } finally {
@@ -67,7 +68,8 @@ async function main() {
     browser.close();
     server.close();
   }
-  console.log('corner-compositing: ' + (failures ? 'FAIL' : 'PASS') + ' (black-page halo detections=' + failures + ')');
-  if (failures) process.exitCode = 1;
+  console.log('corner-compositing: ' + (failures || semanticFailures.length ? 'FAIL' : 'PASS') + ' (black-page halo detections=' + failures + ', semantic failures=' + semanticFailures.length + ')');
+  for (const item of semanticFailures) console.log('SEMANTIC-FAIL | ' + item);
+  if (failures || semanticFailures.length) process.exitCode = 1;
 }
 main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
