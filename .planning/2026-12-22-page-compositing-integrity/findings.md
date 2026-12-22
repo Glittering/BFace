@@ -1,0 +1,56 @@
+# Findings — Page Compositing Integrity
+
+## F-001：用户截图异常尚无运行时归属证据
+- 状态：OPEN
+- 证据：2026-12-22 用户提供截图，地址栏下方与页面主体之间出现疑似页面内容的残留图案。
+- 已知：该区域按布局设计应属于 Chrome 背景。
+- 未知：实际绘制该像素的 native view、surface、z-order、bounds、可见性和具体帧时间。
+- 结论：不能把异常直接归因于 CSS 透明、页面越界或合成器残帧。
+
+## F-002：布局模型集中，暂不应重写
+- 状态：SUPPORTED
+- 位置：`src/shared/panel_layout.cjs`。
+- 证据：页面/侧栏布局由 `computePanels()` 统一计算，PageManager 通过 inset 派生页面 bounds。
+- 决策：保留布局模型；阶段 0 验证计算结果是否正确落实到原生视图。
+
+## F-003：裸 View 背景色不保证产生合成帧
+- 状态：SUPPORTED BY EXISTING PROJECT EXPERIMENT
+- 位置：`src/main/index.js` 页面背板创建处，约 1839 行附近。
+- 代码注释记录：Electron 45 上裸 View 的 `setBackgroundColor` 不产生合成帧；页面背板曾在 bounds/z-order 正确时仍露出上一页，改用一次性 data URL WebContentsView 后解决。
+- 决策：不删除页面背板 WebContentsView，不把“少一个 WebContentsView”作为目标。任何替代方案必须先通过真实像素测试。
+
+## F-004：背景主题更新会触发文档导航
+- 状态：CANDIDATE DESIGN DEFECT; CAUSAL LINK UNPROVEN
+- 位置：
+  - `src/main/page_manager.js:setBackdropBackground()`
+  - `src/main/index.js:ensureChromeBase()`
+  - `src/main/index.js:syncChromeBaseColor()`
+- 现象：Page Backdrop 的主题更新同时调用 `setBackgroundColor` 和 `webContents.loadURL(data:...)`；Chrome base 的颜色变化也通过主窗口 webContents 的 data URL 导航更新。
+- 风险：将颜色状态变化耦合到导航生命周期，可能产生旧帧/导航竞争或改变主窗口 webContents 的预期状态。
+- 重要限制：项目注释同时说明这些 WebContentsView 的存在是为了确保实际合成帧。因此不能简单删除导航/视图；必须先测试固定文档内更新或其他替代机制的真实像素结果。
+- 决策：阶段 0 先采证，阶段 1 测试先行。
+
+## F-005：头部存在两套相关状态
+- 状态：RISK IDENTIFIED
+- 位置：`src/main/index.js` 的原生 tabBarView bounds；`src/renderer/tab_bar.html` 的 `html.is-fullscreen #canopy { transform: translateY(-100%) }`。
+- 风险：主进程控制原生视图几何，Renderer 控制内部元素 transform；两者时间/状态不一致时可能出现短暂视觉差异。
+- 决策：不直接移除动画。阶段 2 建立原生 bounds 与 renderer transform 的边界测试。
+
+## F-006：已有真实帧采集资产可复用
+- 状态：SUPPORTED
+- 位置：`e2e/flicker_ws.cjs`、`e2e/_win_capture.py`。
+- 证据：现有测试使用 60fps avfoundation、Quartz 实时窗口 rect 和采集有效性检查；避免固定坐标和变帧率采集造成假阴性。
+- 决策：优先扩展/复用，避免另造一套屏幕采集系统。
+
+## F-007：测试覆盖存在分层缺口
+- 状态：SUPPORTED BY INVENTORY
+- 现有：`tests/test_panel_layout.js`、`tests/test_page_manager.js`、`tests/test_page_manager_contract.js`、`tests/test_view_liveness.js`、`e2e/layout_ws.cjs`、`e2e/flicker_ws.cjs`、`e2e/background_ws.cjs`。
+- 缺口：尚未发现一套将视图树契约、真实屏幕像素区域和状态转换帧统一起来的专项验收。
+- 决策：阶段 0 建立边界契约，复用现有 E2E 采集能力。
+
+## 当前禁止的未经证实结论
+- “透明头部就是根因”。
+- “Chrome base / Page Backdrop 的 loadURL 一定是根因”。
+- “Electron compositor 一定保留了旧 surface”。
+- “PANEL_RADIUS / PANEL_GAP 计算错误”。
+- “删除某个 WebContentsView 就能解决”。
