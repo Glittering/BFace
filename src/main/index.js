@@ -18,6 +18,7 @@ import { createGroupPanel } from './group_panel.js';
 import { config } from '../shared/config.js';
 import { updateBackgroundDocument } from '../shared/background_surface.js';
 import { externalUrlsFromArgv, externalWebUrl } from '../shared/external_url.js';
+import { registerSystemDefaultBrowser } from './default_browser.js';
 import { VERSION } from '../shared/version.js';
 import updateUtil from '../shared/update_check.cjs';
 import { createUpdateChecker, UPDATE_START_DELAY_MS } from './update_checker.js';
@@ -3306,6 +3307,16 @@ app.whenReady().then(() => {
   } catch (_) { /* 仅影响"关于"面板，不影响启动 */ }
   createWindow();
   drainPendingExternalUrls();
+  // Windows Settings / Linux desktop default-browser pickers discover browsers
+  // from per-user registration data. Do this for packaged builds only: a dev
+  // Electron path would look plausible in Settings but point at `node_modules`.
+  if (app.isPackaged && (process.platform === 'win32' || process.platform === 'linux')) {
+    registerSystemDefaultBrowser().then((r) => {
+      if (r && r.failed) console.error('[default-browser] some Windows registry entries failed:', r.failed, r.error && r.error.message);
+    }).catch((e) => {
+      console.error('[default-browser] registration failed:', e && e.message);
+    });
+  }
   // 图标这条链的"实际状态"挂到 pageManager 上，由 ui.server_info 报出去 ——
   // "图标大小不对"否则只能靠肉眼比；有了 content_ratio 就能判定（期望 ≈0.805）。
   if (pageManager) pageManager.appIcon = appIconState;
