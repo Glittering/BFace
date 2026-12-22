@@ -20,3 +20,15 @@
 - 恢复 tab2=旧 ChatGPT 会话，tab3=about:blank；把 tab2 导航到 `/` 新聊天，host rect `[272,10,171.7,32]`。点 widget 的“注入提示词”（350,258）后，3045 字系统提示自动发出（不是手工点），ChatGPT 回复“好的，我等你说明具体目标…”。
 - 发一条要求“一句话说明+单独 read_page JSON”的消息：3s 时 ChatGPT 回复“我先读取当前工作页。\n\nJSON\n{...read_page...}”（n=2），监听器**自动**执行 read_page，把结果填入 composer（ce=219），**无需人工点击**，4s 时 ce=1 且开始生成，6s 时 n=3，回复“当前工作页是空白页（about:blank）…请告诉我接下来要完成什么任务。”，7s stop=false。
 - 这就是用户要的“AI 回文字+JSON也能自己继续”的端到端证据。截图 `/tmp/bface-protocolfix-tool-auto-continue.png`。
+
+## 23:13 用户问：DeepSeek 的 list_tabs 为什么看不到 ChatGPT 标签
+
+- 实际 `ui.list_tabs`（全量）：tab2 ChatGPT `/c/6b2a9074-3054-83ea-94c8-86add218cbb0`（标题“等待目标”），tab7 DeepSeek（用户指定会话），tab3 about:blank，tab4/5/6 东方财富；六个标签组全部是 `human`。
+- DeepSeek 看到的 `list_tabs`：`current_tab_id:3`，tabs 3/4/5/6。tab2 ChatGPT 与 tab7 自身都不在列表。
+- 原因不是标签组不同（DeepSeek 回答“在另一个组”是模型推断）：
+
+  - `src/main/ai_agent.js:85-88 isEligibleTarget` 要求 `!getProviderForUrl(tab.url)`：**任何 AI 聊天页都不是可操作目标**。
+  - `:91-98 targetCandidates` 还额外排除了 `tab.id === chatTabId`（DeepSeek 自己）。
+  - `list_tabs` 返回的就是 `listSessionTabs(s)` = `targetCandidates(s.tabId)`，因此 ChatGPT `/c/...` 被过滤。`current_tab_id` 是当前工作目标（about:blank），不是“当前聊天标签/标签组”。
+
+- 用户贴的 `https://chatgpt.com/share/6b2a9286-afd0-83e8-81c1-62b7c0916ee0` 当前不在任何 tab 的 URL 中；现在的 ChatGPT tab2 是 `/c/6b2a9074-...`。ChatGPT 的 `chatPathPattern` 是 `^/(?:$|(?:uc|c)/[^/]+/?$)`，`/share/...` 不匹配 provider 聊天页，**如果** share 链接真的打开为当前 URL，list_tabs 反而会列出它（可作为可操作普通页）。
