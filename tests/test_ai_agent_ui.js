@@ -163,7 +163,7 @@ describe('豆包标题栏内 BFace 控件', () => {
     mounted.destroy();
   });
 
-  it('UI-2 点标题栏按钮才展开；注入/开始/停止/换目标只通过主进程发意图', () => {
+  it('UI-2 点标题栏按钮才展开；注入/开始/停止只通过主进程发意图', () => {
     const { dom, fake, mounted } = makeUi();
     expect(mounted.elements.panel.hidden).toBe(true);
     click(dom, mounted.elements.trigger);
@@ -191,7 +191,8 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(mounted.elements.status.textContent).toBe('监听中 · 等你发消息');
     expect(mounted.elements.target.textContent).toBe('同花顺财经');
     expect(mounted.elements.steps.textContent).toBe('已处理 3 步');
-    expect(mounted.elements.switch.hidden).toBe(false);
+    expect(mounted.shadow.querySelector('[data-act="next_target"]')).toBeNull();
+    expect(mounted.shadow.querySelector('.target-label').textContent).toBe('当前操作页');
 
     click(dom, mounted.elements.toggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'listen_off' } });
@@ -201,8 +202,6 @@ describe('豆包标题栏内 BFace 控件', () => {
     });
     expect(mounted.elements.chip.textContent).toBe('未监听');
     expect(mounted.elements.trigger.classList.contains('is-live')).toBe(false);
-    click(dom, mounted.elements.switch);
-    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'next_target' } });
     mounted.destroy();
   });
 
@@ -285,10 +284,10 @@ describe('豆包标题栏内 BFace 控件', () => {
     controller.destroy();
   });
 
-  it('UI-6 本机命令开关默认关，只发送 system_on/system_off，不发送命令内容', () => {
+  it('UI-6 操作双面开关默认关，只发送 system_on/system_off，不发送命令内容', () => {
     const { dom, fake, mounted } = makeUi();
     click(dom, mounted.elements.trigger);
-    expect(mounted.elements.systemToggle.textContent).toBe('本机命令：关闭');
+    expect(mounted.elements.systemToggle.textContent).toBe('操作双面：关闭');
     expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('false');
     expect(mounted.elements.systemToggle.title).toContain('用户权限');
 
@@ -299,7 +298,7 @@ describe('豆包标题栏内 BFace 控件', () => {
       steps: 1, toolCalls: 1, systemEnabled: true, status: '监听中',
       target: null, targetCount: 0,
     });
-    expect(mounted.elements.systemToggle.textContent).toBe('本机命令：已开启');
+    expect(mounted.elements.systemToggle.textContent).toBe('操作双面：已开启');
     expect(mounted.elements.systemToggle.classList.contains('is-on')).toBe(true);
     expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('true');
 
@@ -308,10 +307,10 @@ describe('豆包标题栏内 BFace 控件', () => {
     mounted.destroy();
   });
 
-  it('UI-7 电脑操作开关独立、默认关，只向主进程发送开关意图', () => {
+  it('UI-7 操作电脑开关独立、默认关，只向主进程发送开关意图', () => {
     const { dom, fake, mounted } = makeUi();
     click(dom, mounted.elements.trigger);
-    expect(mounted.elements.computerToggle.textContent).toBe('电脑操作：关闭');
+    expect(mounted.elements.computerToggle.textContent).toBe('操作电脑：关闭');
     expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('false');
     expect(mounted.elements.computerToggle.title).toContain('截图');
 
@@ -322,10 +321,10 @@ describe('豆包标题栏内 BFace 控件', () => {
       steps: 1, toolCalls: 1, computerEnabled: true, status: '监听中',
       target: null, targetCount: 0,
     });
-    expect(mounted.elements.computerToggle.textContent).toBe('电脑操作：已开启');
+    expect(mounted.elements.computerToggle.textContent).toBe('操作电脑：已开启');
     expect(mounted.elements.computerToggle.classList.contains('is-on')).toBe(true);
     expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('true');
-    expect(mounted.elements.systemToggle.textContent).toBe('本机命令：关闭');
+    expect(mounted.elements.systemToggle.textContent).toBe('操作双面：关闭');
 
     click(dom, mounted.elements.computerToggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_off' } });

@@ -31,7 +31,7 @@ function unavailable(message) {
     ok: false,
     error: 'computer_use_unavailable',
     message: String(message || '').slice(0, 500),
-    hint: '电脑操作目前只带 macOS 原生助手；源码运行时先执行 npm run build:computer。',
+    hint: '操作电脑目前只带 macOS 原生助手；源码运行时先执行 npm run build:computer。',
   };
 }
 
@@ -150,8 +150,8 @@ export function createComputerUseSession(options = {}) {
           try { proc.kill(); } catch (_) { /* 可能已经退出 */ }
           child = null;
         }
-        failPending('computer_timeout', '电脑操作助手超过 30 秒没有返回；可以重试或先重新读取 tree。', proc);
-        resolve({ ok: false, error: 'computer_timeout', message: '电脑操作助手超过 30 秒没有返回；可以重试或先重新读取 tree。' });
+        failPending('computer_timeout', '操作电脑助手超过 30 秒没有返回；可以重试或先重新读取 tree。', proc);
+        resolve({ ok: false, error: 'computer_timeout', message: '操作电脑助手超过 30 秒没有返回；可以重试或先重新读取 tree。' });
       }, requestTimeoutMs);
       pending.set(id, { resolve, timer, owner: proc });
       try {

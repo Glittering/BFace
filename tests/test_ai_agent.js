@@ -283,13 +283,13 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('shell');
     expect(prompt).toContain('system_disabled');
     expect(prompt).toContain('computer 操作本机图形界面');
-    expect(prompt).toContain('电脑操作');
+    expect(prompt).toContain('操作电脑');
     expect(prompt).toContain('computer_disabled');
     // 2026-12-20：用户要本机 shell 时，豆包自带了云沙箱 shell，首版提示还说
     // “只有操作浏览器才输出 JSON”，结果真实会话 steps=0，它没调用 BFace。
-    // shell 是 BFace 工具，不是“非浏览器任务”；本机命令开关名与面板一致。
+    // shell 是 BFace 工具，不是“非浏览器任务”；操作双面开关名与面板一致。
     expect(prompt).toContain('需要调用下面任一 BFace 工具');
-    expect(prompt).toContain('本机命令');
+    expect(prompt).toContain('操作双面');
     expect(prompt).toContain('不要改用其他执行环境或云端沙箱');
     expect(prompt).not.toContain('只有需要操作浏览器时才输出 JSON');
     // 真实第 4 次回复把 shell 的 \( 原样写进了 JSON 字符串；明确合法转义示例。

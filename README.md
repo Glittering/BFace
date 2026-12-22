@@ -301,11 +301,11 @@ Open a Doubao, DeepSeek, Qwen, or ChatGPT chat, click the **BFace 双面** butto
 The preload mounts the control in an isolated world and the main process keeps one session per
 tab: it reads new assistant replies, runs tools, and feeds results back until **停止监听** or the
 tab is closed. Each provider has its own DOM adapter; switching conversations revokes the
-**本机命令** and **电脑操作** permissions.
+**操作双面** and **操作电脑** permissions.
 
 ### Computer use (in-page Web AI)
 
-The **电脑操作** switch in the BFace panel (Doubao / DeepSeek / Qwen / ChatGPT chat pages) grants one chat tab desktop control. BFace ships its
+The **操作电脑** switch in the BFace panel (Doubao / DeepSeek / Qwen / ChatGPT chat pages) grants one chat tab desktop control. BFace ships its
 own tiny macOS helper (`native/computer_use_macos.swift`; Accessibility + Quartz) — no DSH and no
 external MCP server. From a source checkout run `npm run build:computer` first; packaging copies
 the binary to `Contents/Resources/computer-use-helper`.
@@ -324,8 +324,8 @@ conversation: the first two use the chat page's file input, Qwen goes through it
 「添加附件」→「上传图片」 menu, and ChatGPT uses its hidden image input. A failed attachment upload is reported explicitly in the tool
 result and is never shown as attached.
 
-The switch is off by default, scoped to a conversation, and independent of **本机命令**. Switching
-to another conversation revokes both switches. Stopping the listener, disabling **本机命令**, or
+The switch is off by default, scoped to a conversation, and independent of **操作双面**. Switching
+to another conversation revokes both switches. Stopping the listener, disabling **操作双面**, or
 closing the tab cancels an in-flight shell; stopping or switching conversations also closes the
 computer helper. Grant BFace / Electron Accessibility and Screen Recording on first use. macOS
 only for now.
