@@ -169,3 +169,9 @@
 - B18：将 per-page backing 分类提前至 dom-ready，黑页仍 0/53，透明页仍 53/53 方角；不支持单靠提前事件解决。
 - 所有实验仅在 detached worktree `/tmp/bface-corner-ab` 与端口 19224 进行，均已停止；没有修改主工作树生产代码。原用户测试窗口 PID 82090 / port 19223 持续运行，未关闭、未重启。
 - 下一步改为最小化验证 native view wrapper replacement：复用同一个 WebContents，先 detach 旧 WebContentsView，再用 `new WebContentsView({webContents})` 创建新 wrapper，预设 backing 后 attach 并设圆角。先验收透明页圆角与黑页亮边，再验证 CDP/Network/Preload/事件订阅连续性；通过后才进入 PageManager 集成。
+
+### P2-A/B19：重新验证首次挂载圆角生命周期（2026-12-22）
+- 重跑既有独立 Electron fixture `wrapper-probe/pre-attach-probe.cjs`，5/5 场景通过，Quartz 像素指标全部为 0/61 污染，圆角外窗口背景正确；透明页中心白色 fallback 正确。
+- 关键场景包括：WebContentsView 先创建并设置 backing、先加载再首次挂载；以及先挂载再加载。两者都通过。此前把动态 backing 改色与圆角破坏直接绑定的推断需要撤回。
+- 仍未测试 detached 状态下页面加载完成后再修改 backing；也未复现真实 BFace 的偶发白线。下一步不继续扩大 wrapper replacement，而是做真实 PageManager 生命周期事件追踪，并补齐上述单变量 fixture。
+- 用户测试窗口 PID 82090 / 端口 19223 未关闭；本轮只运行临时独立 fixture。

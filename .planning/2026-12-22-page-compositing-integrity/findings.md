@@ -153,3 +153,10 @@
 - 根因边界：黑页白线的直接来源是页面 WebContentsView 固定白色 native backing 与页面自身深色像素在边界处不一致；透明页白色 fallback 的圆角又依赖页面 WebContentsView 自身的 backing/合成路径。当前 Page Backdrop 不能简单替代该 backing。
 - 方向调整（仍需独立实验，不是已批准生产实现）：保持 WebContents/网络/CDP 身份不变，在首份文档可判定背景后，用 `new WebContentsView({ webContents: existingWebContents })` 创建新的 native view wrapper；先设置正确 backing，再首次 attach 并设置 radius。Electron 45 类型定义明确支持 adopt 已有 WebContents，且一个 WebContents 同时只能由一个 WebContentsView 呈现。必须先用最小实验验证 wrapper replacement 不丢 preload、CDP Network/Runtime 订阅、输入焦点、下载/弹窗事件和页面状态。
 - 任何实现都不得在现有已挂载 WebContentsView 上反复 `setBackgroundColor`；也不得用父 View 圆角假装能裁剪子 WebContentsView。
+
+## F-019：原生圆角可在首次挂载时稳定建立；此前把“backing 改色必然破坏圆角”归因过度
+- 状态：INITIAL-MOUNT LIFECYCLE CONFIRMED; DYNAMIC-DETACHED COLOR CHANGE NOT YET TESTED
+- 用户批准继续后，重跑现有独立 fixture `wrapper-probe/pre-attach-probe.cjs`。五种组合全部通过 Quartz 截图像素检查：黑页+白 backing（先挂载后加载）、黑页+白 backing（挂载前设 radius）、黑页+白 backing（先加载后挂载）、黑页+暗 backing、透明页+白 backing。每种均 `contaminated_pixels=0/61`，`max_ring_delta=0`；透明页中心 RGB=(255,255,255)，窗口周边 RGB=(27,24,26)，圆角外没有白色方角。
+- 这纠正了 F-018 的过度表述：不能说“backing 一旦不是初始白色就破坏圆角”，也不能说“页面加载后才首次挂载必然失败”。现有证据反而说明，WebContentsView 在首次挂载时可正确建立圆角；黑页使用白 backing 也没有在这个独立 fixture 中复现白边。
+- 该 fixture 的 backing 在加载前设置，未覆盖“加载完成后、仍未挂载时改变 backing”的具体路径；因此下一项应单独验证 detached view 在页面加载后改变 backing，再首次挂载的像素结果。
+- 更重要：独立 fixture 仍不能解释用户真实 BFace 页面上偶发白线。应暂停继续扩展 wrapper replacement，回到真实 PageManager 生命周期，对同一个 view 的 setBackgroundColor、setBorderRadius、setBounds、add/removeChildView、raise/z-order 与导航事件做有时间序列的追踪，并在相同页面 URL/主题下复现。不要把 fixture 的通过误报为产品 bug 已解决。
