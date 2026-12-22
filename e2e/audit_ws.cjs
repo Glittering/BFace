@@ -136,9 +136,14 @@ async function spawnElectron(port) {
   const childEnv = { ...process.env, ...windowEnv('audit'), AI_BROWSER_PORT: String(port) };
   delete childEnv.ELECTRON_RUN_AS_NODE;
   if (!childEnv.AI_BROWSER_USER_DATA) childEnv.AI_BROWSER_USER_DATA = require('node:path').join(require('node:os').tmpdir(), `ai-browser-e2e-${port}`);
+  // 下载默认目录现在是系统 Downloads；审计必须隔离，否则会把夹具文件写进用户的
+  // 真实下载目录。给定独立目录后也才有稳定的 "<downloadDir>/<文件名>" 断言。
+  if (!childEnv.AI_BROWSER_DOWNLOAD_DIR) childEnv.AI_BROWSER_DOWNLOAD_DIR = path.join(childEnv.AI_BROWSER_USER_DATA, 'downloads');
+  try { fs.rmSync(childEnv.AI_BROWSER_DOWNLOAD_DIR, { recursive: true, force: true }); } catch {}
   const child = spawn(electronPath, ["."], {
     cwd: ROOT, stdio: "ignore", detached: true, env: childEnv,
   });
+  child.__downloadDir = childEnv.AI_BROWSER_DOWNLOAD_DIR;
   guard.track(child);
   await waitForPort(port, 30000);
   return child;
@@ -345,17 +350,14 @@ async function main() {
     check("AU-D4 ready 只含 completed 的记录（interrupted 不算可用）",
       Array.isArray(dlAfter.ready) && dlAfter.ready.length === 1 && dlAfter.ready[0].path === rec.path,
       "ready=" + JSON.stringify(dlAfter.ready).slice(0, 200));
-    // 下载落盘结构：<userData>/downloads/<tabId>/<文件名>（见 download_monitor.js）。
-    // ui.downloads 返回的 dir 只是 <userData>/downloads 这一层（不含 tabId），
-    // 而真实 path = dir + sep + tabId + sep + 净化后的文件名。原断言用 "/" 字符串
-    // 拼接，在 Windows 上 dir 是反斜杠导致两边永不相等的假红，这里改用 path.join
-    // 并对 Windows 盘符大小写做归一化。
-    check("AU-D5 文件名被净化过（不含路径分隔符）且下载落在 <dir>/<tabId>/ 下",
+    // 现行下载契约：直接落在下载根目录（默认 app.getPath('downloads')，可由
+    // AI_BROWSER_DOWNLOAD_DIR 覆盖），不再创建 <tabId>/ 子目录。这里断言落在本套件
+    // 隔离的根目录，避免依赖用户真实 Downloads 的内容。Windows 盘符大小写归一化。
+    check("AU-D5 文件名被净化过（不含路径分隔符）且下载直接位于隔离下载根目录",
       rec.filename === path.basename(String(rec.filename)) &&
       String(rec.tab) === String(tab) &&
-      String(path.dirname(String(rec.path))).toLowerCase() ===
-        String(path.join(String(dlAfter.dir), String(tab))).toLowerCase(),
-      "filename=" + rec.filename + " rec.tab=" + rec.tab + " dir=" + dlAfter.dir + " path=" + rec.path);
+      String(path.dirname(String(rec.path))).toLowerCase() === String(child.__downloadDir).toLowerCase(),
+      "filename=" + rec.filename + " rec.tab=" + rec.tab + " dir=" + child.__downloadDir + " path=" + rec.path);
     if (!(onDisk && rec.state === "completed")) {
       defect("P0", "ui.downloads",
         "真实下载链路没有走通：点击 <a download> 后 ui.downloads 记录 "

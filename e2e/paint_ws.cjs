@@ -168,7 +168,10 @@ async function main() {
   console.log('\n[P2] 纯白 + DOM 里有文字 → blank-with-text，且 list_tabs 能看见');
   let whiteTab = null;
   {
-    whiteTab = unwrap(await b.call('ui.new_tab', { url: `${base}/white` })).tab;
+    // A 模型只有活动页参与原生合成。白屏判定看的是“人眼前的画面”，这几段
+    // 断言必须把 whiteTab 明示为活动页；否则后台页导航后取不到帧，得到的
+    // no-frame 只是“我们没看这页”，并不是白屏结论。
+    whiteTab = unwrap(await b.call('ui.new_tab', { url: `${base}/white`, show: true })).tab;
     await waitReady(b, whiteTab, `${base}/white`);
     await sleep(300);
     const r = await paint(b, whiteTab);
@@ -222,12 +225,12 @@ async function main() {
   // ---- P5 后台 tab 不参与 ----
   console.log('\n[P5] 后台 tab 不做自检（不在屏幕上，白不白没有用户可见后果）');
   {
-    const other = unwrap(await b.call('ui.new_tab', { url: `${base}/normal` })).tab;
-    await waitReady(b, other, `${base}/normal`);
+    const other = unwrap(await b.call('ui.new_tab', { url: `${base}/white` })).tab;
+    await waitReady(b, other, `${base}/white`);
     await sleep(400);
     const tabs = unwrap(await b.call('ui.list_tabs', {}))?.tabs || [];
-    const back = tabs.find((t) => t.id === whiteTab) || {};
-    check('P5 后台 tab 没有被标成异常', back.paint === undefined, JSON.stringify(back.paint));
+    const back = tabs.find((t) => t.id === other) || {};
+    check('P5 后台白屏 tab 没有被自动标成异常', back.paint === undefined, JSON.stringify(back.paint));
     unwrap(await b.call('ui.close_tab', { tab: other }));
   }
 

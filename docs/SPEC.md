@@ -816,6 +816,13 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 不再 `removeBrowserView` 全部再 add 一个）。代价是每个标签页都占一份合成资源
 （和 Chrome 的多标签一样），换来后台标签页可截图、可自检、可录制 canvas。
 
+> ⚠️ 2026-12-22 的 A 模型更新（取代本段旧描述）：`_raiseView` 只对活动页
+> `setVisible(true)`，其余标签页 `setVisible(false)`（仍 attached、独立进程）。
+> 因而后台 `ui.paint_check` 可能返回 `no-frame`，这不能当作“后台页白屏”的证据；
+> 需要像素证据时先 `ui.set_active_tab`。受信输入（点击、输入）由
+> `_withInputViewRevealed` 在动作期间临时 `setVisible(true)`、finally 恢复，
+> 不改变 active tab 或叠放顺序（2026-12-23）。
+
 另外每个标签页**从出生起** `setBackgroundThrottling(false)`（以前只在 `setActive`
 里设，于是"从没被显示过"的标签页永远带着节流：定时器拉长到 1s、rAF 停摆）。
 

@@ -9,3 +9,48 @@
 - 发版前保存了 7 个用户页签到 `/tmp/bface-release-3.5.2-tabs-before.json`：tab3 ChatGPT active、4/6 空白新标签、5 DeepSeek、7-9 东方财富三页。
 - `npm test` 上次结果（v3.5.2 变更后）162 files / 2741 passed；e2e:all 还需本轮实跑。
 - 现行 e2e：`npm run e2e:all`，自起隔离端口（BASE_PORT 9410），包含 29+ 套件（smoke、capabilities、network、canvas、modeldiff、audit、nav、focus、interact、upload、view、readcov、window_open、dialog、wrapper、paint、layout、shot、download、multiagent、background、input_routing、icon、app_model、security、contract、lifecycle、profile 等）。
+
+## 2026-12-23 00:27 e2e 44 项失败的共同根因：后台 WebContentsView `setVisible(false)` 后 CDP 受信输入被丢
+
+- `d20b28e` 的 A 模式让非活动页 `setVisible(false)`；旧的 `_inputGate` 只会用
+  `Emulation.setFocusEmulationEnabled` 把 `document.visibilityState` 骗成 `visible`，
+  以为这样 CDP 输入就收得到。实测不够：
+  - `e2e/smoke_ws.cjs` 的 OF-1/OF-3：`ui.act click` 回执 `success:true clicked_via:cdp-click
+    click_outcome:dispatched`，但 `document.activeElement` 是空、click handler 计数 0。
+  - RE-1/2/3：`setContent` 回 `success:false` / `Input not verified — please re-read the tree and retry`；
+    textarea 期望 12 字符实际 2（只写进中文，ASCII 丢了）；ProseMirror/CE 同样。
+  - 探针：失败后 `document.visibilityState:hasFocus` 已是 `visible:true`，重试仍然无效。
+  - 给冒烟脚本在点击/输入前加 `ui.set_active_tab` → smoke 31 PASS 0 FAIL。说明根因是目标页
+    不在可见视图，不是选择器或时序。
+- 修法：`_withInputViewRevealed(tid, action, fn)`。只对 `trustedInputAction` 且 `tid !== activeTab`
+  的动作，在真正 `_executeActionInner` 期间（`withDeadline` 内）把目标 view 临时
+  `setVisible(true)`，`finally` 立即 `setVisible(false)`；若动作中该 tab 成了 activeTab
+  则不隐藏。叠放顺序不动，活动页仍在最上层；activeTab 不变。`_inputGate` 仍照旧检查。
+- 证据：`AI_BROWSER_PORT=9411 node e2e/smoke_ws.cjs` → **PASS=31 FAIL=0**（`/tmp/bface-smoke-reveal.log`）；
+  新增 `tests/test_page_manager.js` PM-60（输入期间必须 visible、结束/抛错恢复、非受信动作不揭示）。
+
+## 2026-12-23 00:41 全量 e2e 剩两项：都是 A 模型后测试没跟上
+
+- `_withInputViewRevealed` 后跑全量 e2e（`/tmp/bface-e2e-after-reveal.log`）：31 套件 / 1059 断言，
+  **仅 2 项失败**：audit AU-D5、paint P4。
+- **AU-D5**：断言下载落在 `<userData>/<tabId>/audit-download.txt`，而 `bafa3233` 起默认落点
+  已是系统“下载”目录。修法：`e2e/audit_ws.cjs` 用 `AI_BROWSER_DOWNLOAD_DIR` 指向本次
+  `AI_BROWSER_USER_DATA` 下的独立目录（和 download 套件同一办法），断言路径与文件名都在该目录；
+  后清掉误落 `/Users/Zhuanz/Downloads` 的两个测试文件。
+- **Paint P4**：`ui.new_tab` 在已有活动页时默认隐藏（`ff408be`）；白屏页 `whiteTab` 从未
+  `show:true`，P2/P3 偶有旧帧，P4 导航后隐藏视图没有帧 → `no-frame`。但 A 模型本来就只让活动
+  页进入合成（`d20b28e`），像素自检应针对用户正在看的页。修法：`whiteTab` 创建时
+  `show:true`；P5 改为检查真正的后台白屏 tab `other` 没有自动 `paint`（之前竟在查 `whiteTab`）。
+  另在 docs/SPEC.md 补 A 模型告示：后台 `paint_check` 可能 no-frame，需要像素证据先
+  `ui.set_active_tab`；后台输入靠 `_withInputViewRevealed` 临时 show。
+- 独立复跑：`AI_BROWSER_PORT=9501 node e2e/paint_ws.cjs` → **PASS=26 FAIL=0**
+  （`/tmp/bface-paint-9501-after.log`）；`AI_BROWSER_PORT=9502 node e2e/audit_ws.cjs` →
+  **PASS=35 FAIL=0**（`/tmp/bface-audit-9502-after.log`）。仍须重跑全量 e2e 与 npm test。
+
+## 2026-12-23 00:54 全量闸门已绿
+
+- 全量单测：162 files / **2742 passed**（`/tmp/bface-v352-unit-after-fixes.log`，EXIT=0）。
+- 全量 e2e：31 套件 / **1059 断言 / 0 失败**，EXIT=0
+  （`/tmp/bface-v352-e2e-after-fixes.log`）。之前两处失败已分别用修代码/修陈旧断言解决：
+  后台受信输入走 `_withInputViewRevealed`（功能 bug），A 模型后仍在后台做像素自检的测试
+  改为活动页（测试期望）；审计下载用隔离目录，不再靠用户真实 Downloads。
