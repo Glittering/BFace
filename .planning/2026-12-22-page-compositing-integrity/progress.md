@@ -175,3 +175,10 @@
 - 关键场景包括：WebContentsView 先创建并设置 backing、先加载再首次挂载；以及先挂载再加载。两者都通过。此前把动态 backing 改色与圆角破坏直接绑定的推断需要撤回。
 - 仍未测试 detached 状态下页面加载完成后再修改 backing；也未复现真实 BFace 的偶发白线。下一步不继续扩大 wrapper replacement，而是做真实 PageManager 生命周期事件追踪，并补齐上述单变量 fixture。
 - 用户测试窗口 PID 82090 / 端口 19223 未关闭；本轮只运行临时独立 fixture。
+
+
+### P2-A/B20：正式 PageManager 代码路径审阅（2026-12-22）
+- 确认正式页面 view 的 native backing 固定为白色；主题更新只修改 backdrop 与 BrowserWindow chrome 底色。页面 view 长期全部 attach，重叠占据同一内容区域，通过 raise 顺序切换；backdrop 位于后台 tab 上方、活动页下方。
+- `applyPageBox()` 的调用顺序是 setFrameRadius → layoutAllViews；布局内又会为每个 view 设置 bounds 并检查 radius。`_attachView()` attach 后也检查 radius。半径缓存应避免同值重复设置，但多入口交错需要真实 trace 证据。
+- 独立 fixture 的 5/5 通过与正式多层叠加结构并不等价。当前不改生产绘制行为；下一步以只读生命周期 trace 对齐真实截图，定位哪一层在角落露出，以及是否有 bounds/radius/z-order 短暂失配。
+- 另补 detached-load 后换 backing 再首次 attach 的单变量测试。临时脚本写入仍被 Remote Arc Trusted Write Location 的审批边界拦截；用户已在聊天明确批准，但该路径仍要求在 Remote Arc 的具体授权卡片/安全请求中确认。没有尝试绕过该限制。

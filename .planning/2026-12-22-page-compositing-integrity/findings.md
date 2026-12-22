@@ -160,3 +160,12 @@
 - 这纠正了 F-018 的过度表述：不能说“backing 一旦不是初始白色就破坏圆角”，也不能说“页面加载后才首次挂载必然失败”。现有证据反而说明，WebContentsView 在首次挂载时可正确建立圆角；黑页使用白 backing 也没有在这个独立 fixture 中复现白边。
 - 该 fixture 的 backing 在加载前设置，未覆盖“加载完成后、仍未挂载时改变 backing”的具体路径；因此下一项应单独验证 detached view 在页面加载后改变 backing，再首次挂载的像素结果。
 - 更重要：独立 fixture 仍不能解释用户真实 BFace 页面上偶发白线。应暂停继续扩展 wrapper replacement，回到真实 PageManager 生命周期，对同一个 view 的 setBackgroundColor、setBorderRadius、setBounds、add/removeChildView、raise/z-order 与导航事件做有时间序列的追踪，并在相同页面 URL/主题下复现。不要把 fixture 的通过误报为产品 bug 已解决。
+
+
+## F-020：正式 PageManager 与隔离 fixture 的差异，下一步要追真实生命周期而不是再猜 backing
+- 当前正式源码确认：`newTab()` 在创建页面 WebContentsView 时固定 `setBackgroundColor('#FFFFFF')`；所有标签页长期同时 attach，活动页仅靠 `_raiseView()` 调整 z-order；`_raiseView()` 先 raise 页面 backdrop 再 raise 活动页；`setFrameRadius()` 对所有 tab view 和 backdrop 同步设置相同 radius。
+- 主题切换 `applyWindowBackdrop()` 只更新 BrowserWindow chrome 背景与 PageManager backdrop；`setBackdropBackground()` 同时修改 backdrop native background 与其 data-document 背景。页面 tab view 的白色 backing 不随主题改变。
+- `applyPageBox()` 每次布局会先 `setFrameRadius()` 再 `_layoutAllViews()`；后者再对 backdrop、所有 tab 设置 bounds 并再次应用 radius。`_attachView()` attach 后也会应用 radius。上述调用本身有多条重复入口，但 `_applyFrameRadius` 有缓存，正常应跳过相同半径的重复 native 调用。
+- 与独立 fixture 的关键差异：fixture 每次只挂载一个页面 view；正式产品是多个 WebContentsView 长期重叠在同一内容区域，靠 child ordering 切换，且另有一张 WebContentsView backdrop。现有 5/5 像素测试只证明单页面圆角/背景组合成立，不能证明多层长期叠放、主题切换、导航与布局竞争时成立。
+- 当前最值得怀疑的不是单独的圆角 API，而是多层 view 的 z-order / bounds / radius 状态在异步布局、主题变化、导航、窗口尺寸变化之间是否短暂不一致，以及底层 view 是否从卡片角落露出。必须通过真实 PageManager 的按 view 身份记录与像素时间序列证明，不能凭静态代码断言。
+- 下一轮先为 detached fixture 补“页面加载后、仍未 attach 时修改 backing，再首次 attach”的单变量测试；然后对真实 BFace 增加临时只读 trace（不改变绘制行为），记录 tabId、view identity、children 顺序、bounds、radius、native backing color，以及每次 setBounds/setBorderRadius/add/remove/raise 和主题/导航事件的单调时钟时间。出现白线时同步截图并对齐 trace。
