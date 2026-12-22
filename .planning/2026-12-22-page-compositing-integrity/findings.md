@@ -204,3 +204,13 @@
   - f4b1621 test(rendering): assert hidden tab surface capture
   - d20b28e fix(rendering): isolate the active native page surface
 - 限制：当前是隔离源码实例的固定 fixture 验收，尚未完成 Doubao/DeepSeek 等真实页面的长时间、多次切 tab/主题切换观察；不能宣称所有偶发显示问题都已彻底消失。
+
+
+## F-024：真实 Doubao / DeepSeek 页面十轮切换未复现角落白线
+- 状态：REAL-WEBSITE SWITCH SOAK PASS; AUTHENTICATED CONTENT + THEME TOGGLE STILL PENDING
+- 在新源码实例 PID 61637 / port 19228、独立临时用户目录中打开 https://www.doubao.com/chat/ 与 https://chat.deepseek.com/sign_in。未复用原测试窗口的登录资料；Doubao 为可访问 chat 页面，DeepSeek 为 sign-in 页面。
+- 两站均为真实网站页面，不是 fixture：Doubao html/body 透明，中心实际像素来自深色 page surface；DeepSeek body computed background 为 rgb(21,21,23)。
+- 先后切换两站共 10 轮，每轮等待后采集 Quartz 原生窗口图像并按正式 page bounds/radius 计算 53 个角落采样点。10/10 轮均 contaminated_pixels=0、max_ring_delta=0；活动页始终 visible=true/radius=12，所有非活动页 visible=false/radius=0。
+- 切换到 DeepSeek 后，对后台 Doubao 执行 ui.screenshot 自动档，成功返回 source=surface、132308 bytes；证明真实网站后台页仍可取帧。
+- 测试临时 tabs 已清理并恢复原活动 tab。原用户测试窗口 PID 82090 / port 19223 未关闭、未重启；新源码实例 PID 61637 / port 19228 保持运行。
+- 限制：这是未登录状态的真实站点页面观察，不能替代用户已登录的对话页面；本轮也未做用户手动主题双向切换。下一步让用户在新源码实例中复测已登录页面/切换主题，观察长时间行为。

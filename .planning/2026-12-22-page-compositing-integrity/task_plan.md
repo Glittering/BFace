@@ -229,3 +229,13 @@
   - 不把所有页面 backing 改成深色；透明页面白色 fallback 必须保留。
 - 下一阶段不是扩大架构，而是进行真实网站 soak：黑色页面、白色页面、透明登录/空白页，在反复切换 tab、导航、主题双向切换、resize/全屏时观察 native Quartz 像素和视图栈；若复发，先记录 view identity/visibility/bounds/radius/z-order 时间线，不先加 CSS 或站点特例。
 - 验收通过前，不删除 Page Backdrop，不改 Chrome base，也不引入新的父级 View clipping host。
+
+
+### P2 真实网站 soak 状态（2026-12-22）
+- [x] Doubao / DeepSeek 真实页面各加载一次。
+- [x] 两站交替切换 10 轮，Quartz 角落像素 10/10 轮 0/53 污染。
+- [x] 活动/后台 native View visibility 与 radius 每轮符合不变量。
+- [x] 后台真实 Doubao 页 auto screenshot 走 surface 并成功。
+- [ ] 用户在新源码实例中打开已登录的 Doubao/DeepSeek 内容复测。
+- [ ] 用户手动完成 dark → light → dark 主题切换，并在每个状态采集页面角落和 Chrome gap。
+- [ ] 连续运行并交叉执行导航、resize、全屏、切换 tab；确认无白线复发及音视频/弹窗/下载回归。
