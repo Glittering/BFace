@@ -137,3 +137,10 @@
 - 白页中心仍为 [255,255,255]；透明页中心由原来的 [255,255,255] 变为 [15,15,19]。因此将所有页面 backing 直接改为 pageSurfaceColor 虽消除了黑页白线，却破坏了透明页面当前不透明白色 fallback 语义。
 - 决策：不接受“所有 WebContentsView backing 改成暗色”作为最终修复。下一步只测试 clip owner：让单一 parent page-surface host 负责 radius，页面和背板子视图保持矩形，同时 backing 继续白色；只有它能消除外沿 halo 且透明页仍为白色，才接受此架构。
 - 证据：`/tmp/bface-corner-e2e/`（基线）和 `/tmp/bface-corner-ab-results/`（A/B）。
+## F-017：Electron View 父级圆角不会裁剪子 WebContentsView
+- 状态：PARENT-CLIP APPROACH REJECTED BY LIVE PIXEL TEST
+- 实验在独立 worktree `/tmp/bface-corner-ab` 中完成：新增 `pageSurfaceHost: View`，将 Page Backdrop 和页面 WebContentsView 作为子视图挂入 host；host bounds 为页面卡片 `{x:8,y:94,w:1264,h:698}`、radius=12；子视图均为矩形、radius=0；原始白色 backing 保持不变。
+- `ui.window_bounds` 运行时证实 host attached=true、radius=12；backdrop/page parentRole 均为 page-surface-host，子视图 radius=0。
+- 真实 Quartz 像素：黑/白/透明 fixture 的 53 个圆角采样点全部偏离周围表面；黑页角落直接以矩形黑色覆盖圆角外区域（ring delta=28），白/透明页同样矩形覆盖（delta=231）。因此 Electron `View.setBorderRadius(12)` 只裁剪父 View 自身绘制，不裁剪子 WebContentsView 原生表面。
+- 结论：单纯增加通用 View 父容器不是可行的 clipping host。实验仅在 detached worktree，未进入主分支；已停止实验实例，原用户测试窗口 PID 82090 / port 19223 继续运行。
+- 架构调整：保留 WebContentsView 自身圆角能力；减少无效的重复裁剪（只让活动页拥有页面 radius，后台页为 0），并确保活动页 backing matte 与 Page Backdrop 一致。对透明页面仍保留白色 backing。

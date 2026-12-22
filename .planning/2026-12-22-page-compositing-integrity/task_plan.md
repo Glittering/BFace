@@ -199,3 +199,7 @@
 - 已完成白色 backing matte 单变量 A/B：黑页 halo 从 10/53 降为 0/53；透明页 fallback 同时从白色变为暗色。
 - 决策：不把 backing 改深色合入生产。透明页面的不透明 fallback 是必须保持的兼容行为。
 - 继续验证更小、更正交的变量：圆角裁剪 owner。目标是保留每个 WebContentsView 的白色 backing，只把圆角裁剪集中到父级 page-surface host。
+### P2-A/B2 结果：修正裁剪架构假设
+- Electron 45 macOS 的父 `View.setBorderRadius` 不会裁剪子 `WebContentsView`，因此不再采用通用 View 作为 page-surface clipping host。
+- 阶段 2 的可行方向改为：保持 WebContentsView 自身圆角，但仅活动页面使用页面 radius，后台页面 radius=0；活动页 backing matte 与 Page Backdrop 同色以消除白色边缘泄漏；透明页面继续使用白色 fallback。
+- 下一项测试先行：验证页面背景透明性分类（html/body 背景色、背景图、默认空白页）和 active/inactive radius 切换。先用黑/白/透明 fixture 证明算法，再接入 PageManager。

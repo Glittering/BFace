@@ -157,3 +157,7 @@
 - 结果：黑页 halo 10/53 → 0/53，最大外沿偏差 52 → 10；白页中心保持白色；透明页中心从白色变为 RGB(15,15,19)。
 - 结论：白色 backing 是亮边的直接贡献因素；但单独改变 backing 会破坏透明页面的既有白底语义，因此拒绝作为最终修复。恢复原始生产实现，不合并此实验改动。
 - 下一步 P2-A/B2：保持白色 backing 不变，只验证父级圆角裁剪能否消除边缘泄漏。
+### P2-A/B2：单一原生父 View 裁剪实验（拒绝）
+- 在 detached worktree 实现 `pageSurfaceHost: View`，Page Backdrop 与页面 WebContentsView 均作为其子视图；host radius=12，所有子视图 radius=0。
+- 运行时视图树确认嵌套成功；但 Quartz 像素证据显示子 WebContentsView 没有被父 View 的圆角裁剪：黑页角落 53/53 采样点被黑色矩形覆盖，白/透明页 53/53 也被矩形覆盖。
+- 结论：Electron 45 macOS 的通用 `View.setBorderRadius` 不会对子视图实施 masks-to-bounds；该方案不能用作页面裁剪容器，拒绝合并。
