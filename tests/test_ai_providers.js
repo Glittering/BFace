@@ -89,8 +89,8 @@ describe('AI 搜索平台定义', () => {
     expect(gpt.icon).toContain('assets/ai-chatgpt.svg');
     expect(gpt.color).toBe('#10A37F');
     expect(list.find((p) => p.id === 'chatgpt').agent).toBe(true);
-    expect(gpt.agentReply.attachmentInput).toContain('#octane-mobile-composer-photos-input');
-    expect(gpt.agentReply.attachmentInput).toContain('input[type="file"][accept="image/*"][multiple]');
+    // 匿名页和登录态都有的图片 input；upload 的 selector 判定不收逗号分组。
+    expect(gpt.agentReply.attachmentInput).toBe('input[type="file"][accept="image/*"][multiple]');
     expect(gpt.inputSelectors).toContain('div.ProseMirror[contenteditable="true"][data-composer-markdown]');
     expect(gpt.sendSelectors).toContain('button[aria-label="发送"]');
     expect(gpt.agentReply.idAttributes).toEqual(['id', 'data-dil-message-id']);

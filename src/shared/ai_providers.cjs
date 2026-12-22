@@ -173,8 +173,9 @@ const PROVIDERS = [
       // 匿名消息把 uuid 放 id；登录态在正文内核 data-dil-message-id 上。
       idAttributes: ['id', 'data-dil-message-id'],
       generating: '[data-message-streaming], button[aria-label="停止"]',
-      // 匿名布局的隐藏 input；登录态是接受单张图片的 multiple file input。
-      attachmentInput: '#octane-mobile-composer-photos-input, input[type="file"][accept="image/*"][multiple]',
+      // 匿名页的 #octane-mobile-composer-photos-input 和登录态的图片 input
+      // 共享这些属性；upload 的 CSS 选择器判定不收逗号分组（会被当成可见文案）。
+      attachmentInput: 'input[type="file"][accept="image/*"][multiple]',
     },
     agentUi: {
       // 匿名页有撑开空间的 span；登录页是 header 的三段 slot，start 后面插入。
