@@ -203,3 +203,9 @@
 - Electron 45 macOS 的父 `View.setBorderRadius` 不会裁剪子 `WebContentsView`，因此不再采用通用 View 作为 page-surface clipping host。
 - 阶段 2 的可行方向改为：保持 WebContentsView 自身圆角，但仅活动页面使用页面 radius，后台页面 radius=0；活动页 backing matte 与 Page Backdrop 同色以消除白色边缘泄漏；透明页面继续使用白色 fallback。
 - 下一项测试先行：验证页面背景透明性分类（html/body 背景色、背景图、默认空白页）和 active/inactive radius 切换。先用黑/白/透明 fixture 证明算法，再接入 PageManager。
+### P2 计划修订：backing 颜色不可在已挂载 native surface 上直接改写
+- 已有实验否定：普通父 View 圆角裁剪子 WebContentsView；只换 backing 颜色；只在颜色变更后立即/延迟重设 radius；简单透明 backdrop / DOM surface 作为替代。
+- 新增独立实验阶段（生产代码冻结）：用最小 Electron fixture 验证同一个 WebContents 的 WebContentsView wrapper replacement。顺序：首个 view 正常导航/采集 → 读取页面角落透明性 → detach old view → construct `new WebContentsView({webContents: sameWebContents})` → 设置 backing color → attach new view → 设置 radius → Quartz/CDP 双路像素对照。
+- 必须验证：WebContents 对象身份不变；document/JS state 不丢；preload bridge 仍工作；CDP Runtime/Network 域仍启用且请求事件连续；页面焦点、输入、下载、window.open/opener、截图、后台 tab 层级均不回归。
+- 如果 wrapper replacement 不满足任一关键不变量，停止该方案，回到 native surface ownership 的设计评估；不得直接把实验代码合入 PageManager。
+- 只有最小 fixture 同时通过黑/白/透明页面圆角像素验收和 WebContents 连续性验收后，才制定生产集成的测试用例与验收标准。

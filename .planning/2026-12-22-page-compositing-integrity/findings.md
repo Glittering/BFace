@@ -144,3 +144,12 @@
 - 真实 Quartz 像素：黑/白/透明 fixture 的 53 个圆角采样点全部偏离周围表面；黑页角落直接以矩形黑色覆盖圆角外区域（ring delta=28），白/透明页同样矩形覆盖（delta=231）。因此 Electron `View.setBorderRadius(12)` 只裁剪父 View 自身绘制，不裁剪子 WebContentsView 原生表面。
 - 结论：单纯增加通用 View 父容器不是可行的 clipping host。实验仅在 detached worktree，未进入主分支；已停止实验实例，原用户测试窗口 PID 82090 / port 19223 继续运行。
 - 架构调整：保留 WebContentsView 自身圆角能力；减少无效的重复裁剪（只让活动页拥有页面 radius，后台页为 0），并确保活动页 backing matte 与 Page Backdrop 一致。对透明页面仍保留白色 backing。
+## F-018：页面 native backing 是圆角 fallback 的实际 owner；动态更换 backing 会破坏透明页圆角
+- 状态：PRIMARY WHITE-FRINGE SOURCE CONFIRMED; SAFE REPLACEMENT LIFECYCLE NOT YET PROVEN
+- B3/B13 实验：把不透明页面 WebContentsView 的 backing 从 `#FFFFFF` 改为主题 page surface 后，黑色 fixture 的亮边检测从基线 10/53 降为 0/53；透明 fixture 中心仍为白色。但透明 fixture 的圆角外采样 53/53 变成白色，出现方形白色 backing。说明单纯动态换色并不能保留圆角表面。
+- B14：在 backing 更新后立即及 50ms 后重新调用 `setBorderRadius`，方角仍存在。B16：先 detach、再 setBackgroundColor、重新 attach、再设置 radius，方角仍存在。B18：把分类/换色提前到 `dom-ready`，结果仍相同。故问题不是简单的事件时序或少调用一次 `setBorderRadius`。
+- B17：固定创建 dark/light/white 三张 backing WebContentsView，页面视图 native/webContents backing 透明，通过 z-order 选择；463/463 单元测试通过，黑色 fixture 亮边为 0/53。但透明页白色 fallback 仍是方形（53/53），证明单独把 fallback 放到另一张 WebContentsView 不能复现原来页面视图自身白底的圆角行为。
+- B2 已证明通用父 View 的 `setBorderRadius` 不会裁剪子 WebContentsView；B9 的 DOM surface/clip-path 方案也未能改变原生截图的方形 fallback。不能继续沿父容器或简单 CSS 圆角方向堆补丁。
+- 根因边界：黑页白线的直接来源是页面 WebContentsView 固定白色 native backing 与页面自身深色像素在边界处不一致；透明页白色 fallback 的圆角又依赖页面 WebContentsView 自身的 backing/合成路径。当前 Page Backdrop 不能简单替代该 backing。
+- 方向调整（仍需独立实验，不是已批准生产实现）：保持 WebContents/网络/CDP 身份不变，在首份文档可判定背景后，用 `new WebContentsView({ webContents: existingWebContents })` 创建新的 native view wrapper；先设置正确 backing，再首次 attach 并设置 radius。Electron 45 类型定义明确支持 adopt 已有 WebContents，且一个 WebContents 同时只能由一个 WebContentsView 呈现。必须先用最小实验验证 wrapper replacement 不丢 preload、CDP Network/Runtime 订阅、输入焦点、下载/弹窗事件和页面状态。
+- 任何实现都不得在现有已挂载 WebContentsView 上反复 `setBackgroundColor`；也不得用父 View 圆角假装能裁剪子 WebContentsView。

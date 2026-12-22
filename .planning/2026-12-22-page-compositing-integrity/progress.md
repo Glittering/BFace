@@ -161,3 +161,11 @@
 - 在 detached worktree 实现 `pageSurfaceHost: View`，Page Backdrop 与页面 WebContentsView 均作为其子视图；host radius=12，所有子视图 radius=0。
 - 运行时视图树确认嵌套成功；但 Quartz 像素证据显示子 WebContentsView 没有被父 View 的圆角裁剪：黑页角落 53/53 采样点被黑色矩形覆盖，白/透明页 53/53 也被矩形覆盖。
 - 结论：Electron 45 macOS 的通用 `View.setBorderRadius` 不会对子视图实施 masks-to-bounds；该方案不能用作页面裁剪容器，拒绝合并。
+### P2-A/B3–B18：backing matte 与圆角生命周期实验总结（2026-12-22）
+- B3：动态将不透明页面 backing 从白色改为主题 page surface，黑页亮边 0/53；透明页中心保持白色，但白色 backing 方角 53/53。生产代码未改。
+- B4–B12：尝试透明 page view + 单一 Page Backdrop、父级裁剪、DOM surface/clip-path、导航后重设 radius 等。普通父 View 不裁子 WebContentsView；透明 backdrop 的 DOM/native backing 仍无法稳定复现页面自身白底的圆角。
+- B13–B16：尝试 dom-ready/did-finish-load 后改色、同步/延迟重设 radius、detach/attach 后改色。方角仍在，说明不是简单漏调 radius 或 50ms 时序问题。
+- B17：固定 dark/light/white 三个 backdrop + 透明 page view；463/463 单元测试通过，黑页亮边 0/53，但透明页白色 fallback 方角 53/53，未满足验收，不合并。
+- B18：将 per-page backing 分类提前至 dom-ready，黑页仍 0/53，透明页仍 53/53 方角；不支持单靠提前事件解决。
+- 所有实验仅在 detached worktree `/tmp/bface-corner-ab` 与端口 19224 进行，均已停止；没有修改主工作树生产代码。原用户测试窗口 PID 82090 / port 19223 持续运行，未关闭、未重启。
+- 下一步改为最小化验证 native view wrapper replacement：复用同一个 WebContents，先 detach 旧 WebContentsView，再用 `new WebContentsView({webContents})` 创建新 wrapper，预设 backing 后 attach 并设圆角。先验收透明页圆角与黑页亮边，再验证 CDP/Network/Preload/事件订阅连续性；通过后才进入 PageManager 集成。
