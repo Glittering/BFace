@@ -98,6 +98,7 @@ an installer. macOS may show a Gatekeeper warning when a build is not signed or 
 the corresponding release notes should describe the signing status.
 
 If no matching installer is available, use the npm launcher below.
+On packaged builds, the first launch registers BFace as a candidate default browser: a macOS URL declaration, a per-user Windows `StartMenuInternet` capability block, or a Linux XDG `.desktop` entry (`~/.local/share/applications/bface.desktop`). It never overwrites your current default — pick **BFace** in your system Settings → Default Apps / Default Browser.
 
 ### Option B — npx (the agent channel)
 

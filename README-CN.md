@@ -70,6 +70,7 @@ npx -y @glittering0717/bface mcp
 如果 [Releases](https://github.com/Glittering/BFace/releases) 提供适合你设备架构的 macOS `.dmg`，可以直接下载安装，不必单独安装 Node.js；但 MCP 的 npx 桥接依然需要，它负责把服务器注册进客户端。不同版本提供的安装包可能不同，请以对应 Release 的实际附件为准。
 
 Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附带 Windows 安装包，可下载对应的 x64 安装程序；若没有提供安装包，则使用下面的 npm 启动方式。具体以 [Releases 页面](https://github.com/Glittering/BFace/releases) 的实际附件为准。
+首次以打包版启动后，BFace 会把自己登记为可选默认浏览器（macOS 的 URL 声明、Windows 的 HKCU 浏览器能力登记、Linux 的 `~/.local/share/applications/bface.desktop`）。不覆盖你已有的默认选择：到系统设置的“默认应用/默认浏览器”里选 **BFace** 即可。
 
 ## 5 分钟跑第一个任务
 

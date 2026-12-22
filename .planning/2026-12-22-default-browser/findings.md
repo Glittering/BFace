@@ -34,3 +34,11 @@
 - 用户从 Finder / Dock / 系统“默认浏览器”启动不带这个开发环境变量，不受影响。恢复用户 7 个页签（旧2 ChatGPT→新3 active、旧3→4、旧4→5，旧5→6，旧6→7、旧7→8、旧8→9）。
 - 注意：`open` 不传 URL 的冷启动此前失败同样由这个 env 解释，不是产品缺陷。
 - `/private/tmp/bface-default-browser-tabs-restored.json` 存了恢复映射。
+
+## Windows / Linux 默认浏览器登记（23:56）
+
+- Windows「默认应用 → Web 浏览器」不读安装包 manifest，只看当前用户注册表：`HKCU\Software\RegisteredApplications` 登记能力键，能力键在 `HKCU\Software\Clients\StartMenuInternet\BFace\Capabilities`，`URLAssociations\http|https` 指向 ProgID `BFaceHTML`；同时注册 `HKCU\Software\Classes\BFaceHTML`（URL Protocol、DefaultIcon、shell\open\command）。
+- Linux 看 XDG desktop entry：`${XDG_DATA_HOME:-~/.local/share}/applications/bface.desktop`，`MimeType=x-scheme-handler/http;x-scheme-handler/https;`，`Categories=Network;WebBrowser;`。不写 `text/html`，因为目前不处理本地 HTML 文件；不是装好即默认，仍需用户在设置里选。
+- 平台副作用放在 `src/main/default_browser.js`：Windows 用 HKCU `reg.exe`（无提权），Linux 写 per-user .desktop 并 best-effort `update-desktop-database`；打包版 `app.whenReady` 里在 `createWindow` 后调用；开发态不登记，避免把 node_modules/electron 填进系统选项。
+- 纯数据/引号/参数/路径都在 `src/shared/default_browser.js`，跨平台单测 `tests/test_default_browser.js` 7 passed；全量 `npm test` → 162 files / 2741 passed。本机 macOS，无法实跑 Windows/Linux UI 验证；按平台 API 正确性做单测 + 语法 + import 测试。
+- 同一份二进制移动位置后首次启动会重写 .desktop / 重新登记 registry 的 exe 路径；与 macOS 的静态 URL type 声明不同。
