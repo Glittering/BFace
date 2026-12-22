@@ -1,0 +1,183 @@
+{
+  "startedAt": "2026-12-22T12:02:06.806Z",
+  "phaseMs": 30000,
+  "phases": {
+    "static-foreground-throttled": {
+      "first": {
+        "fgTicks": 23,
+        "canvasFrames": 80,
+        "gameFrames": 80
+      },
+      "last": {
+        "fgTicks": 181,
+        "canvasFrames": 1980,
+        "gameFrames": 1980
+      },
+      "delta": {
+        "fgTicks": 158,
+        "canvasFrames": 1900,
+        "gameFrames": 1900
+      },
+      "fps": {
+        "canvas": 63.333333333333336,
+        "game": 63.333333333333336,
+        "timerHz": 5.266666666666667
+      },
+      "rows": [
+        {
+          "atMs": 158,
+          "windowFocused": true,
+          "fgTicks": 26,
+          "canvasFrames": 90,
+          "gameFrames": 90,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 5380,
+          "windowFocused": true,
+          "fgTicks": 52,
+          "canvasFrames": 421,
+          "gameFrames": 421,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 10613,
+          "windowFocused": true,
+          "fgTicks": 82,
+          "canvasFrames": 757,
+          "gameFrames": 757,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 15826,
+          "windowFocused": true,
+          "fgTicks": 112,
+          "canvasFrames": 1082,
+          "gameFrames": 1082,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 21045,
+          "windowFocused": true,
+          "fgTicks": 135,
+          "canvasFrames": 1413,
+          "gameFrames": 1413,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 26263,
+          "windowFocused": true,
+          "fgTicks": 157,
+          "canvasFrames": 1745,
+          "gameFrames": 1745,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        }
+      ]
+    },
+    "canvas-foreground-throttled": {
+      "first": {
+        "fgTicks": 0,
+        "canvasFrames": 2022,
+        "gameFrames": 2022
+      },
+      "last": {
+        "fgTicks": 0,
+        "canvasFrames": 3844,
+        "gameFrames": 3844
+      },
+      "delta": {
+        "fgTicks": 0,
+        "canvasFrames": 1822,
+        "gameFrames": 1822
+      },
+      "fps": {
+        "canvas": 60.733333333333334,
+        "game": 60.733333333333334,
+        "timerHz": 0
+      },
+      "rows": [
+        {
+          "atMs": 0,
+          "windowFocused": true,
+          "fgTicks": 0,
+          "canvasFrames": 2022,
+          "gameFrames": 2022,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 5218,
+          "windowFocused": true,
+          "fgTicks": 0,
+          "canvasFrames": 2344,
+          "gameFrames": 2344,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 10438,
+          "windowFocused": true,
+          "fgTicks": 0,
+          "canvasFrames": 2661,
+          "gameFrames": 2661,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 15651,
+          "windowFocused": true,
+          "fgTicks": 0,
+          "canvasFrames": 2983,
+          "gameFrames": 2983,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 20708,
+          "windowFocused": true,
+          "fgTicks": 0,
+          "canvasFrames": 3286,
+          "gameFrames": 3286,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        },
+        {
+          "atMs": 25759,
+          "windowFocused": true,
+          "fgTicks": 0,
+          "canvasFrames": 3589,
+          "gameFrames": 3589,
+          "canvasVisibility": "visible",
+          "gameVisibility": "visible"
+        }
+      ]
+    }
+  },
+  "captures": {
+    "canvas": {
+      "ok": true,
+      "size": {
+        "width": 1280,
+        "height": 656
+      }
+    },
+    "game": {
+      "ok": true,
+      "size": {
+        "width": 1280,
+        "height": 656
+      }
+    }
+  },
+  "window": {
+    "visible": true,
+    "focused": false
+  },
+  "completedAt": "2026-12-22T12:03:08.945Z"
+}

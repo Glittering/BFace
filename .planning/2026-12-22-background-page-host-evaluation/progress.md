@@ -238,3 +238,14 @@ background_host_matrix_probe.cjs 全量运行一次：9 种配置、3 项失败�
 ### 决策
 
 C 的后台执行与图形渲染能力已获得三轮稳定性证据；但单窗口产品集成边界未解决，且 CPU 成本较高。保留 C 为后台高帧率渲染候选，不替换 A，不修改生产代码。下一步先评估 C 的显示层集成是否能满足单一圆角主窗口约束，再决定是否投入实现。
+
+## C 低功耗可行性评估
+
+新增报告：c-power-evaluation.md
+新增实验脚本：e2e/background_host_c_throttle_probe.cjs、e2e/background_host_c_throttle_hide_timer_probe.cjs
+原始数据：evidence/C-throttle/
+
+- C 的 show:false + backgroundThrottling:true，后台 rAF 仍约 60–63 FPS；50ms timer 约 5.3Hz，不能有效限制图形帧。
+- C 的 showInactive() 后 hide() + backgroundThrottling:true，后台 rAF 约 0 FPS，50ms timer 约 1Hz；低功耗档过度节流。
+- 因此当前 C 没有满足 20–30 FPS 且保留合理 JS timer 的原生中间档证据。改为 Offscreen + setFrameRate 属于 D 类架构，会扩大复杂度。
+- 按用户目标调整方向：C 不再作为默认宿主；保留 A 单窗口多 WebContentsView，下一阶段先验证 A 的动态调度/Agent 激活恢复，不直接修改生产代码。

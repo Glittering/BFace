@@ -1,0 +1,223 @@
+{
+  "startedAt": "2026-12-22T12:03:43.006Z",
+  "phaseMs": 30000,
+  "phases": {
+    "static-foreground-throttled": {
+      "first": {
+        "fgTicks": 41,
+        "canvasFrames": 90,
+        "gameFrames": 94,
+        "canvasTicks": 33,
+        "gameTicks": 31
+      },
+      "last": {
+        "fgTicks": 333,
+        "canvasFrames": 90,
+        "gameFrames": 94,
+        "canvasTicks": 63,
+        "gameTicks": 61
+      },
+      "delta": {
+        "fgTicks": 292,
+        "canvasFrames": 0,
+        "gameFrames": 0,
+        "canvasTicks": 30,
+        "gameTicks": 30
+      },
+      "fps": {
+        "canvas": 0,
+        "game": 0,
+        "timerHz": 9.733333333333333,
+        "canvasTimerHz": 1,
+        "gameTimerHz": 1
+      },
+      "rows": [
+        {
+          "atMs": 0,
+          "windowFocused": true,
+          "fgTicks": 41,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 33,
+          "gameTicks": 31,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 5208,
+          "windowFocused": true,
+          "fgTicks": 145,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 38,
+          "gameTicks": 36,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 10432,
+          "windowFocused": true,
+          "fgTicks": 163,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 44,
+          "gameTicks": 42,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 15646,
+          "windowFocused": true,
+          "fgTicks": 204,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 49,
+          "gameTicks": 47,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 20862,
+          "windowFocused": true,
+          "fgTicks": 231,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 54,
+          "gameTicks": 52,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 26082,
+          "windowFocused": true,
+          "fgTicks": 254,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 59,
+          "gameTicks": 57,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        }
+      ]
+    },
+    "canvas-foreground-throttled": {
+      "first": {
+        "fgTicks": 10,
+        "canvasFrames": 90,
+        "gameFrames": 94,
+        "canvasTicks": 64,
+        "gameTicks": 62
+      },
+      "last": {
+        "fgTicks": 428,
+        "canvasFrames": 90,
+        "gameFrames": 94,
+        "canvasTicks": 93,
+        "gameTicks": 91
+      },
+      "delta": {
+        "fgTicks": 418,
+        "canvasFrames": 0,
+        "gameFrames": 0,
+        "canvasTicks": 29,
+        "gameTicks": 29
+      },
+      "fps": {
+        "canvas": 0,
+        "game": 0,
+        "timerHz": 13.933333333333334,
+        "canvasTimerHz": 0.9666666666666667,
+        "gameTimerHz": 0.9666666666666667
+      },
+      "rows": [
+        {
+          "atMs": 0,
+          "windowFocused": true,
+          "fgTicks": 10,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 64,
+          "gameTicks": 62,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 5208,
+          "windowFocused": true,
+          "fgTicks": 115,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 69,
+          "gameTicks": 67,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 10263,
+          "windowFocused": true,
+          "fgTicks": 216,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 74,
+          "gameTicks": 72,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 15312,
+          "windowFocused": true,
+          "fgTicks": 317,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 79,
+          "gameTicks": 77,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 20529,
+          "windowFocused": true,
+          "fgTicks": 383,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 84,
+          "gameTicks": 82,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        },
+        {
+          "atMs": 25746,
+          "windowFocused": true,
+          "fgTicks": 408,
+          "canvasFrames": 90,
+          "gameFrames": 94,
+          "canvasTicks": 90,
+          "gameTicks": 88,
+          "canvasVisibility": "hidden",
+          "gameVisibility": "hidden"
+        }
+      ]
+    }
+  },
+  "captures": {
+    "canvas": {
+      "ok": true,
+      "size": {
+        "width": 1280,
+        "height": 656
+      }
+    },
+    "game": {
+      "ok": true,
+      "size": {
+        "width": 1280,
+        "height": 656
+      }
+    }
+  },
+  "window": {
+    "visible": true,
+    "focused": true
+  },
+  "completedAt": "2026-12-22T12:04:45.936Z"
+}
