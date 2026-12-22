@@ -245,6 +245,7 @@ vi.mock('electron', async () => {
 function freshWindow() {
   const win = new EventEmitter();
   win.getContentBounds = () => ({ x: 0, y: 0, width: 1280, height: 800 });
+  win.getBounds = () => ({ x: 20, y: 30, width: 1280, height: 800 });
   // contentView 按真实语义模拟：children 是子视图数组，重复 addChildView 会把
   // 视图移到末尾（= 最上层）。_raiseView 的"置顶"就靠这条，mock 不照做的话
   // 测试会以为置顶没生效。
@@ -733,6 +734,32 @@ describe('初始下载接管（不依赖 loading.html）', () => {
     pm._onDownloadStarted({ id: 'd2', url, filename: 'export.csv' }, tid);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(show).not.toHaveBeenCalled();
+  });
+});
+
+describe('原生视图栈只读诊断契约', () => {
+  it('windowBounds 返回有序的页面/背板/头部视图快照，且读取不改变 z-order', () => {
+    const tabBar = new electronMock.WebContentsView({});
+    tabBar.webContents.url = 'file:///app/renderer/tab_bar.html';
+    pm.window.contentView.addChildView(tabBar);
+    const first = pm.newTab('https://first.example/');
+    const second = pm.newTab('https://second.example/', { show: false });
+    const backdrop = new electronMock.WebContentsView({});
+    pm.setBackdropView(backdrop, { color: '#1D181A' });
+
+    const before = pm.window.contentView.children.slice();
+    const snapshot = pm.windowBounds();
+    const after = pm.window.contentView.children.slice();
+
+    expect(snapshot.viewStack).toEqual([
+      expect.objectContaining({ role: 'tab-bar', index: 0 }),
+      expect.objectContaining({ role: 'page', tabId: second, index: 1 }),
+      expect.objectContaining({ role: 'page-backdrop', index: 2 }),
+      expect.objectContaining({ role: 'page', tabId: first, index: 3 }),
+    ]);
+    expect(snapshot.activeTab).toBe(first);
+    expect(snapshot.viewStack.map((v) => v.bounds)).toEqual(after.map((v) => v.getBounds()));
+    expect(after).toEqual(before);
   });
 });
 
