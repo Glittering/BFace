@@ -14,3 +14,5 @@
 - 22:44 — 实机“说明+read_page JSON→自动执行→自动回填→auto 自动发送→final 文字回复”全链路通过，n 1→2→3；不再需要“继续”。
 - 23:19 — 放开同组其它 AI 聊天页为目标：`src/main/ai_agent.js isEligibleTarget` 去掉 provider 过滤（自环仍由 tab.id !== chatTabId 防）；prompt 说明；A-16 加 ChatGPT 目标和 switch 断言。
 - 23:20 — `npm test` 160 files / 2727 tests passed（`/tmp/bf-all-ai-target-tests.log`）。
+- 23:20 — 提交 `751d9d0 fix(ai-agent): 允许同组其它 AI 聊天页作为跨 AI 协作目标`。
+- 23:21 — 构建 DMG 143.3 MB、verify 133/133、install --force 通过；原 6 个标签恢复（旧 tab2→新2 ChatGPT，旧tab7→新3 DeepSeek active，旧3→4，旧4/5/6→5/6/7）。安装重启后 agent 监听状态需重新注入。
