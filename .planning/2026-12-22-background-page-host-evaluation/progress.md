@@ -103,3 +103,55 @@ background_host_matrix_probe.cjs 全量运行一次：9 种配置、3 项失败�
 - D 相对 C：renderer CPU 约低 44.5%、renderer RSS 约低 20.4%、renderer wakeups 约低 48.3%；GPU CPU 基本相同，但 GPU RSS 约高 30%、GPU wakeups 约高 19%。
 - 不能据此宣布 D 全面更省：D 的目标帧率是 30 FPS，C 是约 60 FPS，画面输出速率不同；D 的 GPU 内存和 wakeups 更高，且 DPR/输入坐标映射成本仍在。
 - A 的 60 秒采样暂未得到有效数据：showInactive 测试窗口在当前桌面被遮挡时 rAF 为 0，不能代表 BFace 正常可见主窗口，因此该轮数据已作废，不纳入比较。要得到有效 A 数据，需要短时把独立测试窗口置于前台且不被遮挡。
+
+
+## 2026-12-22 A 方案 120 秒真实集成稳定性测试（新增）
+
+### 测试目标与验收标准
+
+- 使用独立 BFace 进程、独立 user-data-dir、独立 WS 端口和本地 fixture；不连接用户登录目录，不关闭现有 BFace 实例。
+- 让真实 BFace 主窗口保持前台可见 120 秒；同时创建多个标签页（PageManager 的 attached WebContentsView），按固定间隔轮换活动页，其他页面保持后台。
+- 分别验证视频/音频播放、文件上传、真实下载落盘、JS timer/fetch/WebSocket、Canvas 2D/WebGL 绘制、Canvas 游戏循环；另将用户此前报告的 4399 游戏页面作为外部真实站点探针，单独报告其加载与运行情况，不把网络/站点自身故障算成 A 宿主失败。
+- 每 10 秒读取所有页面侧计数器与状态；每 5 秒采样 Electron 进程组 CPU/RSS；记录 tab 切换耗时、页面 visibility、媒体 currentTime、JS tick、rAF、Canvas 帧数、游戏得分、上传回执、下载文件字节数。
+- 验收：120 秒期间主窗口不意外隐藏/关闭；所有本地页面保持可访问；上传内容回读一致；下载完整落盘；媒体 currentTime 持续推进且音频未静音；JS/网络/Canvas/游戏任务在页面处于后台时持续推进（若被 Chromium visibility/throttle 策略暂停，必须如实记录并作为能力限制，不通过改生产配置掩盖）；切换页不丢页面状态、不导致 WS 断连、不抢焦点；进程无 crash，资源采样连续。
+- 外部 4399 页若无法运行，记录具体页面状态、控制台/DOM/画布线索，不影响本地 fixture 的确定性验收。
+
+本轮是 A 的集成压力测试，不修改生产代码；若发现问题，先区分 Chromium 后台策略、BFace PageManager 设置、媒体策略和站点限制，再决定是否建立修复计划。
+
+## A 方案：120 秒多页面真实集成压力测试结果
+
+### 测试构成
+
+- 新增 e2e/background_host_a_stability.cjs：独立 BFace 3.5.1 进程、独立 user-data-dir、独立 WS 端口、本地媒体/上传/下载/JS/Canvas/游戏 fixture；主 BrowserWindow 置前台，多个 WebContentsView 页面按约 8 秒间隔轮换活动页。
+- 真实 120 秒阶段采样 12 次；前台焦点 12/12 次均为 true；完成 15 次活动页切换。
+- 本地 fixture 六类页面：视频+音轨、文件上传、文件下载、JS timer/Fetch/WebSocket、Canvas 2D+WebGL、Canvas 游戏循环。
+- 4399 外层页也加载成功，实际游戏 iframe 为跨进程 frame；独立 frame_ref 探针持续观察 60 秒，仍显示“游戏载入中...”，无 Canvas。页面提示游戏文件约 190.08MB。直接把 iframe URL 当顶层页打开会得到站点自己的 page err，所以不能把直接导航失败算作 A 架构失败。
+
+### 通过项
+
+- 视频循环播放 120 秒阶段持续推进；通过真实页面点击启动音轨后，后台期间保持 paused=false、muted=false。
+- 上传通过 BFace 的文件上传动作完成，服务端收到 114,688 字节，文件名/长度/内容校验全部一致。
+- 下载通过页面链接触发，下载目录真实落盘 262,144 字节，与预期大小一致。
+- JS timer 约 20 次/秒持续增长；Fetch 与 WebSocket 计数在整个阶段持续增长，未观察到页面侧错误。
+- Canvas 2D、WebGL 上下文、Canvas 游戏循环与游戏状态均持续推进；游戏分数和移动计数发生变化。
+- 首次截图 6/6 非空；活动页切换 15/15 成功；主窗口整个采样阶段可见且保持系统前台焦点。
+
+### 资源数据（包含 4399 外层页及测试页面，不是纯六页基线）
+
+- Electron 进程组约 20 个进程，其中约 15 个 Renderer、1 个 GPU process。
+- CPU 采样平均约 28.7%，峰值约 53.1%。
+- 进程组 RSS 平均约 2,484 MB，峰值约 2,527 MB。
+- 4399 页面包含多个 iframe/广告/嵌入对象，且真实游戏 iframe 长时间停在加载态；这组资源数不能直接归因于 A 的六个本地后台页面。后续如需比较架构功耗，必须另做仅本地六页的干净基线。
+
+### 需要保留的关键限制 / 未决问题
+
+- 六个本地页面的 document.visibilityState 均报告 visible，JS timer 稳定；但 Canvas/Game 的 rAF 采样并非稳定 60 FPS。两分钟内 Canvas 帧数从 59 增至 2,603，游戏帧数从 43 增至 2,590（总平均约 21 FPS）；分段 10 秒增量从约 12 帧到 616 帧不等。
+- 这说明 setBackgroundThrottling(false) + visibilityState=visible 不能单独证明隐藏 View 获得稳定的完整帧率。可能涉及多 View 叠放后的 occlusion / compositor BeginFrame 调度，也可能受到本轮同源 fixture 的 renderer 调度影响；目前证据不足以把原因定死。
+- 因此 A 对媒体、JS、网络、文件 IO 和多页切换的 120 秒稳定性已获得较强正面证据；对需要稳定高帧率的后台 Canvas/游戏任务，只能判为“能运行但帧率稳定性未验收”，不能宣称 60 FPS 全程稳定。
+- 4399 的真实游戏本体在 60 秒 frame_ref 探针中仍未离开加载提示，属于站点/资源加载问题；它不能作为 A 宿主成功或失败的有效判据。确定性 Canvas 游戏 fixture 已通过。
+
+### 决策
+
+- 未修改任何生产代码。
+- 不据此替换 A，也不据此否定 A。A 仍是一般后台网页任务的强基线；但后台图形任务是当前最重要的未决能力，需要与 C（独立隐藏 BrowserWindow）/D（Offscreen）在相同多页负载下对照。
+- 下一步优先：1) 六页不同 origin 的本地干净基线，排除同源 renderer 调度混淆；2) 单个/多个后台 Canvas 页在非 Canvas 活动页前景时的 rAF 分段采样；3) C/D 同负载对照；4) 再做音视频/权限/弹窗/下载等边界矩阵。仍不改生产架构。
