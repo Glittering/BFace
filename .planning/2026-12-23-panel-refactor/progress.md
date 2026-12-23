@@ -8,4 +8,12 @@
   HTML 缩进空白失败，改为 `.textContent.trim()` 后 UI 22 全过。
 - 12:40 全量 `npm test`：163 files / 2756 tests passed（`/tmp/bface-panel-refactor-tests.log`）。
 - 12:41 发现 50px 输入框在 `box-sizing:border-box` 下装不下 3600.00，宽度改 58px；
-  待重跑全量、实机面板截图/校验、构建安装、提交。
+  重跑全量仍为 163 files / 2756 tests passed。
+- 12:42 提交 392cc4c（12 files）。`build_dmg` → BFace-3.5.2-arm64.dmg；verify_build
+  138 个源文件逐字节一致；install_app --force 成功，恢复 11 个用户标签。
+- 12:44 实机打开 tab7 新版面板，布局/权限行/标题合并正常；关闭 shadow 不能进
+  ui tree，改用 host 坐标点击聚焦输入。
+- 12:49 实机写入 max=6.00 → Tab 失焦后磁盘立即写 `version:2 / sendMin:0 / sendMax:6`，
+  提示「每次发送前等待 0.00–6.00 秒」。
+- 12:50 实机写入 min=7.00 后失焦 → 红字「最小间隔不能大于最大间隔」，磁盘保持
+  0/6；改回 0.00/0.00 → 磁盘 `version:2 / sendMin:0 / sendMax:0`，提示恢复默认。

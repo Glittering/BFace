@@ -27,5 +27,7 @@
 ## Verification
 
 - 全量 `npm test`：163 files / 2756 tests passed（`/tmp/bface-panel-refactor-tests.log`），
-  随后只把间隔输入框宽度 50→58px 以容纳 `3600.00`，待再跑一次全量确认。
-- 待填：构建/安装、实机截图。
+  输入框宽度 50→58px 以容纳 `3600.00` 后再次全量通过。
+- 已提交 392cc4c，构建 3.5.2、verify_build、安装成功；已恢复 11 个用户标签。
+- 实机验证完成：min=7/max=6 报错且不落盘；max=6 失焦立即写 v2 并更新提示；
+  最终恢复 0/0，settings 为 `version:2, sendMin:0, sendMax:0`，默认提示恢复。
