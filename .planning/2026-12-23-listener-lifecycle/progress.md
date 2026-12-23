@@ -58,3 +58,30 @@
 - To continue from this reply: 开始监听 → 注入提示词 again (the old JSON becomes
   baseline; a fresh prompt is needed). No code change; this was caused by the
   reinstall interrupting an active session, not by JSON parsing.
+
+## 11:33–11:48 锚点被虚拟列表卸载后的 `已回填 evaluate · 等待回复`
+
+- User screenshot: 当前操作页 云解析DNS控制台，已处理 10 步，状态
+  `已回填 evaluate · 等待回复`；屏幕上的 JSON 已完整出现。再次滚动后
+  `.ds-message` 只剩最新一条，其 id 为 21；它不在 `s.seen`，而
+  `replyBaselineHadMessages` 为真，原循环在 `seenAnchor < 0` 分支永久 wait。
+- Fix in `src/main/ai_agent.js`: session 加 `expectReply`；`deliverPrompt` 成功
+  置 true，处理一条回复前清 false；`captureBaseline`、`resetConversationState`、
+  `stopListening` 清 false。无锚点时仅当 `expectReply` 为 true 才用
+  `replies.filter(id 不在本轮 knownBefore)` 认作新回复；有锚点时从该锚点起
+  找候选（包含 chatAck 节点）。历史基线消息继续受保护，不重放。
+- `tests/test_ai_agent.js` harness 加 `dropReply`；新增 A-44：基线旧回复被
+  虚拟化移除→新 chat 回复被识别→同一 chatAck 作为锚点后 tool JSON 被执行。
+  先用 HEAD 的旧实现验证 A-44 超时失败，再恢复补丁；ai_agent tests 52 passed，
+  full `npm test` 162 files / 2747 tests passed (`/tmp/bface-anchor-fix-tests.log`)。
+- DMG `/tmp/../dist/BFace-3.5.2-arm64.dmg` 143.4 MB；verify 136 files、install
+  --force 成功（`/tmp/bface-anchor-fix-{build,verify,install}.log`）。
+- 重装后重开同一 DeepSeek 对话并给 recent-tab 排序加温后，面板先呈现
+  `未监听 / 当前操作页 云解析DNS控制台`。点开始监听：textarea 为空，
+  状态 `监听中 · 请手动注入提示词`（不再自动注入）。点注入提示词后：
+  1s 看到提示词进入 textarea；随后自动执行 `get_tree` 与 `act`，
+  最终 OCR `已处理 3 步 / 监听中 · 等待你下一条消息 / 当前操作页 云解析DNS控制台`
+  （截图 `/tmp/bface-anchor-fix-after-inject2.png`）。会话从原卡点继续，
+  并接着向用户提出 A/B 域名方案问题。证明修复在实机上消除了卡死。
+- 中间为避免目标误选 GitHub 页，曾关闭并重开 DeepSeek 标签：现在 tab8 是
+  该对话（active），tab2 ChatGPT、tab4 阿里云首页、tab5 云解析DNS、tab6 GitHub。

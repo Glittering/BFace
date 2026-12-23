@@ -260,6 +260,12 @@ function makeHarness() {
     autoReply,
     setMessageIds: (tabId, ids) => { messageIdsByTab.set(tabId, new Set(ids)); },
     setUserTexts: (tabId, texts) => { userTextsByTab.set(tabId, texts.slice()); },
+    dropReply: (tabId, id) => {
+      const list = repliesByTab.get(tabId) || [];
+      const index = list.findIndex((r) => r.id === id);
+      if (index >= 0) list.splice(index, 1);
+      messageIdsByTab.get(tabId)?.delete(id);
+    },
     setReply: (tabId, id, patch) => {
       const target = (repliesByTab.get(tabId) || []).find((r) => r.id === id);
       if (!target) throw new Error('missing reply ' + id);
@@ -1580,6 +1586,28 @@ describe('常驻会话状态机', () => {
     expect(h.toolCalls[0].action.name).toBe('read_page');
     await wait(15);
     expect(h.toolCalls).toHaveLength(1);
+    h.runtime.dispose();
+  });
+
+  it('A-44 已见旧回复被虚拟化移出后，仍能用新 id 识别并执行新回复', async () => {
+    const h = makeHarness();
+    h.reply(h.chat, '基线里的旧回答', { id: 'baseline-old' });
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+
+    // DeepSeek's virtualized transcript unmounts the handled reply; only the
+    // newly appended reply is present, so no seen anchor can be found.
+    h.dropReply(h.chat, 'baseline-old');
+    h.reply(h.chat, '我先看一下。', { id: 'only-chat' });
+    await until(
+      () => h.state().status === '监听中 · 等待你的下一条消息',
+      'new reply after anchor loss'
+    );
+
+    // The chat-acked reply must also count as an anchor for the next one.
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'tool-after-chat' });
+    await until(() => h.toolCalls.length === 1, 'tool after anchor loss');
+    expect(h.toolCalls[0].action.name).toBe('read_page');
     h.runtime.dispose();
   });
 

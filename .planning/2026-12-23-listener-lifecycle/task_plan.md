@@ -27,3 +27,11 @@ Fix the two live reports from the user:
 - Unit: `tests/test_ai_agent.js` — 50 passed (new A-41, A-42; A-7 updated).
 - UI hint: README docs updated; widget hint now explains the two buttons.
 - Full test suite, build/install, and a live ChatGPT/DeepSeek listener check remain.
+
+## 11:48 Follow-up: anchor loss
+
+- Root cause: DeepSeek's virtual list unmounts the seen anchor; the old
+  `seenAnchor < 0 && replyBaselineHadMessages` branch then waits forever.
+- Fixed with `expectReply` + `knownBefore` / `chatAcks` anchor handling; A-44.
+  Full suite 162 files / 2747 passed; build/install verified; live run continued
+  the DNS conversation to 3 handled steps and a user question.

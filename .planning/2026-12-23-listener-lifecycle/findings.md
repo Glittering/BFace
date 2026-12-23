@@ -67,3 +67,18 @@ User: “开始监听的时候会自动注入，我感觉这个设计有点问�
   After restoring tabs, the user's conversation page was loaded without a listener.
 - Consequence for continuation: currently it can only be resumed by 开始监听 →
   注入提示词 (or a future persistence feature); the existing JSON will be baseline.
+
+## 11:30 锚点丢失：虚拟滚动卸载已见回复
+
+- 证据：用户截图（已处理 10 步 / 当前操作页 云解析DNS控制台 /
+  `已回填 evaluate · 等待回复`）。`.ds-message` 虚拟列表在滚动后仅剩最新
+  一条，`window.__bfaceMessageIds` 显示它 id=21；所以 `replies` 里没有
+  `s.seen.has(id)` 的旧锚点。`replyBaselineHadMessages` 为真时旧实现
+  `seenAnchor < 0` 直接 `await wait(pollMs); continue`，永远不消费。
+- 正确状态边界：只有刚发过 prompt 或刚回填过工具结果时才预期新回复
+  （`expectReply`）；这时新出现的未知 id 才可认作本轮回复。历史基线不能
+  被当作新工具调用重放。chat 回复的 id 仍留 `chatAcks` 作为下一轮锚点，
+  seen 回复同理。
+- Live verification after reinstall: 点开始监听不注入（textarea 空）→
+  手动注入 → 自动执行 get_tree、act → 面板 `已处理 3 步 / 监听中 · 等待你下一条消息`
+  → 已接着提问 A/B 方案。安装的 3.5.2 包含此修复。

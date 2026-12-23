@@ -195,6 +195,7 @@ export function createAiAgentRuntime(options = {}) {
       chatAcks: new Map(),
       knownMessageIds: new Set(),
       replyBaselineHadMessages: false,
+      expectReply: false,
       lastPromptText: '',
       conversationTag: randomUUID(),
       openedTabs: new Set(),
@@ -250,6 +251,7 @@ export function createAiAgentRuntime(options = {}) {
     if (!currentEpoch(s, epoch)) return false;
     if (!Array.isArray(list)) return false;
     for (const reply of list) if (reply && reply.id) { s.seen.add(reply.id); s.knownMessageIds.add(reply.id); }
+    s.expectReply = false;
     s.chatAcks.clear();
     s.replyBaselineHadMessages = list.some((reply) => reply && reply.id);
     await rememberMessageIds(s, epoch);
@@ -289,6 +291,7 @@ export function createAiAgentRuntime(options = {}) {
     s.busy = false;
     if (result && result.ok) {
       s.injected = true;
+      s.expectReply = true;
       s.lastError = '';
       if (s.conversationTag && text.includes(s.conversationTag)) s.lastPromptText = text;
       // The user message (including a brand-new conversation's message id) is
@@ -672,6 +675,7 @@ export function createAiAgentRuntime(options = {}) {
     s.seen = new Set();
     s.chatAcks = new Map();
     s.replyBaselineHadMessages = false;
+    s.expectReply = false;
     s.lastPromptText = '';
     s.conversationTag = randomUUID();
     s.statusText = s.pendingInject
@@ -851,20 +855,29 @@ export function createAiAgentRuntime(options = {}) {
           await wait(pollMs);
           continue;
         }
+        const knownBefore = new Set(s.knownMessageIds);
         for (const r of replies) if (r && r.id) s.knownMessageIds.add(r.id);
-        let seenAnchor = -1;
+        let anchor = -1;
         for (let i = 0; i < replies.length; i++) {
-          if (replies[i] && replies[i].id && s.seen.has(replies[i].id)) seenAnchor = i;
+          const id = replies[i] && replies[i].id;
+          if (id && (s.seen.has(id) || s.chatAcks.has(id))) anchor = i;
         }
-        // If the baseline had assistant messages but none of them is currently
-        // in the DOM, the user is looking at virtualized scrollback (or an
-        // unrelated page region). Do not execute those historical replies as
-        // new commands. A new reply appended after an anchor is safe.
-        if (seenAnchor < 0 && s.replyBaselineHadMessages) {
-          await wait(pollMs);
-          continue;
+        let candidates;
+        if (anchor >= 0) {
+          candidates = replies.slice(anchor);
+        } else if (s.replyBaselineHadMessages) {
+          // 虚拟滚动会卸载已经处理过的旧回复节点，不能把“看不到旧锚点”
+          // 当成“历史应全部忽略”。刚发完提示词且出现了本轮从未见过的
+          // id，才是新回复；否则仍抱守原判断，绝不重放历史工具调用。
+          if (!s.expectReply) {
+            await wait(pollMs);
+            continue;
+          }
+          candidates = replies.filter((r) => r && r.id && !knownBefore.has(r.id));
+        } else {
+          candidates = replies;
         }
-        const next = replies.slice(seenAnchor + 1)
+        const next = candidates
           .find((r) => {
             if (!r || !r.id || s.seen.has(r.id) || r.streaming || !String(r.text || '').trim()) return false;
             // 已确认过文本的普通回复不重复消费；同一 id 的文本变了（例如
@@ -872,6 +885,7 @@ export function createAiAgentRuntime(options = {}) {
             return s.chatAcks.get(r.id) !== r.text;
           });
         if (next) {
+          s.expectReply = false;
           try {
             const outcome = await handleReply(s, next, epoch);
             if (outcome === 'chat') s.chatAcks.set(next.id, next.text);
@@ -948,6 +962,7 @@ export function createAiAgentRuntime(options = {}) {
     s.listening = false;
     s.pendingInject = false;
     s.pendingGoal = '';
+    s.expectReply = false;
     s.needsBaseline = true;
     s.epoch += 1;
     s.busy = false;
