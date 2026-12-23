@@ -260,6 +260,11 @@ function makeHarness() {
     autoReply,
     setMessageIds: (tabId, ids) => { messageIdsByTab.set(tabId, new Set(ids)); },
     setUserTexts: (tabId, texts) => { userTextsByTab.set(tabId, texts.slice()); },
+    setReply: (tabId, id, patch) => {
+      const target = (repliesByTab.get(tabId) || []).find((r) => r.id === id);
+      if (!target) throw new Error('missing reply ' + id);
+      Object.assign(target, patch);
+    },
     beginListening: (tabId = chat) => {
       runtime.startListening(tabId);
       runtime.injectPrompt(tabId);
@@ -1554,6 +1559,27 @@ describe('常驻会话状态机', () => {
       { id: 'a-2' });
     await until(() => h.state().status.includes('final'), 'DSML after detour consumed');
     expect(h.state().injected).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-43 同一回复先被读成普通文字、文本补齐出 JSON 后会重新判定并执行', async () => {
+    const h = makeHarness();
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+
+    // 流式收尾的竞态：DOM 一度给出 streaming=false 的不完整文字。
+    h.reply(h.chat, '我先读一下页面。', { id: 'late-json' });
+    await until(() => h.state().status === '监听中 · 等待你的下一条消息', 'partial chat consumed');
+    expect(h.toolCalls).toHaveLength(0);
+
+    // 同一个消息节点后续补出代码块，应该重新解析而不是永久视为已消费。
+    h.setReply(h.chat, 'late-json', {
+      text: '我先读一下页面。\n```json\n{"tool":"read_page","args":{}}\n```',
+    });
+    await until(() => h.toolCalls.length === 1, 'revised reply consumed as tool');
+    expect(h.toolCalls[0].action.name).toBe('read_page');
+    await wait(15);
+    expect(h.toolCalls).toHaveLength(1);
     h.runtime.dispose();
   });
 
