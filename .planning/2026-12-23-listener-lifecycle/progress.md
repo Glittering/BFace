@@ -24,9 +24,22 @@
 - Tabs before rebuild saved to `/tmp/bface-tabs-before-listener-lifecycle.json`
   (5 tabs: ChatGPT, DeepSeek active, two Aliyun pages, GitHub Copilot).
 
-## Pending
+## Build, install and live verification (installed 3.5.2)
 
-- Commit, build DMG, install, restore saved tabs.
-- Live check on installed app: 开始监听 does not inject; 注入提示词 does; after
-  stop/restart the state is predictable. Re-check DSML if a login-wall detour occurs.
-- Update this file with the build/install/live results and final commit hash.
+- Committed **bd04336** `fix(web-ai): 监听与注入解耦，登录中转不再清空对话锚点`;
+  DMG built (143.5 MB, asar 136 files byte-identical), verified and installed.
+  Logs: `/tmp/bface-listener-lifecycle-{build,verify,install}.log`.
+- After reinstall, restored the 5 saved tabs (old→new: 2→2 ChatGPT, 3→3 DeepSeek
+  active, 5→4 Aliyun console, 7→5 Aliyun DNS, 4→6 GitHub); mapping in
+  `/tmp/bface-tabs-after-listener-lifecycle.json`.
+- Live test on disposable DeepSeek root tab7 (separate from user's conversation):
+  - Click 开始监听: page had 0 messages and empty textarea before AND after (1.2 s);
+    panel showed `监听中 · 请手动注入提示词`, hint `请手动注入提示词`, button `停止监听`.
+    Screenshot `/tmp/bface-listener-live-started.png`. No prompt was auto-injected.
+  - Click 注入提示词: textarea got the 2323-char prompt, then it sent; at ~2 s the page
+    had 2 messages, URL `/a/chat/s/908cca6d-…`, assistant replied `BFace ready`.
+    Screenshot `/tmp/bface-listener-live-injected.png`.
+  - Click 停止监听: panel `已停止监听`, hint `先开始监听，再手动注入提示词`; click
+    开始监听 again: `监听中 · 等你发消息`, `再次注入`, and still only 2 messages.
+    Screenshots `...-stopped.png` / `...-restarted.png`.
+- Cleanup: closed test tab7, set DeepSeek tab3 active, reloaded ChatGPT tab2.
