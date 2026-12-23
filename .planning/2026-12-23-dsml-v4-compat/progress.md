@@ -63,3 +63,10 @@
   在 `git show HEAD:src/main/ai_agent.js` 上该测试超时失败（PRE_FIX_EXIT=1），补丁后通过。
 - `npm test`：162 files / 2746 passed（`/tmp/bface-chat-reparse-tests.log`，EXIT 0）。
   还需 commit / 构建安装 / 实机验证并清理测试 tab7。
+- 11:11 提交 `b49dde9 fix(web-ai): 监听回复文本补齐后重新判定工具 JSON`。
+- 11:12 构建 `dist/BFace-3.5.2-arm64.dmg` 143.5 MB，verify（136 src 文件逐字节一致）通过；
+  `install_app.cjs --force` 安装并重启。重启后监听状态重置。
+- 恢复 5 个用户页签时，第一次恢复脚本在页面尚 loading（url 还是空串）时误把 2–6 全关了；立即用存档重新创建，
+  现 tabs 为 8 ChatGPT、9 DeepSeek(active)、10 阿里云首页、11 云解析DNS、12 GitHub Copilot，5 页均 ready、标题 URL 正确；
+  临时测试 tab7 已关闭。post-install 查 tab9：host 存在（x1043,y0,w171.7,h60），历史内容完整，`未监听`。
+- 未实机复现「半截文本 streaming=false」竞态（单测 A-43 可人工构造并通过）；重启后需要用户重新点开始监听+注入。
