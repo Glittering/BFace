@@ -191,18 +191,19 @@ const SHADOW_CSS = `
   padding: 10px 0 8px;
   border-bottom: 1px solid var(--bf-line);
 }
-.panel-title { font-size: 12px; font-weight: 650; }
-.panel-state { margin-left: auto; color: var(--bf-muted); font-size: 11px; }
-.target-row {
-  display: flex; align-items: center; gap: 6px;
-  padding: 9px 0 0;
-  color: var(--bf-muted);
-  font-size: 11px;
+.panel-title { flex: 0 0 auto; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.panel-meta {
+  margin-left: auto; min-width: 0;
+  display: flex; align-items: center; gap: 5px;
+  color: var(--bf-muted); font-size: 11px;
 }
-.target-label { flex: 0 0 auto; }
+.panel-state { flex: 0 0 auto; color: var(--bf-muted); white-space: nowrap; }
+.panel-state.is-live { color: var(--bf-live); font-weight: 600; }
+.panel-state.is-busy { color: var(--bf-busy); }
+.target-sep { flex: 0 0 auto; opacity: .5; }
 .target-name {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--bf-fg); opacity: .82; min-width: 0;
+  color: var(--bf-fg); opacity: .66; min-width: 0;
 }
 .status {
   margin-top: 7px;
@@ -239,42 +240,48 @@ const SHADOW_CSS = `
 .actions button.primary:hover { background: #3f5edb; }
 .actions button.is-on { color: #d34c3f; border-color: rgba(211, 76, 63, .35); }
 .actions button.is-on:hover { background: rgba(211, 76, 63, .08); }
-.system-toggle {
-  display: flex; width: 100%; align-items: center; justify-content: space-between;
-  margin-top: 8px; padding: 6px 8px;
-  border: 1px solid var(--bf-line); border-radius: 7px;
-  background: transparent; color: var(--bf-fg);
-  font: inherit; font-size: 11px; cursor: pointer;
-}
-.system-toggle:hover { background: var(--bf-soft); }
-.system-toggle.is-on {
-  color: #b14022; border-color: rgba(211, 76, 63, .38);
-  background: rgba(211, 76, 63, .06);
-}
 .pacing {
-  margin-top: 8px; padding: 7px 8px;
-  border: 1px solid var(--bf-line); border-radius: 7px;
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 9px;
 }
-.pacing-row { display: flex; align-items: center; gap: 5px; }
-.pacing-row + .pacing-row { margin-top: 5px; }
-.pacing-label { flex: 0 0 44px; color: var(--bf-muted); font-size: 10px; white-space: nowrap; }
+.pacing-label { color: var(--bf-muted); font-size: 10px; white-space: nowrap; }
+.pacing-range { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .pacing input {
-  width: 62px; height: 24px; padding: 0 5px;
-  border: 1px solid var(--bf-line); border-radius: 5px;
+  width: 58px; height: 26px; padding: 0 5px;
+  border: 1px solid var(--bf-line); border-radius: 6px;
   background: transparent; color: var(--bf-fg);
-  font: inherit; font-size: 11px; text-align: right;
+  font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; text-align: center;
 }
 .pacing input:focus { outline: 2px solid #4e6ef2; outline-offset: 1px; }
+.pacing-sep { color: var(--bf-muted); font-size: 12px; line-height: 1; }
 .pacing-unit { color: var(--bf-muted); font-size: 10px; }
-.pacing-save {
-  margin-left: auto; height: 24px; padding: 0 8px;
-  border: 1px solid var(--bf-line); border-radius: 5px;
-  background: transparent; color: var(--bf-fg);
-  font: inherit; font-size: 10px; cursor: pointer;
-}
-.pacing-save:hover { background: var(--bf-soft); }
 .pacing-hint { margin-top: 5px; color: var(--bf-muted); font-size: 10px; line-height: 1.4; }
 .pacing-hint.is-error { color: #c2412d; }
+.permissions { display: flex; gap: 6px; margin-top: 8px; }
+.perm {
+  flex: 1 1 0; min-width: 0; height: 28px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--bf-line); border-radius: 7px;
+  background: transparent; color: var(--bf-fg);
+  font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer;
+}
+.perm:hover { background: var(--bf-soft); }
+.perm-box {
+  width: 12px; height: 12px; flex: 0 0 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid color-mix(in srgb, var(--bf-fg) 32%, transparent);
+  border-radius: 3px;
+}
+.perm-box::after {
+  content: ''; width: 3px; height: 7px;
+  border: solid #fff; border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+  opacity: 0;
+}
+.perm.is-on { border-color: rgba(78, 110, 242, .4); background: var(--bf-soft); }
+.perm.is-on .perm-box { border-color: #4e6ef2; background: #4e6ef2; }
+.perm.is-on .perm-box::after { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .trigger, .dot { transition: background .18s ease; }
 }
@@ -293,34 +300,36 @@ const SHADOW_HTML = `
   <div class="panel" data-role="panel" role="dialog" aria-label="BFace 双面监听" hidden>
     <div class="panel-head">
       <span class="panel-title">BFace 监听</span>
-      <span class="panel-state" data-role="chip">未监听</span>
-    </div>
-    <div class="target-row">
-      <span class="target-label">当前操作页</span>
-      <span class="target-name" data-role="target">—</span>
+      <span class="panel-meta">
+        <span class="panel-state" data-role="chip">未监听</span>
+        <span class="target-sep" aria-hidden="true">·</span>
+        <span class="target-name" data-role="target">—</span>
+      </span>
     </div>
     <div class="status" data-role="status" role="status" aria-live="polite">未监听</div>
+    <div class="pacing">
+      <span class="pacing-label">发送间隔</span>
+      <div class="pacing-range">
+        <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+          data-role="sendMin" aria-label="最小发送间隔（秒）" value="0.00">
+        <span class="pacing-sep" aria-hidden="true">–</span>
+        <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+          data-role="sendMax" aria-label="最大发送间隔（秒）" value="0.00">
+        <span class="pacing-unit">秒</span>
+      </div>
+    </div>
+    <div class="pacing-hint" data-role="pacingHint">0 秒 = 不等待；精确到 0.01 秒</div>
+    <div class="permissions">
+      <button type="button" class="perm" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">
+        <span class="perm-box" aria-hidden="true"></span><span>操作双面</span>
+      </button>
+      <button type="button" class="perm" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">
+        <span class="perm-box" aria-hidden="true"></span><span>操作电脑</span>
+      </button>
+    </div>
     <div class="meta">
       <span data-role="steps">尚未执行工具</span>
       <span data-role="hint">先开始监听，再手动注入提示词</span>
-    </div>
-    <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">操作双面：关闭</button>
-    <button type="button" class="system-toggle" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">操作电脑：关闭</button>
-    <div class="pacing">
-      <div class="pacing-row">
-        <span class="pacing-label">发送间隔</span>
-        <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
-          data-role="sendInterval" aria-label="发送间隔（秒）" value="0.00">
-        <span class="pacing-unit">秒</span>
-      </div>
-      <div class="pacing-row">
-        <span class="pacing-label">随机 ±</span>
-        <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
-          data-role="sendJitter" aria-label="随机波动（秒）" value="0.00">
-        <span class="pacing-unit">秒</span>
-        <button type="button" class="pacing-save" data-act="save_pacing" data-role="savePacing">保存</button>
-      </div>
-      <div class="pacing-hint" data-role="pacingHint">0 秒 = 不等待；随机精确到 0.01 秒</div>
     </div>
     <div class="actions">
       <button type="button" class="primary" data-act="inject" data-role="inject">注入提示词</button>
@@ -344,8 +353,8 @@ function makeState(providerId) {
     target: null,
     targetCount: 0,
     error: '',
-    sendInterval: 0,
-    sendJitter: 0,
+    sendMin: 0,
+    sendMax: 0,
     pacingError: '',
   };
 }
@@ -448,9 +457,8 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     toggle: wrap.querySelector('[data-act="toggle"]'),
     systemToggle: wrap.querySelector('[data-act="system_toggle"]'),
     computerToggle: wrap.querySelector('[data-act="computer_toggle"]'),
-    sendInterval: wrap.querySelector('[data-role="sendInterval"]'),
-    sendJitter: wrap.querySelector('[data-role="sendJitter"]'),
-    savePacing: wrap.querySelector('[data-act="save_pacing"]'),
+    sendMin: wrap.querySelector('[data-role="sendMin"]'),
+    sendMax: wrap.querySelector('[data-role="sendMax"]'),
     pacingHint: wrap.querySelector('[data-role="pacingHint"]'),
   };
 
@@ -519,6 +527,8 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     const chipText = state.busy ? '处理中' : (state.listening ? '监听中' : '未监听');
     el.chip.textContent = chipText;
     el.panelState.textContent = chipText;
+    el.panelState.classList.toggle('is-live', !!state.listening && !state.busy);
+    el.panelState.classList.toggle('is-busy', !!state.busy);
     el.trigger.title = state.status || chipText;
     el.trigger.setAttribute('aria-label', 'BFace 双面，' + (state.status || chipText) + '，打开监听面板');
     el.status.textContent = state.status || (state.listening ? '监听中' : '未监听');
@@ -534,11 +544,9 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.toggle.textContent = state.listening ? '停止监听' : '开始监听';
     el.toggle.classList.toggle('is-on', !!state.listening);
     el.toggle.setAttribute('aria-pressed', state.listening ? 'true' : 'false');
-    el.systemToggle.textContent = state.systemEnabled ? '操作双面：已开启' : '操作双面：关闭';
     el.systemToggle.classList.toggle('is-on', !!state.systemEnabled);
     el.systemToggle.setAttribute('aria-pressed', state.systemEnabled ? 'true' : 'false');
     el.systemToggle.title = '操作双面：允许当前对话通过 BFace 在本机执行命令（你的用户权限）；默认关闭，仅本次 BFace 会话有效';
-    el.computerToggle.textContent = state.computerEnabled ? '操作电脑：已开启' : '操作电脑：关闭';
     el.computerToggle.classList.toggle('is-on', !!state.computerEnabled);
     el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
     el.computerToggle.title = '操作电脑：允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
@@ -546,22 +554,21 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
       ? (state.injected ? '监听不会因一次任务完成而停止' : '请手动注入提示词')
       : '先开始监听，再手动注入提示词';
     if (!editingPacing && !state.pacingError) {
-      el.sendInterval.value = (Number(state.sendInterval) || 0).toFixed(2);
-      el.sendJitter.value = (Number(state.sendJitter) || 0).toFixed(2);
+      el.sendMin.value = (Number(state.sendMin) || 0).toFixed(2);
+      el.sendMax.value = (Number(state.sendMax) || 0).toFixed(2);
     }
-    const interval = Number(state.sendInterval) || 0;
-    const jitter = Number(state.sendJitter) || 0;
+    const min = Number(state.sendMin) || 0;
+    const max = Number(state.sendMax) || 0;
     if (state.pacingError) {
       el.pacingHint.textContent = state.pacingError;
       el.pacingHint.classList.add('is-error');
-    } else if (!interval) {
-      el.pacingHint.textContent = '0 秒 = 不等待；随机精确到 0.01 秒';
+    } else if (!(max > 0)) {
+      el.pacingHint.textContent = '0 秒 = 不等待；精确到 0.01 秒';
       el.pacingHint.classList.remove('is-error');
     } else {
-      el.pacingHint.textContent = jitter > 0
-        ? '每次发送前 ' + Math.max(0, interval - jitter).toFixed(2) + '–'
-          + (interval + jitter).toFixed(2) + ' 秒随机'
-        : '每次发送前等待 ' + interval.toFixed(2) + ' 秒';
+      el.pacingHint.textContent = min === max
+        ? '每次发送前等待 ' + max.toFixed(2) + ' 秒'
+        : '每次发送前等待 ' + min.toFixed(2) + '–' + max.toFixed(2) + ' 秒';
       el.pacingHint.classList.remove('is-error');
     }
     if (!panelOpen) el.panel.style.left = '';
@@ -576,8 +583,8 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
 
   function savePacing() {
     send('set_pacing', {
-      interval: el.sendInterval.value.trim(),
-      jitter: el.sendJitter.value.trim(),
+      min: el.sendMin.value.trim(),
+      max: el.sendMax.value.trim(),
     });
   }
 
@@ -601,7 +608,6 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     if (act === 'inject') send(act);
     if (act === 'system_toggle') send(state.systemEnabled ? 'system_off' : 'system_on');
     if (act === 'computer_toggle') send(state.computerEnabled ? 'computer_off' : 'computer_on');
-    if (act === 'save_pacing') savePacing();
   }
 
   function onState(_event, next) {
@@ -637,11 +643,14 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   wrap.addEventListener('click', onClick);
   wrap.addEventListener('focusin', () => { editingPacing = true; });
   wrap.addEventListener('focusout', () => { editingPacing = false; });
+  wrap.addEventListener('change', (event) => {
+    if (event.target === el.sendMin || event.target === el.sendMax) savePacing();
+  });
   wrap.addEventListener('keydown', (event) => {
     if (String(event.key || '') !== 'Enter') return;
-    if (event.target !== el.sendInterval && event.target !== el.sendJitter) return;
+    if (event.target !== el.sendMin && event.target !== el.sendMax) return;
     event.preventDefault();
-    savePacing();
+    event.target.blur();
   });
   doc.addEventListener('click', onDocClick, true);
   doc.addEventListener('keydown', onDocKey, true);

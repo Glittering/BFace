@@ -1619,29 +1619,29 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-45 发送间隔按 0.01 秒随机等待；非法设置保留原值', async () => {
+  it('A-45 发送间隔在最小/最大间按 0.01 秒等待；非法设置保留原值', async () => {
     const h = makeHarness();
     const pacedWaitMs = () => h.waitCalls.filter((ms) => ms > 1).reduce((sum, ms) => sum + ms, 0);
-    expect(h.state()).toMatchObject({ sendInterval: 0, sendJitter: 0, pacingError: '' });
-    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '5.00', jitter: '1' }))
+    expect(h.state()).toMatchObject({ sendMin: 0, sendMax: 0, pacingError: '' });
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', min: '4.00', max: '6.00' }))
       .toEqual({ ok: true });
-    expect(h.state()).toMatchObject({ sendInterval: 5, sendJitter: 1, pacingError: '' });
+    expect(h.state()).toMatchObject({ sendMin: 4, sendMax: 6, pacingError: '' });
 
     // 小数超过两位：报错但不改已保存值。
-    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '5.123', jitter: '1' }))
-      .toEqual({ ok: false, error: 'invalid_interval' });
-    expect(h.state()).toMatchObject({ sendInterval: 5, sendJitter: 1 });
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', min: '5.123', max: '6' }))
+      .toEqual({ ok: false, error: 'invalid_min' });
+    expect(h.state()).toMatchObject({ sendMin: 4, sendMax: 6 });
     expect(h.state().pacingError).toContain('最多两位小数');
 
-    // 随机波动不能大于间隔。
-    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '2', jitter: '2.01' }))
-      .toEqual({ ok: false, error: 'jitter_exceeds_interval' });
+    // 最小不能大于最大。
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', min: '7', max: '6' }))
+      .toEqual({ ok: false, error: 'min_exceeds_max' });
     expect(h.state().pacingError).toContain('不能大于');
-    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '5', jitter: '1' }))
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', min: '4', max: '6' }))
       .toEqual({ ok: true });
     expect(h.state().pacingError).toBe('');
 
-    // 5±1：random=0 是下界 4.00s；random→1 是上界 6.00s。
+    // 4–6：random=0 是下界 4.00s；random→1 是上界 6.00s。
     h.setRandom(0);
     h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'initial prompt sent after pacing delay');
@@ -1657,7 +1657,7 @@ describe('常驻会话状态机', () => {
 
   it('A-46 长间隔等待中停止再开始，新监听不会被旧计时器卡死', async () => {
     const h = makeHarness();
-    h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '3600', jitter: '0' });
+    h.runtime.handleUi(h.chat, { action: 'set_pacing', min: '3600', max: '3600' });
     h.beginListening(h.chat);
     await until(() => h.state().status.includes('等待发送间隔'), 'entered long pacing wait');
     expect(h.sent).toHaveLength(0);
@@ -1666,7 +1666,7 @@ describe('常驻会话状态机', () => {
     expect(h.state().listening).toBe(false);
     expect(h.state().status).toBe('已停止监听');
     // 重新开始必须生效，不能因为旧循环还在 await 一小时而永远不再发送。
-    h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '0', jitter: '0' });
+    h.runtime.handleUi(h.chat, { action: 'set_pacing', min: '0', max: '0' });
     h.runtime.startListening(h.chat);
     h.runtime.injectPrompt(h.chat);
     await until(() => h.sent.length === 1, 'listener restarted during previous pacing wait');

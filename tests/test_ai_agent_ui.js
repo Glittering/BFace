@@ -192,7 +192,10 @@ describe('豆包标题栏内 BFace 控件', () => {
     expect(mounted.elements.target.textContent).toBe('同花顺财经');
     expect(mounted.elements.steps.textContent).toBe('已处理 3 步');
     expect(mounted.shadow.querySelector('[data-act="next_target"]')).toBeNull();
-    expect(mounted.shadow.querySelector('.target-label').textContent).toBe('当前操作页');
+    const meta = mounted.shadow.querySelector('.panel-meta');
+    expect(meta.contains(mounted.elements.panelState)).toBe(true);
+    expect(meta.contains(mounted.elements.target)).toBe(true);
+    expect(mounted.shadow.querySelector('.target-row')).toBeNull();
 
     click(dom, mounted.elements.toggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'listen_off' } });
@@ -287,7 +290,7 @@ describe('豆包标题栏内 BFace 控件', () => {
   it('UI-6 操作双面开关默认关，只发送 system_on/system_off，不发送命令内容', () => {
     const { dom, fake, mounted } = makeUi();
     click(dom, mounted.elements.trigger);
-    expect(mounted.elements.systemToggle.textContent).toBe('操作双面：关闭');
+    expect(mounted.elements.systemToggle.textContent.trim()).toBe('操作双面');
     expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('false');
     expect(mounted.elements.systemToggle.title).toContain('用户权限');
 
@@ -298,7 +301,7 @@ describe('豆包标题栏内 BFace 控件', () => {
       steps: 1, toolCalls: 1, systemEnabled: true, status: '监听中',
       target: null, targetCount: 0,
     });
-    expect(mounted.elements.systemToggle.textContent).toBe('操作双面：已开启');
+    expect(mounted.elements.systemToggle.textContent.trim()).toBe('操作双面');
     expect(mounted.elements.systemToggle.classList.contains('is-on')).toBe(true);
     expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('true');
 
@@ -310,7 +313,7 @@ describe('豆包标题栏内 BFace 控件', () => {
   it('UI-7 操作电脑开关独立、默认关，只向主进程发送开关意图', () => {
     const { dom, fake, mounted } = makeUi();
     click(dom, mounted.elements.trigger);
-    expect(mounted.elements.computerToggle.textContent).toBe('操作电脑：关闭');
+    expect(mounted.elements.computerToggle.textContent.trim()).toBe('操作电脑');
     expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('false');
     expect(mounted.elements.computerToggle.title).toContain('截图');
 
@@ -321,55 +324,55 @@ describe('豆包标题栏内 BFace 控件', () => {
       steps: 1, toolCalls: 1, computerEnabled: true, status: '监听中',
       target: null, targetCount: 0,
     });
-    expect(mounted.elements.computerToggle.textContent).toBe('操作电脑：已开启');
+    expect(mounted.elements.computerToggle.textContent.trim()).toBe('操作电脑');
     expect(mounted.elements.computerToggle.classList.contains('is-on')).toBe(true);
     expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('true');
-    expect(mounted.elements.systemToggle.textContent).toBe('操作双面：关闭');
+    expect(mounted.elements.systemToggle.textContent.trim()).toBe('操作双面');
 
     click(dom, mounted.elements.computerToggle);
     expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_off' } });
     mounted.destroy();
   });
 
-  it('UI-7b 发送间隔可填写两位小数；保存和 Enter 只发送设置意图', () => {
+  it('UI-7b 发送间隔是 最小–最大 输入框，change 只发送设置意图', () => {
     const { dom, fake, mounted } = makeUi();
-    const { sendInterval, sendJitter, savePacing, pacingHint } = mounted.elements;
-    expect(sendInterval.value).toBe('0.00');
-    expect(sendJitter.value).toBe('0.00');
+    const { sendMin, sendMax, pacingHint } = mounted.elements;
+    expect(sendMin.value).toBe('0.00');
+    expect(sendMax.value).toBe('0.00');
     expect(pacingHint.textContent).toContain('0.01');
+    expect(mounted.shadow.querySelector('[data-act="save_pacing"]')).toBeNull();
 
     fake.emit('ai:agent-ui-state', {
       providerId: 'doubao', listening: false, injected: false, busy: false,
       steps: 0, toolCalls: 0, status: '', target: null, targetCount: 0,
-      sendInterval: 5.5, sendJitter: 1.25, pacingError: '',
+      sendMin: 4, sendMax: 6, pacingError: '',
     });
-    expect(sendInterval.value).toBe('5.50');
-    expect(sendJitter.value).toBe('1.25');
-    expect(pacingHint.textContent).toContain('4.25–6.75');
+    expect(sendMin.value).toBe('4.00');
+    expect(sendMax.value).toBe('6.00');
+    expect(pacingHint.textContent).toContain('4.00–6.00');
 
-    sendInterval.value = '5';
-    sendJitter.value = '1';
-    click(dom, savePacing);
+    sendMin.value = '5';
+    sendMax.value = '5';
+    sendMax.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     expect(fake.sent.at(-1)).toEqual({
-      channel: 'ai:agent-ui', payload: { action: 'set_pacing', interval: '5', jitter: '1' },
+      channel: 'ai:agent-ui', payload: { action: 'set_pacing', min: '5', max: '5' },
     });
 
     fake.emit('ai:agent-ui-state', {
       providerId: 'doubao', listening: false, injected: false, busy: false,
       steps: 0, toolCalls: 0, status: '', target: null, targetCount: 0,
-      sendInterval: 5, sendJitter: 1,
-      pacingError: '发送间隔需为 0–3600 秒，最多两位小数',
+      sendMin: 5, sendMax: 5,
+      pacingError: '最小间隔需为 0–3600 秒，最多两位小数',
     });
     expect(pacingHint.classList.contains('is-error')).toBe(true);
     expect(pacingHint.textContent).toContain('最多两位小数');
+    expect(sendMin.value).toBe('5');
 
-    sendInterval.value = '6';
-    sendJitter.value = '0.5';
-    sendInterval.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-      key: 'Enter', bubbles: true, composed: true,
-    }));
+    sendMin.value = '0.5';
+    sendMax.value = '6';
+    sendMin.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     expect(fake.sent.at(-1)).toEqual({
-      channel: 'ai:agent-ui', payload: { action: 'set_pacing', interval: '6', jitter: '0.5' },
+      channel: 'ai:agent-ui', payload: { action: 'set_pacing', min: '0.5', max: '6' },
     });
     mounted.destroy();
   });

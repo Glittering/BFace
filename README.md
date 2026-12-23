@@ -305,9 +305,9 @@ tab: it reads new assistant replies, runs tools, and feeds results back until **
 tab is closed. Each provider has its own DOM adapter; switching conversations revokes the
 **操作双面** and **操作电脑** permissions. A sign-in/risk-check detour on the same provider origin
 is not a conversation switch; the session keeps listening when it returns to the same chat.
-The panel's **发送间隔** and **随机 ±** fields set a delay in seconds (at most two decimal
-places): before each send BFace waits a value sampled from `interval ± jitter` in 0.01s steps.
-0 means no wait, and the setting persists across restarts.
+The panel's **发送间隔** fields set a minimum and maximum delay in seconds (at most two
+decimal places): before each send BFace waits a value sampled from that range in 0.01s steps.
+0 means no wait; edits apply on blur and persist across restarts.
 
 ### Computer use (in-page Web AI)
 
