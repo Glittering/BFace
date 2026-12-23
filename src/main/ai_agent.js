@@ -189,6 +189,10 @@ export function createAiAgentRuntime(options = {}) {
       pendingGoal: '',
       needsBaseline: true,
       seen: new Set(),
+      // 已在流式收尾时被读作普通回复的「id → 当时文本」。DOM 短暂给出
+      // 不完整文本且 streaming=false 时，不能把该 id 永久记入 seen；
+      // 文本补齐成工具 JSON 后必须重新判定。
+      chatAcks: new Map(),
       knownMessageIds: new Set(),
       replyBaselineHadMessages: false,
       lastPromptText: '',
@@ -246,6 +250,7 @@ export function createAiAgentRuntime(options = {}) {
     if (!currentEpoch(s, epoch)) return false;
     if (!Array.isArray(list)) return false;
     for (const reply of list) if (reply && reply.id) { s.seen.add(reply.id); s.knownMessageIds.add(reply.id); }
+    s.chatAcks.clear();
     s.replyBaselineHadMessages = list.some((reply) => reply && reply.id);
     await rememberMessageIds(s, epoch);
     s.needsBaseline = false;
@@ -546,7 +551,7 @@ export function createAiAgentRuntime(options = {}) {
       s.statusText = '收到回复 · 监听中';
       if (s.listening) s.statusText = '监听中 · 等待你的下一条消息';
       pushState(s.tabId);
-      return;
+      return 'chat';
     }
 
     s.steps += 1;
@@ -665,6 +670,7 @@ export function createAiAgentRuntime(options = {}) {
     abortSessionShell(s);
     s.knownMessageIds = new Set();
     s.seen = new Set();
+    s.chatAcks = new Map();
     s.replyBaselineHadMessages = false;
     s.lastPromptText = '';
     s.conversationTag = randomUUID();
@@ -859,13 +865,24 @@ export function createAiAgentRuntime(options = {}) {
           continue;
         }
         const next = replies.slice(seenAnchor + 1)
-          .find((r) => r && r.id && !s.seen.has(r.id) && !r.streaming && String(r.text || '').trim());
+          .find((r) => {
+            if (!r || !r.id || s.seen.has(r.id) || r.streaming || !String(r.text || '').trim()) return false;
+            // 已确认过文本的普通回复不重复消费；同一 id 的文本变了（例如
+            // 流式末尾才出现 JSON 代码块）就再判一次。
+            return s.chatAcks.get(r.id) !== r.text;
+          });
         if (next) {
-          s.seen.add(next.id);
           try {
-            await handleReply(s, next, epoch);
+            const outcome = await handleReply(s, next, epoch);
+            if (outcome === 'chat') s.chatAcks.set(next.id, next.text);
+            else {
+              s.chatAcks.delete(next.id);
+              s.seen.add(next.id);
+            }
           } catch (e) {
             if (currentEpoch(s, epoch)) {
+              s.chatAcks.delete(next.id);
+              s.seen.add(next.id);
               s.busy = false;
               s.lastError = String((e && e.message) || e).slice(0, 200);
               s.statusText = '监听出错：' + s.lastError.slice(0, 80);

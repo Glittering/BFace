@@ -84,3 +84,16 @@
   两种真实失败形态。用实机最后一条 DSML 原文验证，解析成
   `{kind:'tool',action:{type:'tool',name:'evaluate',args:{js:"(()=>{…})()"}}}`。
 - 全量 `npm test`：162 files / 2745 tests passed（`/tmp/bface-dsml-args-tests.log`）。
+
+## 附：步骤 1 后等待“下一条消息”——chat 确认过早
+
+- 实机：tab3 有 1 步记录（evaluate 工具结果已回填），最新回复含完整 `js` 工具 JSON，
+  但界面状态变成「监听中 · 等待你的下一条消息」。实机原文 `parseListenableReply` → tool，
+  因而并非解析器失败。
+- `src/main/ai_agent.js` 的 `handleReply` 仅在 `kind==='chat'` 时把文字置成
+  `监听中 · 等待你的下一条消息`；工具分支会置 `已回填 … · 等待回复`。因此这一状态说明
+  循环曾把该回复判为 chat（很可能读到流式初始的不完整文本 + streaming=false）。
+- 旧 `ensureLoop` 在 `handleReply` 前 `s.seen.add(next.id)`；一旦半截文本被认成 chat，
+  同一 DOM 节点的后续 JSON 永不再消费。修：`chatAcks`（id→文本）做临时确认，
+  文本变了重新评估；只有非 chat 结果才 `seen.add(id)`；reset/baseline 清空。
+  A-43 在旧代码上失败、修复后通过；全量 162/2746 passed。

@@ -43,3 +43,23 @@
   面板 `未监听`（重启清掉了内存监听态）。等待用户再次开始监听/注入即可用新解析器继续。
 - 重启后工作页 `云解析DNS控制台` 仍有“添加记录”按钮，但对话框已关闭（`dialogs:[]`）；
   旧 `e:button-236` 不应复用，重来时应重新 `get_tree`。没有代用户继续点。
+
+## 10:57 — 重装后出现的工具 JSON 未被消费（m12622）
+
+- 用户在装好 `273dc2c` 后说“这个也没执行啊”：tab3 里最新 assistant 文字是一段
+  `已思考…` + 普通 json 代码块（`{"tool":"js","args":{...}}`），界面 `监听中`、
+  “等待你的下一条消息”、`已处理 1 步`。此前第 1 步 `evaluate` 已执行并回填。
+- 把完整回复喂给 `parseListenableReply` 得到合法的 `evaluate` 工具调用；不是解析器漏了
+  json/DSML。步骤停在 1、状态却被置成“等待你的下一条消息”，只能是 `handleReply` 曾把
+  这条回复（或流的中间态）判成 `chat`。
+- `ensureLoop` 当时先把 `next.id` 加入 `seen` 再 `handleReply`：如果 DOM 一度给出
+  streaming=false 的半截文本（只有“已思考…”说明），它会被永久当作普通聊天，之后同一
+  节点补齐出的 JSON 再也不会看。该竞态未能在 100ms 采样的普通回答上复现（那次按钮的
+  generating selector 从流式到完成没有假 false）；证据是状态+步数的组合路径。
+- 修复：新增 `s.chatAcks`（id → 当时文本）。普通聊天确认后不再把该 id 永久加入 `seen`，
+  而是 let `chatAcks` 记住当时文本；同一 id 的文本变化后重新解析。非 chat 结果（tool/
+  final/invalid）才加入 seen。`captureBaseline`/`resetConversationState` 清空。
+  新单测 A-43：先给“我先读一下页面。”，再给同一 id 补 json 代码块，应执行 read_page；
+  在 `git show HEAD:src/main/ai_agent.js` 上该测试超时失败（PRE_FIX_EXIT=1），补丁后通过。
+- `npm test`：162 files / 2746 passed（`/tmp/bface-chat-reparse-tests.log`，EXIT 0）。
+  还需 commit / 构建安装 / 实机验证并清理测试 tab7。
