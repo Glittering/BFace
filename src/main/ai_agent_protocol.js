@@ -421,6 +421,69 @@ function parseDsmlToolCalls(text) {
   return found;
 }
 
+function dsmlAttr(attrs, name) {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+  const match = re.exec(attrs);
+  return match ? (match[1] !== undefined ? match[1] : match[2]) : null;
+}
+
+/**
+ * DeepSeek V4 的 DSML：块是 <｜DSML｜tool_calls> / <｜DSML｜calls>，内部是
+ * <｜DSML｜invoke name="shell"> + <｜DSML｜parameter name="command" string="true">。
+ * 网关重解码 special token 时还会产生双竖线和 `calls` 的 mangled 形式；
+ * 这里和旧 V3.2 的 `<｜tool▁calls▁begin｜>` 分开解析，两种都归一成同一种 action。
+ */
+function parseDsmlV4ToolCalls(text) {
+  const source = String(text == null ? '' : text);
+  if (!/DSML/i.test(source)) return [];
+  const marker = '[|｜]{1,2}\\s*DSML\\s*[|｜]{1,2}\\s*';
+  const blockName = '(?:tool_calls|function_calls|calls)';
+  const blockRe = new RegExp(`(<${marker}${blockName}\\s*>)([\\s\\S]*?)</${marker}${blockName}\\s*>`, 'giu');
+  const invokeRe = new RegExp(`<${marker}invoke\\b([^>]*)>`, 'giu');
+  const parameterRe = new RegExp(`<${marker}parameter\\b([^>]*)>([\\s\\S]*?)</${marker}parameter\\s*>`, 'giu');
+  const found = [];
+  for (const block of source.matchAll(blockRe)) {
+    const body = block[2];
+    const bodyStart = block.index + block[1].length;
+    const invokes = [...body.matchAll(invokeRe)];
+    if (!invokes.length) {
+      found.push({ start: block.index, parsed: { ok: false, error: 'invalid_json' } });
+      continue;
+    }
+    for (let i = 0; i < invokes.length; i++) {
+      const invoke = invokes[i];
+      const start = bodyStart + invoke.index;
+      const sectionEnd = i + 1 < invokes.length ? invokes[i + 1].index : body.length;
+      const section = body.slice(invoke.index + invoke[0].length, sectionEnd);
+      const name = dsmlAttr(invoke[1], 'name');
+      if (!name) {
+        found.push({ start, parsed: { ok: false, error: 'invalid_json' } });
+        continue;
+      }
+      const args = {};
+      let bad = null;
+      for (const param of section.matchAll(parameterRe)) {
+        const key = dsmlAttr(param[1], 'name');
+        if (!key) {
+          bad = { ok: false, error: 'invalid_json', detail: 'missing parameter name' };
+          break;
+        }
+        let value = param[2];
+        if (dsmlAttr(param[1], 'string') === 'false') {
+          try { value = JSON.parse(String(value).trim()); }
+          catch (e) {
+            bad = { ok: false, error: 'invalid_json', detail: String((e && e.message) || e) };
+            break;
+          }
+        }
+        args[key] = value;
+      }
+      found.push({ start, parsed: bad || parseNamedToolCall(name, args) });
+    }
+  }
+  return found;
+}
+
 /**
  * 真正常驻的会话里，普通聊天也要能继续。“说明文字 + JSON/DSML 工具调用”
  * 和代码围栏里的调用都要能识别；从全部候选里取最后一个合法的工具调用。
@@ -436,6 +499,7 @@ export function parseListenableReply(text) {
     }
   }
   candidates.push(...parseDsmlToolCalls(source));
+  candidates.push(...parseDsmlV4ToolCalls(source));
   if (candidates.length) {
     candidates.sort((a, b) => a.start - b.start);
     const valid = candidates.filter((candidate) => candidate.parsed.ok);
