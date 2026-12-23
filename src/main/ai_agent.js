@@ -1,5 +1,6 @@
 // main/ai_agent.js — persistent Web AI sessions (one state machine per chat tab).
 import aiProviders from '../shared/ai_providers.cjs';
+import sendPacingLib from '../shared/ai_pacing.cjs';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { sendAiPrompt } from './ai_ask.js';
@@ -65,6 +66,15 @@ export function createAiAgentRuntime(options = {}) {
     : Math.max(0, Number(options.baselineSettleMs) || 0);
   const recentActiveTabs = Array.isArray(options.recentActiveTabs) ? options.recentActiveTabs : [];
   const sessions = new Map();
+  const settingsStore = options.agentSettings || null;
+  let sendPacing = { interval: 0, jitter: 0 };
+  if (settingsStore && typeof settingsStore.getSendPacing === 'function') {
+    try {
+      const stored = sendPacingLib.normalizeSendPacing(settingsStore.getSendPacing());
+      if (stored.ok) sendPacing = stored.value;
+    } catch (_) { /* 坏设置按关闭处理 */ }
+  }
+  const random = typeof options.random === 'function' ? options.random : Math.random;
 
   function live(tabId) {
     return liveWebContents(pageManager, tabId);
@@ -160,6 +170,9 @@ export function createAiAgentRuntime(options = {}) {
       target: target ? { id: target.id, title: target.title, url: target.url } : null,
       targetCount: count,
       error: s ? (s.lastError || '') : '',
+      sendInterval: sendPacing.interval,
+      sendJitter: sendPacing.jitter,
+      pacingError: s ? (s.pacingError || '') : '',
     };
   }
 
@@ -205,6 +218,7 @@ export function createAiAgentRuntime(options = {}) {
       computerEnabled: false,
       computer: null,
       shellAbort: null,
+      pacingError: '',
       jsonRetryPending: false,
       busy: false,
       epoch: 0,
@@ -266,12 +280,35 @@ export function createAiAgentRuntime(options = {}) {
     if (Array.isArray(ids)) for (const id of ids) if (id) s.knownMessageIds.add(id);
   }
 
+  // 最长等待可达 1 小时。切成小段等待，停止/重启监听时旧循环最多 250ms 就能退出，
+  // 不会一直占着 s.loop，导致重新开始监听卡在旧计时器上。
+  async function waitPacing(s, epoch, ms) {
+    let remaining = ms;
+    while (remaining > 0) {
+      if (!currentEpoch(s, epoch)) return false;
+      const step = Math.min(remaining, 250);
+      await wait(step);
+      remaining -= step;
+    }
+    return currentEpoch(s, epoch);
+  }
+
   async function deliverPrompt(s, epoch, text, statusAfter) {
     const keyBefore = s.lastChatKey;
     s.busy = true;
     s.lastError = '';
     s.statusText = statusAfter || '正在发送…';
     pushState(s.tabId);
+    if (sendPacing.interval > 0) {
+      const delayMs = sendPacingLib.sampleSendDelayMs(sendPacing, random);
+      if (delayMs > 0) {
+        s.statusText = '等待发送间隔 · ' + (delayMs / 1000).toFixed(2) + ' 秒后发送…';
+        pushState(s.tabId);
+        if (!await waitPacing(s, epoch, delayMs)) return { ok: false, error: 'cancelled' };
+        s.statusText = statusAfter || '正在发送…';
+        pushState(s.tabId);
+      }
+    }
     let result;
     try {
       result = await sendPrompt({
@@ -1014,6 +1051,31 @@ export function createAiAgentRuntime(options = {}) {
     return { ok: true };
   }
 
+  function updateSendPacing(tabId, payload) {
+    const provider = providerForTab(tabId);
+    if (!provider) return { ok: false, error: 'not_agent_chat' };
+    const s = ensureSession(tabId, provider);
+    const normalized = sendPacingLib.normalizeSendPacing(payload);
+    if (!normalized.ok) {
+      s.pacingError = {
+        invalid_interval: '发送间隔需为 0–3600 秒，最多两位小数',
+        invalid_jitter: '随机值需为 0–3600 秒，最多两位小数',
+        jitter_exceeds_interval: '随机值不能大于发送间隔',
+      }[normalized.error] || '发送间隔无效';
+      pushState(tabId);
+      return { ok: false, error: normalized.error };
+    }
+    sendPacing = normalized.value;
+    if (settingsStore && typeof settingsStore.setSendPacing === 'function') {
+      try { settingsStore.setSendPacing(sendPacing); } catch (_) { /* 写盘失败保留内存态 */ }
+    }
+    for (const session of sessions.values()) {
+      session.pacingError = '';
+      pushState(session.tabId);
+    }
+    return { ok: true };
+  }
+
   function handleUi(tabId, payload) {
     const action = payload && typeof payload === 'object' ? String(payload.action || '') : String(payload || '');
     if (tabId === null || tabId === undefined) return { ok: false, error: 'not_a_tab' };
@@ -1035,6 +1097,7 @@ export function createAiAgentRuntime(options = {}) {
     if (action === 'system_off') return setSystemEnabled(tabId, false);
     if (action === 'computer_on') return setComputerEnabled(tabId, true);
     if (action === 'computer_off') return setComputerEnabled(tabId, false);
+    if (action === 'set_pacing') return updateSendPacing(tabId, payload);
     return { ok: false, error: 'unknown_action' };
   }
 

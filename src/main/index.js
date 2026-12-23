@@ -27,6 +27,7 @@ import bookmarksUtil from '../shared/bookmarks.cjs';
 import { createBookmarkStore } from './bookmark_store.js';
 import aiProviders from '../shared/ai_providers.cjs';
 import { createAiStore } from './ai_store.js';
+import { createAiAgentSettingsStore } from './ai_agent_settings.js';
 import { createThemeStore } from './theme_store.js';
 import { askAi } from './ai_ask.js';
 import { parseWatchdogTargets, isWatchdogEnabled, decideWatchdogAction, pruneRestartLog, WATCHDOG_FAIL_LIMIT } from '../shared/watchdog.js';
@@ -1458,6 +1459,7 @@ let fsHideTimer = null;
 let bookmarkStore = null;
 let lastBookmarksSig = '';
 let aiStore = null;
+let aiAgentSettings = null;
 let aiAskRun = 0;
 // 地址栏 AI 请求与页内常驻会话是两套生命周期：AI ask 的全局 run 号不能取消
 // 豆包页里 user 主动开的监听。这里只记录最近激活的 tab，给会话选“操作页”用。
@@ -1736,6 +1738,7 @@ function createWindow() {
   bookmarkStore = createBookmarkStore(path.join(config.userDataDir, 'bookmarks.json'));
   lastBookmarksSig = '';
   aiStore = createAiStore(path.join(config.userDataDir, 'ai_default.json'));
+  aiAgentSettings = createAiAgentSettingsStore(path.join(config.userDataDir, 'ai_agent_settings.json'));
   // 进度明细只推给下载管理页；工具栏徽标只在活动任务数量变化时刷新。
   let activeDownloadCount = pageManager.downloadMonitor.activeCount();
   pageManager.onDownloadChange = (change) => {
@@ -2423,6 +2426,7 @@ function createWindow() {
         aiAgentRuntime = createAiAgentRuntime({
           pageManager,
           recentActiveTabs,
+          agentSettings: aiAgentSettings,
           notify: (msg) => {
             notifyTabBar('', msg);
             showToast({ title: 'BFace 监听', desc: msg });
