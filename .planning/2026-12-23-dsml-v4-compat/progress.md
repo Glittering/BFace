@@ -20,3 +20,18 @@
 - 尚未发版（未改 GitHub Release / npm；仅本地 DMG 更新安装）。
 - 10:00 用户问“提示词也优化了吧？”（m11882）。重写 `buildAgentPrompt`：3086→2295 字，只留 `{"tool":"工具名","args":{...}}` 的 json 代码块这个 canonical 形状；提醒不要输出 DSML/XML 或平台 tool_calls；同步改 retry / tool-result 文案。A-1 更新并断言 `<2500`，全量 162 files / 2743 passed（`/tmp/bface-prompt-tests.log`）。
 - 10:02 重新构建安装同一版本的 DMG（143.4 MB，verify 136 个 src 文件一致）；重启后恢复 3 个页签（tab2 ChatGPT 等待目标 / tab3 DeepSeek 等待用户说明目标，active / tab4 GitHub Copilot task），全部 ready，标题 URL 与重启前一致。
+
+## 10:43 — V4 `args` JSON 单参数包又漏了
+
+- 用户贴出 `act` / `js` 两条被漏的 DSML（m12494）。在 tab3 的 `.ds-message` 上实测，
+  最新的 `js` 回复长度 351，`parseListenableReply` 得到 `invalid / empty_js`。
+- 两种写法：`<parameter name="args" string="true">{"action":"click","target":"e:button-236"}</…>`
+  和 `<parameter name="args" string="true">{"js":"…"}</…>`。旧解析器把 `args` 当作
+  普通参数，`args.js` 取不到 → `empty_js`。属 V4 DSML 参数封装形状的缺口。
+- 加 `unwrapDsmlArgs`，识别单参数 `args`/`arguments` 的整包 JSON 对象，再走
+  `parseNamedToolCall`；平铺参数不变。A-2h 增加两个真实失败形态；实机原文现在解析为
+  `evaluate`，`js` 原文完整。`npm test` 162 files / 2745 passed
+  （`/tmp/bface-dsml-args-tests.log`，EXIT 0）。
+- 实机截图现为 `监听中`，整段 DSML 留在回复里、未被消费。已存档 6 个页签
+  `/tmp/bface-dsml-args-tabs-before.json`（2 ChatGPT 、3 DeepSeek active、4/5 阿里云、6 GitHub），
+  下一步：提交、构建/安装、恢复页签并实测。

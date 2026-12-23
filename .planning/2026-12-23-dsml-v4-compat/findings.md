@@ -66,3 +66,21 @@
 - `buildToolResultMessage`、`buildInvalidJsonRetryMessage` 的提醒同步改成同一标准形状，不再提 OpenAI/Anthropic 备选。
 - 解析器仍兼容其余格式；只是不再把它们写进提示词。
 - `tests/test_ai_agent.js` A-1 更新并加入 `prompt.length < 2500` 与 retry message 断言。全量 `npm test`：162 files / 2743 tests passed。
+
+## 补：V4 `args` 单参数包 JSON 的形式（m12494）
+
+- 用户又贴出两条被漏掉的 DSML：`invoke name="act"` / `invoke name="js"`，参数不是
+  直接平铺（`query`、`command`……），而是单个
+  `<parameter name="args" string="true">{"action":"click","target":"e:button-236"}</...>`。
+- 复现：`parseListenableReply` 对原始回复返回 `{kind:'invalid',error:'empty_js'}`。
+  根因：`parseDsmlV4ToolCalls` 把 `args` 当成普通参数名，结果是
+  `{args:'{"js":"..."}'}`；`parseNamedToolCall('js', …)` 取不到 `args.js`。
+  这个形状是“一个名为 args 的 string 参数承载整包 JSON”，不是工具本身的参数名。
+- 修复：新增 `unwrapDsmlArgs(args)`。当 V4 这次调用只有一个参数、且名字是
+  `args`/`arguments` 时，把字符串 JSON.parse（或已是对象则直接用）；解析失败报
+  `invalid_json`/`invalid_args`。`parseDsmlV4ToolCalls` 在 `parseNamedToolCall`
+  前调用它。直接平铺的旧写法（`query`/`command` 等）不受影响。
+- 回归：A-2h 增加 `js` 的 `args string="true"` 与 `act` 的 `args string="true"`
+  两种真实失败形态。用实机最后一条 DSML 原文验证，解析成
+  `{kind:'tool',action:{type:'tool',name:'evaluate',args:{js:"(()=>{…})()"}}}`。
+- 全量 `npm test`：162 files / 2745 tests passed（`/tmp/bface-dsml-args-tests.log`）。

@@ -18,3 +18,9 @@
 
 - 不改提示词，不新增工具。
 - 不发布新版本，不改 UI。
+
+## 第二轮（m12494）
+
+1. 复现实机 351 字 V4 DSML → `invalid / empty_js`。
+2. 支持 `args`/`arguments` 单参数 JSON 包（`string="true"`）；直铺参数保持。
+3. A-2h 加 act/js 两个 args 包 shape；全量测试；提交、构建、安装、恢复页签。
