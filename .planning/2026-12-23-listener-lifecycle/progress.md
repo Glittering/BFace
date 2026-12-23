@@ -43,3 +43,18 @@
     开始监听 again: `监听中 · 等你发消息`, `再次注入`, and still only 2 messages.
     Screenshots `...-stopped.png` / `...-restarted.png`.
 - Cleanup: closed test tab7, set DeepSeek tab3 active, reloaded ChatGPT tab2.
+
+## 10:29 follow-up: last JSON on the user's conversation
+
+- User pointed at `chat.deepseek.com/a/chat/s/4e1756c1-…`; 4 `.ds-message` nodes:
+  step-9 get_tree result → act click → step-10 act result → assistant JSON
+  `{"tool":"get_tree","args":{}}` (text includes the usual “已思考…json 复制 下载” wrapper).
+- Current `parseListenableReply` returns `{kind:'tool', action:{type:'tool', name:'get_tree', args:{query:''}}}`
+  for the exact innerText — the parser is not the problem.
+- Screenshot `/tmp/bface-dsml-json-last.png` (10:28:47Z) shows widget **未监听**.
+  Log: pid53135 shut down cleanly at 02:25:14Z (our `install_app --force`), pid63927
+  booted 02:25:20Z; sessions are in-memory, so the listener did not survive the
+  reinstall. The restored page therefore never saw this already-existing reply.
+- To continue from this reply: 开始监听 → 注入提示词 again (the old JSON becomes
+  baseline; a fresh prompt is needed). No code change; this was caused by the
+  reinstall interrupting an active session, not by JSON parsing.

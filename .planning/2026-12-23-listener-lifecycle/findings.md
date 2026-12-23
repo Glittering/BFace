@@ -55,3 +55,15 @@ User: “开始监听的时候会自动注入，我感觉这个设计有点问�
 - New A-42: DeepSeek-style sign_in detour on same origin → `injected` & listening stay
   true, no 切换 status; return to same chat and reply with DSML final → consumed.
 - `tests/test_ai_agent.js` now 50 pass; full test/install validation pending.
+
+## Addendum 10:29 — unhandled JSON was a reinstall casualty
+
+- Exact text from the user's last `.ds-message`:
+  `已思考（用时 1 秒）\n\nLook at the dialog fields.\n\njson\n复制\n下载\n{"tool":"get_tree","args":{}}`.
+  `parseListenableReply` parses it to tool `get_tree` with `args.query === ''`; no parser bug.
+- At the time the app panel showed `未监听` (screenshot `/tmp/bface-dsml-json-last.png`).
+  `error.jsonl`: old pid 53135 shutdown 02:25:14Z (install), new pid 63927 boot
+  02:25:20Z. Listener session state is memory-only; a reinstall/restart discards it.
+  After restoring tabs, the user's conversation page was loaded without a listener.
+- Consequence for continuation: currently it can only be resumed by 开始监听 →
+  注入提示词 (or a future persistence feature); the existing JSON will be baseline.
