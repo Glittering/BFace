@@ -8,7 +8,13 @@
 - 09:44 聚焦 A-2h 通过；`npm test` 162 files / 2743 tests 全绿，退出码 0。
 - 09:45 写 `.planning/2026-12-23-dsml-v4-compat/{findings,progress,task_plan}.md`，准备提交。
 
+- 09:46 提交 `32e4cdd fix(web-ai): 支持 DeepSeek V4 DSML 工具调用`，并回复根因。
+- 09:55 用户同意 DMG 更新安装，要求重启后回复当前打开的各个页面。先存 `/tmp/bface-tabs-before-dsml-rebuild.json`：3 个 human 标签（ChatGPT `/c/6b2a...` 标题“等待目标”；DeepSeek `/a/chat/s/4e17...` 标题“等待用户说明目标 - DeepSeek”，原 active；GitHub Copilot task 63577...）。
+- 09:56 构建 `dist/BFace-3.5.2-arm64.dmg`（143.4 MB）；verify_build 通过（asar 内 136 个 src 文件逐字节一致）；`install_app.cjs --force` 安装并重启成功。
+- 重启后启动只剩 tab1 空白页；按存档重建 3 个页签为 tab2/3/4（映射见 `/tmp/bface-dsml-restored-tabs.json`），关闭 tab1，激活 tab3（DeepSeek）。三个页全部 ready，标题与 URL 与重建前一致。
+
 ## 当前状态
 
-- 修改（未提交）：`src/main/ai_agent_protocol.js`、`tests/test_ai_agent.js`、`.planning/2026-12-23-dsml-v4-compat/`。
-- 未打 DMG，未安装，未发布；用户尚未收到根因回复。
+- 已提交、已构建并已安装到 `/Applications/BFace.app`（3.5.2）。
+- 当前 open tabs：2 ChatGPT（等待目标）、3 DeepSeek（等待用户说明目标 - DeepSeek，active）、4 GitHub Copilot task。
+- 尚未发版（未改 GitHub Release / npm；仅本地 DMG 更新安装）。
