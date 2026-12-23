@@ -25,4 +25,8 @@
 
 - `npm test`：163 files / 2755 tests passed（`/tmp/bface-pacing-tests.log`）。
 - 新增 `tests/test_ai_pacing.js`（3），`A-45/A-46`，`UI-7b`。
-- 待办：实机验证面板尺寸/保存/随机等待、build/install、恢复标签、记录并提交。
+- `dist/BFace-3.5.2-arm64.dmg` 构建 + verify + install 完成，恢复 10 个标签。
+- 实机面板验证（已安装的 3.5.2）：输入 5 / 随机 1 并保存后，提示变成
+  「每次发送前 4.00–6.00 秒随机」；`~/.ai-browser/ai_agent_settings.json`
+  写入 `sendInterval:5, sendJitter:1`。随后用同一 UI 路径恢复为 0 / 0 并确认落盘。
+- 未在真实会话里发消息跑一次 4–6 秒延迟；随机等待/取消由 A-45/A-46 单测覆盖。

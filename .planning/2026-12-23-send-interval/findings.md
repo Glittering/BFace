@@ -39,3 +39,8 @@
 - 等待被切成 ≤250ms 片段，停止/重启后旧 epoch 的循环会尽快退出。
 - 测试：pacing 3；agent 54（A-45 4000/6000ms、A-46 3600s 等待中停止重开）；
   UI 22（UI-7b）；全套 163 files / 2755。
+- 实机验证注意：控件在 closed shadow root 内，`ui.evaluate` 读不到 shadowRoot，
+  `ui.get_tree` 也不包含这些节点。点击 panel 必须用宿主元素的 data-ai-id +
+  屏幕坐标（OCR 的 y 轴以底边为原点）；输入时先 CDP 点击字段，再用
+  `document.execCommand('selectAll')` / `insertText` 写入 shadow 内的焦点输入框。
+  保存点击后主进程状态回推，提示更新为 4.00–6.00 秒随机，设置文件已写入。
