@@ -67,7 +67,7 @@ export function createAiAgentRuntime(options = {}) {
   const recentActiveTabs = Array.isArray(options.recentActiveTabs) ? options.recentActiveTabs : [];
   const sessions = new Map();
   const settingsStore = options.agentSettings || null;
-  let sendPacing = { interval: 0, jitter: 0 };
+  let sendPacing = { min: 0, max: 0 };
   if (settingsStore && typeof settingsStore.getSendPacing === 'function') {
     try {
       const stored = sendPacingLib.normalizeSendPacing(settingsStore.getSendPacing());
@@ -170,8 +170,8 @@ export function createAiAgentRuntime(options = {}) {
       target: target ? { id: target.id, title: target.title, url: target.url } : null,
       targetCount: count,
       error: s ? (s.lastError || '') : '',
-      sendInterval: sendPacing.interval,
-      sendJitter: sendPacing.jitter,
+      sendMin: sendPacing.min,
+      sendMax: sendPacing.max,
       pacingError: s ? (s.pacingError || '') : '',
     };
   }
@@ -299,7 +299,7 @@ export function createAiAgentRuntime(options = {}) {
     s.lastError = '';
     s.statusText = statusAfter || '正在发送…';
     pushState(s.tabId);
-    if (sendPacing.interval > 0) {
+    if (sendPacing.max > 0) {
       const delayMs = sendPacingLib.sampleSendDelayMs(sendPacing, random);
       if (delayMs > 0) {
         s.statusText = '等待发送间隔 · ' + (delayMs / 1000).toFixed(2) + ' 秒后发送…';
@@ -1058,9 +1058,9 @@ export function createAiAgentRuntime(options = {}) {
     const normalized = sendPacingLib.normalizeSendPacing(payload);
     if (!normalized.ok) {
       s.pacingError = {
-        invalid_interval: '发送间隔需为 0–3600 秒，最多两位小数',
-        invalid_jitter: '随机值需为 0–3600 秒，最多两位小数',
-        jitter_exceeds_interval: '随机值不能大于发送间隔',
+        invalid_min: '最小间隔需为 0–3600 秒，最多两位小数',
+        invalid_max: '最大间隔需为 0–3600 秒，最多两位小数',
+        min_exceeds_max: '最小间隔不能大于最大间隔',
       }[normalized.error] || '发送间隔无效';
       pushState(tabId);
       return { ok: false, error: normalized.error };

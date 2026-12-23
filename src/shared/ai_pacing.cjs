@@ -1,7 +1,7 @@
 'use strict';
 
-// 自动发送前的降速间隔。所有计算都以 0.01 秒为单位，避免 5 ± 1 时出现
-// 4.999999999 之类的浮点尾巴；界面和主进程共用这一份校验。
+// 自动发送前的降速间隔。用户填的是最小/最大两个端点，所有计算都以
+// 0.01 秒为单位，避免浮点尾巴；界面和主进程共用这一份校验。
 const MAX_SEND_INTERVAL_SECONDS = 3600;
 
 function secondsToCents(value) {
@@ -14,22 +14,21 @@ function secondsToCents(value) {
 
 function normalizeSendPacing(input) {
   const value = input && typeof input === 'object' ? input : {};
-  const interval = secondsToCents(value.interval);
-  if (interval === null) return { ok: false, error: 'invalid_interval' };
-  const jitter = secondsToCents(value.jitter);
-  if (jitter === null) return { ok: false, error: 'invalid_jitter' };
-  if (jitter > interval) return { ok: false, error: 'jitter_exceeds_interval' };
-  return { ok: true, value: { interval: interval / 100, jitter: jitter / 100 } };
+  const min = secondsToCents(value.min);
+  if (min === null) return { ok: false, error: 'invalid_min' };
+  const max = secondsToCents(value.max);
+  if (max === null) return { ok: false, error: 'invalid_max' };
+  if (min > max) return { ok: false, error: 'min_exceeds_max' };
+  return { ok: true, value: { min: min / 100, max: max / 100 } };
 }
 
-/** 每次发送前抽一个值：interval ± jitter，精确到 0.01 秒，端点可取到。 */
+/** 每次发送前在 [min, max] 里等概率取一个整数分，包含两端。 */
 function sampleSendDelayMs(pacing, random = Math.random) {
-  const base = secondsToCents(pacing && pacing.interval) ?? 0;
-  const jitter = secondsToCents(pacing && pacing.jitter) ?? 0;
-  if (!base) return 0;
-  const low = Math.max(0, base - jitter);
-  const high = base + jitter;
-  const span = high - low + 1;
+  const min = secondsToCents(pacing && pacing.min) ?? 0;
+  const max = secondsToCents(pacing && pacing.max) ?? 0;
+  if (!max) return 0;
+  const low = Math.min(min, max);
+  const span = max - low + 1;
   let r = Number(typeof random === 'function' ? random() : 0);
   if (!Number.isFinite(r)) r = 0;
   r = Math.max(0, Math.min(1, r));
