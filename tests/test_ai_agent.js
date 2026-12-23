@@ -326,6 +326,8 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
+    expect(prompt).toContain('没有总步数上限');
+    expect(prompt).toContain('不要自行设停');
     expect(prompt).toContain('用 Markdown 的 json 代码块输出一个标准工具调用');
     expect(prompt).toContain('{"tool":"工具名","args":{...}}');
     expect(prompt).toContain('不要输出 DSML/XML 标签或平台自带的 tool_calls');
@@ -1320,6 +1322,7 @@ describe('常驻会话状态机', () => {
     expect(JSON.parse(normal)).toEqual({ ok: true, value: 1 });
     const shown = buildToolResultMessage(1, 'read_page', { ok: true, value: 1 });
     expect(shown).toContain('```json\n{\n  "ok": true,\n  "value": 1\n}\n```');
+    expect(shown).toContain('本会话没有总步数上限');
 
     const huge = serializeToolResult({ ok: true, stdout: 'x'.repeat(30000), stderr: '' });
     expect(huge.length).toBeLessThanOrEqual(18000);
