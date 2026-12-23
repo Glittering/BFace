@@ -1,0 +1,57 @@
+# Findings
+
+## Live report (m11972, 2026-12-23 10:13）
+
+User: “开始监听的时候会自动注入，我感觉这个设计有点问题。有时候中途关一下就乱套了。
+输入是手动的，开始就是开始这样呢？” and “怎么又不认DSML了！”
+
+## DSML is parseable; the listener lost the conversation anchor
+
+- Screenshot `/tmp/bface-dsml-panel.png` (m12094, 2528x1396) shows the DeepSeek tab
+  `/a/chat/s/4e1756c1-…`, chip 监听中, panel status **已切换对话 · 请再次注入提示词**,
+  已处理 3 步. The last assistant message is raw text ending in
+  `</｜｜DSML｜｜ parameter>…</｜｜DSML｜｜ calls>` (the user pasted one).
+- `lastInnerText` is 727 chars, saved `/tmp/bface-last-dsml-text.txt`;
+  `parseListenableReply(lastText)` returns `{kind:'final', action:{type:'final', text: ...}}`.
+  The DSML V4 parser added earlier this morning is not the failure. (m12095–m12100)
+- BFace DOM log at 02:14:32Z: DeepSeek tab3 moved `https://chat.deepseek.com/a/chat/s/4e…`
+  → `https://chat.deepseek.com/sign_in`. Recent calls were 风控墙 (发送验证码); the page
+  later came back to the same chat. Because the chat URL key vanished during `/sign_in`,
+  `handleSpaConversationChange` took the `!key` branch, called `resetConversationState`
+  (clears `seen` / `knownMessageIds` / `injected`, creates new `conversationTag`) and
+  then baselined the old reply. The DSML message became history, never a new reply.
+- Worst part: this was partly caused by the auto-inject listener prompt triggering the
+  risk check and the auto-state change resetting the session without the user asking.
+
+## Coupled controls (source read)
+
+- `src/main/ai_agent.js:899-921` (before fix): `startListening` sets
+  `pendingInject=true`, status `准备注入提示词…` when `!s.injected && !s.pendingInject`.
+- `injectPrompt` (before fix): if `!s.listening`, set listening=true, baseline=true,
+  epoch++, busy=false, then pendingInject. So clicking 注入 also silently starts listening.
+- This makes one action do two things and makes the UI hint “注入后会自动开始监听” true;
+  it also makes stop/restart interactions non-obvious.
+
+## Fix
+
+- `startListening`: no pending injection; toggles listening on. Initial status
+  `监听中 · 请手动注入提示词` when not injected.
+- `injectPrompt`: returns `{ok:false, error:'not_listening'}` and sets
+  `先点「开始监听」，再注入提示词` unless listening. After injecting, send only prompt.
+- In `ensureLoop`, after baseline, only a status left at `正在准备监听…` becomes
+  `监听中 · 等你发消息`; the non-injected state stays “请手动注入提示词”.
+- `handleSpaConversationChange`: when `chatKeyOf` is empty, if URL has the provider's
+  origin but is not a chat URL (sign-in/settings/risk wall), return true **without**
+  clearing `lastChatKey` or any state. Same chat key resumes with old anchors intact.
+  Other-site URLs still reset; root/new chat behavior is unchanged.
+
+## Tests
+
+- `tests/test_ai_agent.js`: harness helper `beginListening()` = start + inject for the
+  many existing “session is running” scenarios. Adapt A-7: inject after stop returns
+  `not_listening`, status says to start, no send; then `beginListening` re-sends.
+- New A-41: start alone → listening true, injected false, no send, status includes
+  请手动注入; manual inject sends.
+- New A-42: DeepSeek-style sign_in detour on same origin → `injected` & listening stay
+  true, no 切换 status; return to same chat and reply with DSML final → consumed.
+- `tests/test_ai_agent.js` now 50 pass; full test/install validation pending.

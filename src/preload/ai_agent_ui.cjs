@@ -278,7 +278,7 @@ const SHADOW_HTML = `
     <div class="status" data-role="status" role="status" aria-live="polite">未监听</div>
     <div class="meta">
       <span data-role="steps">尚未执行工具</span>
-      <span data-role="hint">注入后会自动开始监听</span>
+      <span data-role="hint">先开始监听，再手动注入提示词</span>
     </div>
     <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">操作双面：关闭</button>
     <button type="button" class="system-toggle" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">操作电脑：关闭</button>
@@ -494,7 +494,9 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.computerToggle.classList.toggle('is-on', !!state.computerEnabled);
     el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
     el.computerToggle.title = '操作电脑：允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
-    el.hint.textContent = state.listening ? '监听不会因一次任务完成而停止' : '注入后会自动开始监听';
+    el.hint.textContent = state.listening
+      ? (state.injected ? '监听不会因一次任务完成而停止' : '请手动注入提示词')
+      : '先开始监听，再手动注入提示词';
     if (!panelOpen) el.panel.style.left = '';
     refreshLayout();
   }

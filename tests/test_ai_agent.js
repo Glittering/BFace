@@ -260,6 +260,10 @@ function makeHarness() {
     autoReply,
     setMessageIds: (tabId, ids) => { messageIdsByTab.set(tabId, new Set(ids)); },
     setUserTexts: (tabId, texts) => { userTextsByTab.set(tabId, texts.slice()); },
+    beginListening: (tabId = chat) => {
+      runtime.startListening(tabId);
+      runtime.injectPrompt(tabId);
+    },
     state: (tabId = chat) => runtime.getState(tabId),
     failNextSends: (count, error = 'login_required') => { failNext = count; failure = error; },
     wc: (tabId) => tabs.get(tabId).webContents,
@@ -754,7 +758,7 @@ describe('常驻会话状态机', () => {
     h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
     h.autoReply(h.chat, '{"tool":"final","args":{"text":"本轮完成"}}');
 
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.toolCalls.length === 1, 'first tool');
     await until(() => h.state().status.includes('final'), 'final status');
 
@@ -777,7 +781,7 @@ describe('常驻会话状态机', () => {
     for (let i = 0; i < 10; i++) h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
     h.autoReply(h.chat, '{"tool":"final","args":{"text":"done"}}');
 
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.toolCalls.length === 10, 'ten tool calls');
     await until(() => h.state().status.includes('final'), 'post-ten final');
 
@@ -789,7 +793,7 @@ describe('常驻会话状态机', () => {
 
   it('A-5 发完提示词后没有回复也不超时退出；稍后到达的新回复仍处理', async () => {
     const h = makeHarness();
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'injection sent');
     await wait(25);
     expect(h.state().listening).toBe(true);
@@ -804,7 +808,7 @@ describe('常驻会话状态机', () => {
   it('A-6 普通聊天不触发工具也不发纠错；只有新工具调用才被消费一次', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '你好，我已经在听。');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'injection sent');
     h.reply(h.chat, '你好，我已经在听。', { id: 'chat-1' });
     h.reply(h.chat, '今天聊点别的也行。', { id: 'chat-2' });
@@ -821,10 +825,10 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-7 停止监听后不再执行；再次注入相同提示词会重新发送', async () => {
+  it('A-7 停止监听后注入会要求先开始监听；再次开始并注入相同提示词会重新发送', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '{"tool":"final","args":{"text":"第一轮"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.state().status.includes('final'), 'first final');
     expect(h.sent).toHaveLength(1);
 
@@ -836,7 +840,13 @@ describe('常驻会话状态机', () => {
     const before = h.sent.length;
 
     h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
-    h.runtime.injectPrompt(h.chat);
+    const injectRes = h.runtime.injectPrompt(h.chat);
+    expect(injectRes).toEqual({ ok: false, error: 'not_listening' });
+    await wait(10);
+    expect(h.state().listening).toBe(false);
+    expect(h.state().status).toContain('开始监听');
+    expect(h.sent.length).toBe(before);
+    h.beginListening(h.chat);
     await until(() => h.toolCalls.length === 1, 'tool after re-inject');
     expect(h.state().listening).toBe(true);
     expect(h.sent.length).toBe(before + 2);
@@ -847,7 +857,7 @@ describe('常驻会话状态机', () => {
   it('A-8 一次登录/发送失败只记错误、不丢会话；登录后再次注入可继续', async () => {
     const h = makeHarness();
     h.failNextSends(1, 'login_required');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.state().error === 'login_required', 'login error');
     expect(h.state().listening).toBe(true);
     expect(h.notes.join(' ')).toContain('需要先登录');
@@ -863,7 +873,7 @@ describe('常驻会话状态机', () => {
     const h = makeHarness();
     const gpt = h.addTab('https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da', 'ChatGPT');
     h.failNextSends(1, 'login_required');
-    h.runtime.startListening(gpt);
+    h.beginListening(gpt);
     await until(() => h.state(gpt).error === 'login_required', 'chatgpt login error');
     expect(h.state(gpt).listening).toBe(true);
     expect(h.notes.join(' ')).toContain('ChatGPT');
@@ -877,8 +887,8 @@ describe('常驻会话状态机', () => {
     h.autoReply(h.chat, '{"tool":"read_page","args":{}}');
     h.autoReply(otherChat, '{"tool":"read_page","args":{}}');
 
-    h.runtime.startListening(h.chat);
-    h.runtime.startListening(otherChat);
+    h.beginListening(h.chat);
+    h.beginListening(otherChat);
     await until(() => h.toolCalls.length === 2, 'both tabs picked up');
     h.runtime.stopListening(h.chat);
     h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'stopped-tab' });
@@ -894,7 +904,7 @@ describe('常驻会话状态机', () => {
   it('A-12 /chat（无尾斜杠）可开始监听，local_… 规范化不算切换；旧消息锚点消失才重置', async () => {
     const h = makeHarness();
     h.wc(h.chat)._setURL('https://www.doubao.com/chat');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
 
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/local_temp_1');
@@ -917,7 +927,7 @@ describe('常驻会话状态机', () => {
 
   it('A-13 导航加载期间不拿旧 DOM 判切换；切到旧记录后旧工具调用只入基线，不执行', async () => {
     const h = makeHarness();
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
 
     // A full navigation to an old record whose last message was an unanswered
@@ -948,19 +958,19 @@ describe('常驻会话状态机', () => {
     const privateTarget = h.addTab('https://private.test/', '私密页', 'private:1');
     const privateChat = h.addTab('https://www.doubao.com/chat/private-a', '豆包私密', 'private:1');
 
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'normal prompt');
     expect(h.state().target.id).toBe(h.target);
     h.runtime.stopListening(h.chat);
 
-    h.runtime.startListening(privateChat);
+    h.beginListening(privateChat);
     await until(() => h.sent.some((x) => x.tabId === privateChat), 'private prompt');
     expect(h.state(privateChat).target.id).toBe(privateTarget);
     expect(h.state(privateChat).targetCount).toBe(1);
 
     const h2 = makeHarness();
     h2.setGroup(h2.target, 'private:1'); // 只有别的组有可操作页
-    h2.runtime.startListening(h2.chat);
+    h2.beginListening(h2.chat);
     await until(() => h2.sent.length === 1, 'human prompt');
     expect(h2.state().target).toBeNull();
     expect(h2.state().targetCount).toBe(0);
@@ -971,7 +981,7 @@ describe('常驻会话状态机', () => {
   it('A-15 open_url 只在同组后台开新标签并设当前工作页；原页/activeTab 不变，可切换回来', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '{"tool":"open_url","args":{"url":"https://search.test/"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.state().target && h.state().target.id !== h.target, 'new current tab');
     const opened = h.state().target.id;
     expect(h.groupOf(opened)).toBe('human');
@@ -999,7 +1009,7 @@ describe('常驻会话状态机', () => {
     const other = h.addTab('https://other.test/', '另一页');
     h.addTab('https://private.test/', '别的组', 'private:1');
     const gpt = h.addTab('https://chatgpt.com/uc/6b29456b-7b88-83ea-8fd0-4537ecf559da', 'ChatGPT');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
 
     h.reply(h.chat, '{"tool":"list_tabs","args":{}}', { id: 'list-1' });
@@ -1027,7 +1037,7 @@ describe('常驻会话状态机', () => {
 
   it('A-17 close_tab 只关本会话 open_url 开的页；非 agent 页和用户眼前页都拒绝', async () => {
     const h = makeHarness();
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
 
     h.reply(h.chat, JSON.stringify({ tool: 'close_tab', args: { tab_id: h.target } }), { id: 'close-user' });
@@ -1054,7 +1064,7 @@ describe('常驻会话状态机', () => {
   it('A-18 说明+JSON 也能提取并执行工具调用，不会当作普通回复停住', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '我先帮你开第一个脑洞向的站点。\n{"tool":"open_url","args":{"url":"https://absurd.website/"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.state().target && h.state().target.url === 'https://absurd.website/', 'mixed-text open_url dispatched');
     expect(h.state().target.id).not.toBe(h.target);
     expect(h.sent.length).toBeGreaterThan(1);
@@ -1066,7 +1076,7 @@ describe('常驻会话状态机', () => {
     h.setGroup(h.chat, 'private:1');
     h.setGroup(h.target, 'human'); // 同组里没有可操作页
     h.autoReply(h.chat, '{"tool":"open_url","args":{"url":"https://absurd.website/"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     expect(h.state().target).toBeNull();
     await until(() => h.state().target && h.state().target.url === 'https://absurd.website/', 'private new tab');
     expect(h.state().target.id).not.toBe(h.target);
@@ -1082,7 +1092,7 @@ describe('常驻会话状态机', () => {
     h.autoReply(h.chat, '{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}');
     h.autoReply(h.chat, '{"tool":"js","args":{"js":"document.title"}}');
     h.autoReply(h.chat, '{"tool":"final","args":{"text":"网页操作完成"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.toolCalls.length === 4, 'all page tools dispatched');
     await until(() => h.state().status.includes('final'), 'final after page tools');
     expect(h.toolCalls.map((x) => x.action.name)).toEqual(['get_tree', 'act', 'fill', 'evaluate']);
@@ -1099,7 +1109,7 @@ describe('常驻会话状态机', () => {
     const h = makeHarness();
     expect(h.state().systemEnabled).toBe(false);
     h.autoReply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.some((x) => x.text.includes('system_disabled')), 'disabled shell result');
     expect(h.toolCalls).toHaveLength(0);
 
@@ -1132,7 +1142,7 @@ describe('常驻会话状态机', () => {
 
     h.autoReply(h.chat, badJson);
     h.autoReply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.toolCalls.length === 1, 'corrected shell dispatched');
 
     expect(h.sent).toHaveLength(3); // 注入 + 一次修正请求 + 工具结果回填
@@ -1151,7 +1161,7 @@ describe('常驻会话状态机', () => {
     const badJson = String.raw`{"tool":"shell","args":{"command":"find . \( -name x \)"}}`;
     h.autoReply(h.chat, badJson);
     h.autoReply(h.chat, badJson);
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.state().steps === 2 && h.state().error === 'invalid_json', 'second invalid handled');
     await wait(30);
     expect(h.sent).toHaveLength(2); // 只注入 + 一次修正请求；第二次不合法不再发
@@ -1163,7 +1173,7 @@ describe('常驻会话状态机', () => {
   it('A-26 合法 JSON 但语义错误（unknown_tool）不触发自动纠正', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '{"tool":"does_not_exist","args":{}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.state().error === 'unknown_tool', 'semantic invalid handled');
     await wait(30);
     expect(h.sent).toHaveLength(1);
@@ -1174,7 +1184,7 @@ describe('常驻会话状态机', () => {
   it('A-27 computer 默认关闭：返回 computer_disabled，且不启动电脑助手进程', async () => {
     const h = makeHarness();
     h.autoReply(h.chat, '{"tool":"computer","args":{"action":"list"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length >= 2 && h.sent.at(-1).text.includes('computer_disabled'), 'disabled computer');
     expect(h.computerCalls).toHaveLength(0);
     expect(h.state().computerEnabled).toBe(false);
@@ -1189,7 +1199,7 @@ describe('常驻会话状态机', () => {
     h.autoReply(h.chat, '{"tool":"computer","args":{"action":"tree","pid":123,"query":"保存"}}');
     h.autoReply(h.chat, '{"tool":"computer","args":{"action":"click","target":"e1"}}');
     h.autoReply(h.chat, '{"tool":"final","args":{"text":"done"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.computerCalls.filter((x) => !x.__close).length === 3, 'three computer calls');
     await until(() => h.state().status.includes('final'), 'final after computer');
     expect(h.computerCalls.filter((x) => !x.__close)).toEqual([
@@ -1212,7 +1222,7 @@ describe('常驻会话状态机', () => {
     fs.writeFileSync(file, Buffer.from([137, 80, 78, 71]));
     h.setComputerResult({ ok: true, file, width: 1280, height: 720, scale: 1 });
     h.autoReply(h.chat, '{"tool":"computer","args":{"action":"screenshot"}}');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.uploads.length === 1, 'screenshot upload');
     await until(() => h.state().status.includes('等待回复'), 'screenshot result sent');
     expect(h.uploads[0].target).toContain('upload-file-input');
@@ -1250,7 +1260,7 @@ describe('常驻会话状态机', () => {
     fs.writeFileSync(file, Buffer.from([137, 80, 78, 71]));
     h.setComputerResult({ ok: true, file, width: 1280, height: 720, scale: 1 });
     h.autoReply(qchat, '{"tool":"computer","args":{"action":"screenshot"}}');
-    h.runtime.startListening(qchat);
+    h.beginListening(qchat);
     await until(() => h.uploads.length === 1, 'qwen screenshot upload');
     await until(() => h.state(qchat).status.includes('等待回复'), 'qwen screenshot result sent');
     expect(clicks).toEqual([{ action: 'click', target: 'bface-attachment-open', tabId: qchat }]);
@@ -1292,7 +1302,7 @@ describe('常驻会话状态机', () => {
     ]) {
       const h = makeHarness();
       h.wc(h.chat)._setURL(start);
-      h.runtime.startListening(h.chat);
+      h.beginListening(h.chat);
       await until(() => h.sent.length === 1, 'prompt sent before switch');
 
       h.setMessageIds(h.chat, ['old-history']);
@@ -1308,14 +1318,14 @@ describe('常驻会话状态机', () => {
 
   it('A-32 对话刚切换时用户点下的 inject 不被吞，基线后仍会往新对话注入', async () => {
     const h = makeHarness();
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'initial prompt sent');
     h.runtime.stopListening(h.chat);
     const before = h.sent.length;
     h.setMessageIds(h.chat, ['b-old']);
     h.reply(h.chat, '上一段对话的普通回答', { id: 'b-old' });
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-b');
-    h.runtime.injectPrompt(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length > before, 'queued prompt delivered in new chat');
     await wait(20);
     expect(h.sent.at(-1).text).toContain('持续会话');
@@ -1327,7 +1337,7 @@ describe('常驻会话状态机', () => {
 
   it('A-33 切到另一个对话会撤销本机命令/电脑操作授权并关闭 helper', async () => {
     const h = makeHarness();
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'initial prompt sent');
     h.runtime.handleUi(h.chat, { action: 'system_on' });
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
@@ -1348,7 +1358,7 @@ describe('常驻会话状态机', () => {
   it('A-34 关闭本机命令、停监听或关 tab 会中止正在等待的 shell', async () => {
     const off = makeHarness();
     off.runtime.handleUi(off.chat, { action: 'system_on' });
-    off.runtime.startListening(off.chat);
+    off.beginListening(off.chat);
     await until(() => off.sent.length === 1, 'system prompt');
     off.reply(off.chat, '{"tool":"shell","args":{"command":"WAIT_FOR_ABORT"}}');
     await until(() => off.shellSignals.length === 1, 'shell started');
@@ -1358,7 +1368,7 @@ describe('常驻会话状态机', () => {
 
     const stopped = makeHarness();
     stopped.runtime.handleUi(stopped.chat, { action: 'system_on' });
-    stopped.runtime.startListening(stopped.chat);
+    stopped.beginListening(stopped.chat);
     await until(() => stopped.sent.length === 1, 'stop prompt');
     stopped.reply(stopped.chat, '{"tool":"shell","args":{"command":"WAIT_FOR_ABORT"}}');
     await until(() => stopped.shellSignals.length === 1, 'stopped shell started');
@@ -1371,7 +1381,7 @@ describe('常驻会话状态机', () => {
 
     const closed = makeHarness();
     closed.runtime.handleUi(closed.chat, { action: 'system_on' });
-    closed.runtime.startListening(closed.chat);
+    closed.beginListening(closed.chat);
     await until(() => closed.sent.length === 1, 'close prompt');
     closed.reply(closed.chat, '{"tool":"shell","args":{"command":"WAIT_FOR_ABORT"}}');
     await until(() => closed.shellSignals.length === 1, 'closed shell started');
@@ -1383,7 +1393,7 @@ describe('常驻会话状态机', () => {
   it('A-35 虚拟滚动把旧回复插到已见锚点之前时，不把它当新工具调用', async () => {
     const h = makeHarness();
     h.reply(h.chat, '对话基线里的旧回答', { id: 'baseline-a' });
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt after baseline');
 
     // Simulate an older, virtualized reply surfacing above the baseline anchor.
@@ -1401,7 +1411,7 @@ describe('常驻会话状态机', () => {
   it('A-36 local_… 变永久 id 时即使消息 id 全新，仍用刚发送的用户原文认作同一对话', async () => {
     const h = makeHarness();
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/local_temp_final');
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent in local conversation');
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
     const prompt = h.sent[0].text;
@@ -1418,12 +1428,12 @@ describe('常驻会话状态机', () => {
 
   it('A-37 从对话回到 /chat/ 新空白页时，刚排队的 inject 不被清掉', async () => {
     const h = makeHarness();
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'first prompt');
     h.runtime.stopListening(h.chat);
     const before = h.sent.length;
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/');
-    h.runtime.injectPrompt(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length > before, 'inject delivered after blank chat switch');
     expect(h.sent.at(-1).text).toContain('持续会话');
     expect(h.state().listening).toBe(true);
@@ -1452,7 +1462,7 @@ describe('常驻会话状态机', () => {
     const h = makeHarness();
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/local_temp_tool');
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'prompt sent');
     const prompt = h.sent[0].text;
     h.setToolHook(async () => {
@@ -1473,7 +1483,7 @@ describe('常驻会话状态机', () => {
     const h = makeHarness();
     h.wc(h.chat)._setURL('https://chat.deepseek.com/');
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
-    h.runtime.startListening(h.chat);
+    h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'DeepSeek prompt sent');
     const prompt = h.sent[0].text;
     expect(prompt).toContain('当前平台是DeepSeek');
@@ -1487,6 +1497,47 @@ describe('常驻会话状态机', () => {
     expect(session.computerEnabled).toBe(true);
     expect(session.injected).toBe(true);
     expect(h.state().status).not.toContain('切换');
+    h.runtime.dispose();
+  });
+
+  it('A-41 开始监听只监听，不自动注入；手动注入才发送', async () => {
+    const h = makeHarness();
+    expect(h.runtime.startListening(h.chat)).toEqual({ ok: true });
+    await wait(20);
+    expect(h.state().listening).toBe(true);
+    expect(h.state().injected).toBe(false);
+    expect(h.sent).toHaveLength(0);
+    expect(h.state().status).toContain('请手动注入');
+
+    expect(h.runtime.injectPrompt(h.chat)).toEqual({ ok: true });
+    await until(() => h.sent.length === 1, 'manual injection sent');
+    expect(h.state().injected).toBe(true);
+    expect(h.state().listening).toBe(true);
+    h.runtime.dispose();
+  });
+
+  it('A-42 登录/风控中转页不清空同对话锚点，返回后 DSML final 仍被消费', async () => {
+    const h = makeHarness();
+    h.setMessageIds(h.chat, ['u-1', 'a-1']);
+    h.reply(h.chat, '上一轮普通回答', { id: 'a-1' });
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+    expect(h.state().injected).toBe(true);
+
+    h.wc(h.chat)._setURL('https://www.doubao.com/sign_in');
+    await wait(30);
+    expect(h.state().injected).toBe(true);
+    expect(h.state().listening).toBe(true);
+    expect(h.state().status).not.toContain('切换');
+
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-a');
+    h.reply(h.chat,
+      '<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="final">\n' +
+      '<｜｜DSML｜｜ parameter name="text">登录后继续</｜｜DSML｜｜ parameter>\n' +
+      '</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>',
+      { id: 'a-2' });
+    await until(() => h.state().status.includes('final'), 'DSML after detour consumed');
+    expect(h.state().injected).toBe(true);
     h.runtime.dispose();
   });
 

@@ -298,11 +298,13 @@ small surface, since every tool schema is injected into your agent's context on 
 
 ### In-page Web AI listener (Doubao / DeepSeek / Qwen / ChatGPT)
 
-Open a Doubao, DeepSeek, Qwen, or ChatGPT chat, click the **BFace 双面** button in its header, then **注入提示词**.
+Open a Doubao, DeepSeek, Qwen, or ChatGPT chat, click the **BFace 双面** button in its header, then **开始监听**, then **注入提示词**.
+**开始监听** only prepares the listener and never sends the prompt automatically; **注入提示词** only works while listening.
 The preload mounts the control in an isolated world and the main process keeps one session per
 tab: it reads new assistant replies, runs tools, and feeds results back until **停止监听** or the
 tab is closed. Each provider has its own DOM adapter; switching conversations revokes the
-**操作双面** and **操作电脑** permissions.
+**操作双面** and **操作电脑** permissions. A sign-in/risk-check detour on the same provider origin
+is not a conversation switch; the session keeps listening when it returns to the same chat.
 
 ### Computer use (in-page Web AI)
 

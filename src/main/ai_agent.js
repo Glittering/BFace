@@ -699,6 +699,12 @@ export function createAiAgentRuntime(options = {}) {
     if (!key) {
       const url = wc.getURL ? wc.getURL() : '';
       const stillOnChat = aiProviders.isProviderChatUrl(url, s.provider);
+      // A provider-internal detour (sign-in / risk wall / settings) is not a
+      // new conversation. The chat URL returns to the same key afterwards;
+      // resetting here would clear the known-id anchor and swallow the reply.
+      let sameProviderOrigin = false;
+      try { sameProviderOrigin = new URL(url).origin === new URL(s.provider.chatUrl).origin; } catch (_) {}
+      if (!stillOnChat && sameProviderOrigin) return true;
       s.lastChatKey = '';
       // /chat/ is a brand-new blank conversation, still inside the provider.
       // Preserve a just-queued inject there; clear it only when actually leaving
@@ -796,8 +802,13 @@ export function createAiAgentRuntime(options = {}) {
 
         let progressed = false;
         if (s.needsBaseline) {
-          if (await captureBaseline(s, epoch)) progressed = true;
-          else {
+          if (await captureBaseline(s, epoch)) {
+            progressed = true;
+            if (s.listening && s.statusText === '正在准备监听…') {
+              s.statusText = '监听中 · 等你发消息';
+              pushState(s.tabId);
+            }
+          } else {
             await wait(pollMs);
             continue;
           }
@@ -907,13 +918,7 @@ export function createAiAgentRuntime(options = {}) {
       s.busy = false;
       s.jsonRetryPending = false;
       s.epoch += 1;
-      if (!s.injected && !s.pendingInject) {
-        s.pendingInject = true;
-        s.pendingGoal = '';
-        s.statusText = '准备注入提示词…';
-      } else {
-        s.statusText = '正在准备监听…';
-      }
+      s.statusText = s.injected ? '正在准备监听…' : '监听中 · 请手动注入提示词';
       pushState(tabId);
       ensureLoop(s);
     }
@@ -943,10 +948,9 @@ export function createAiAgentRuntime(options = {}) {
     if (!provider) return { ok: false, error: 'not_agent_chat' };
     const s = ensureSession(tabId, provider);
     if (!s.listening) {
-      s.listening = true;
-      s.needsBaseline = true;
-      s.epoch += 1;
-      s.busy = false;
+      s.statusText = '先点「开始监听」，再注入提示词';
+      pushState(tabId);
+      return { ok: false, error: 'not_listening' };
     }
     s.pendingInject = true;
     if (goal !== undefined) s.pendingGoal = oneLine(goal);
