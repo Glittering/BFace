@@ -19,3 +19,4 @@
 - 当前 open tabs：2 ChatGPT（等待目标）、3 DeepSeek（等待用户说明目标 - DeepSeek，active）、4 GitHub Copilot task。
 - 尚未发版（未改 GitHub Release / npm；仅本地 DMG 更新安装）。
 - 10:00 用户问“提示词也优化了吧？”（m11882）。重写 `buildAgentPrompt`：3086→2295 字，只留 `{"tool":"工具名","args":{...}}` 的 json 代码块这个 canonical 形状；提醒不要输出 DSML/XML 或平台 tool_calls；同步改 retry / tool-result 文案。A-1 更新并断言 `<2500`，全量 162 files / 2743 passed（`/tmp/bface-prompt-tests.log`）。
+- 10:02 重新构建安装同一版本的 DMG（143.4 MB，verify 136 个 src 文件一致）；重启后恢复 3 个页签（tab2 ChatGPT 等待目标 / tab3 DeepSeek 等待用户说明目标，active / tab4 GitHub Copilot task），全部 ready，标题 URL 与重启前一致。
