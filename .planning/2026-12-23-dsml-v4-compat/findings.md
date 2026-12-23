@@ -54,3 +54,15 @@
 - 截断的 V4 DSML 块不解析（与 V3.2 旧解析的 truncated fallback 不同）——收到完整回复才处理时通常不会遇到。
 - 不匹配的 `string` 值按原文返回，不抛错。
 - 未重新打 DMG / 安装 / 发版。本轮仅代码 + 测试。
+
+## 提示词优化（m11882）
+
+旧提示词 3086 字符，同时宣传 OpenAI `tool_calls`、`function_call`、Anthropic `tool_use` 和简写四种形状，又说“优先用 OpenAI 通用形状”——模型收到的选择太多，还给 DSML 留了自由发挥空间。
+
+新提示词 2295 字符（约少 26%）：
+- 只宣传一种 canonical 形状：Markdown json 代码块里的 `{"tool":"工具名","args":{...}}`。
+- 明确“这是纯文本协议；不要假设存在原生工具通道，不要输出 DSML/XML 标签或平台自带的 tool_calls”。
+- 保留所有有事故背景的护栏：shell 不是云沙箱、操作双面/操作电脑开关、open_url 保留原页、JSON 反斜杠转义、每次一个工具、完成即止。
+- `buildToolResultMessage`、`buildInvalidJsonRetryMessage` 的提醒同步改成同一标准形状，不再提 OpenAI/Anthropic 备选。
+- 解析器仍兼容其余格式；只是不再把它们写进提示词。
+- `tests/test_ai_agent.js` A-1 更新并加入 `prompt.length < 2500` 与 retry message 断言。全量 `npm test`：162 files / 2743 tests passed。

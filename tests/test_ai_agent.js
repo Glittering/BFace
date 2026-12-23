@@ -7,6 +7,7 @@ import { JSDOM } from 'jsdom';
 import { createRequire } from 'node:module';
 import {
   buildAgentPrompt,
+  buildInvalidJsonRetryMessage,
   buildToolResultMessage,
   compactTreeNodes,
   createAiAgentRuntime,
@@ -266,7 +267,7 @@ function makeHarness() {
 }
 
 describe('Web AI agent 文本协议', () => {
-  it('A-1 提示词给出持续会话、收敛工具集、通用 JSON 形状和完成即止', () => {
+  it('A-1 提示词给出持续会话、收敛工具集、单一 JSON 协议和完成即止', () => {
     const prompt = buildAgentPrompt(ai.getAiProvider('doubao'), '  读一下\n这个页面  ');
     expect(prompt).toContain('持续会话');
     expect(prompt).toContain('read_page()');
@@ -288,7 +289,7 @@ describe('Web AI agent 文本协议', () => {
     // 2026-12-20：用户要本机 shell 时，豆包自带了云沙箱 shell，首版提示还说
     // “只有操作浏览器才输出 JSON”，结果真实会话 steps=0，它没调用 BFace。
     // shell 是 BFace 工具，不是“非浏览器任务”；操作双面开关名与面板一致。
-    expect(prompt).toContain('需要调用下面任一 BFace 工具');
+    expect(prompt).toContain('需要调用 BFace 工具');
     expect(prompt).toContain('操作双面');
     expect(prompt).toContain('不要改用其他执行环境或云端沙箱');
     expect(prompt).not.toContain('只有需要操作浏览器时才输出 JSON');
@@ -302,8 +303,15 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('每次只调用一个工具');
-    expect(prompt).toContain('OpenAI 通用形状');
-    expect(prompt).toContain('任务完成后直接正常回答用户即可，不需要输出 JSON');
+    expect(prompt).toContain('用 Markdown 的 json 代码块输出一个标准工具调用');
+    expect(prompt).toContain('{"tool":"工具名","args":{...}}');
+    expect(prompt).toContain('不要输出 DSML/XML 标签或平台自带的 tool_calls');
+    expect(prompt).not.toContain('OpenAI 通用形状');
+    expect(prompt).toContain('任务完成后直接正常回答或调用 final(text)，不必再输出 JSON');
+    expect(prompt.length).toBeLessThan(2500);
+    const retry = buildInvalidJsonRetryMessage('bad json');
+    expect(retry).toContain('用 {"tool":"名称","args":{...}} 的 JSON 代码块');
+    expect(retry).not.toContain('OpenAI tool_calls/function_call');
     expect(prompt).toContain('本次用户目标：读一下 这个页面');
     expect(prompt).not.toContain('\n');
   });
