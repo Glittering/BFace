@@ -66,7 +66,7 @@ try {
           + '<path fill="url(#bfw-glyph)" d="M15 8H19A5 5 0 0 1 24 13V51A5 5 0 0 1 19 56H15A5 5 0 0 1 10 51V13A5 5 0 0 1 15 8ZM34 8H38A11 11 0 0 1 38 30H34A5 5 0 0 1 29 25V13A5 5 0 0 1 34 8ZM34 35H41A11 11 0 0 1 41 57H34A5 5 0 0 1 29 52V40A5 5 0 0 1 34 35Z"/>'
           + '</g></g></g></svg></div>'
           + '<div class="bf-name">BFace</div>'
-          + '<div class="bf-line">人和 AI，双面共用</div>';
+          + '<div class="bf-line">人与 AI，双面共生</div>';
         (doc.body || doc.documentElement).appendChild(wrap);
       } catch (e) { /* 不影响桥本身 */ }
     };
