@@ -409,6 +409,27 @@ describe('Web AI agent 文本协议', () => {
       .toBe('tool');
   });
 
+  it('A-2h DeepSeek V4 DSML 的 canonical / mangled 形式可解析为工具调用', () => {
+    const command = "cd /tmp && cat > a.txt <<'EOF'\nhello\nEOF\necho ok";
+    const m = '｜｜DSML｜｜';
+    const mangled = '我先看一下。\n<' + m + ' calls>\n<' + m + ' invoke name="shell">\n'
+      + '<' + m + ' parameter name="command" string="true">' + command + '</' + m + ' parameter>\n'
+      + '<' + m + ' parameter name="timeout_ms" string="false">5000</' + m + ' parameter>\n'
+      + '</' + m + ' invoke>\n</' + m + ' calls>';
+    expect(parseListenableReply(mangled)).toEqual({
+      kind: 'tool',
+      action: { type: 'tool', name: 'shell', args: { command, timeout_ms: 5000 } },
+    });
+    const c = '｜DSML｜';
+    const canonical = '说明\n<' + c + ' tool_calls>\n<' + c + ' invoke name="get_tree">\n'
+      + '<' + c + ' parameter name="query" string="true">搜索</' + c + ' parameter>\n'
+      + '</' + c + ' invoke>\n</' + c + ' tool_calls>';
+    expect(parseListenableReply(canonical)).toEqual({
+      kind: 'tool',
+      action: { type: 'tool', name: 'get_tree', args: { query: '搜索' } },
+    });
+  });
+
   it('A-2b 从真实豆包 DOM 形状读取全部助手消息（ID 在 message_content 上）', async () => {
     const dom = new JSDOM(
       '<div data-testid="receive_message" data-message-role="assistant">' +
