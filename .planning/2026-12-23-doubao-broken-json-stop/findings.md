@@ -47,3 +47,11 @@
   修复后 `{"kind":"invalid","error":"invalid_json","detail":"Expected ',' or '}' ..."}`。
 - `tests/test_ai_agent.js` 新增说明文字 + 缺右括号 JSON 的解析断言与 A-24b 集成回归；
   59/59 通过，日志 `/tmp/bface-malformed-json-agent-tests.log`。
+- 提交 `9693f56` 后，在工作区 stash 掉 batch 改动、用 detached worktree 测该 commit
+  单独状态：`tests/test_ai_agent.js` 55/55 通过（`/tmp/bface-jsonfix-commit-tests.log`）；
+  59 这个数字包含未提交的 batch 测试，不是提交本身。
+- 全量测试（当时工作区含 batch 首版）：163 files / 2761 tests passed，exit 0，日志
+  `/tmp/bface-malformed-json-full-tests.log`。
+- 构建 v3.5.2：DMG 143.4 MB（`/tmp/bface-jsonfix-build.log`）；`verify_build`
+  确认 asar 内 src 138 个文件逐字节一致；`install_app --force` 后恢复 6 个人工页签、
+  活跃页为 ChatGPT。安装时工作区 batch WIP 用 git stash 暂存，随后原样 pop 恢复。
