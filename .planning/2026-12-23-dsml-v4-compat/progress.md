@@ -32,6 +32,14 @@
   `parseNamedToolCall`；平铺参数不变。A-2h 增加两个真实失败形态；实机原文现在解析为
   `evaluate`，`js` 原文完整。`npm test` 162 files / 2745 passed
   （`/tmp/bface-dsml-args-tests.log`，EXIT 0）。
-- 实机截图现为 `监听中`，整段 DSML 留在回复里、未被消费。已存档 6 个页签
+- 实机截图现为 `监听中`，整段 DSML 留在回复里、未被消费。已存档 5 个页签
   `/tmp/bface-dsml-args-tabs-before.json`（2 ChatGPT 、3 DeepSeek active、4/5 阿里云、6 GitHub），
   下一步：提交、构建/安装、恢复页签并实测。
+- 10:46 提交 `273dc2c fix(web-ai): 解析 DeepSeek V4 DSML 的 args JSON 包`；
+  构建 `dist/BFace-3.5.2-arm64.dmg`（143.3 MB），verify 136 个 src 文件逐字节一致；
+  `install_app.cjs --force` 安装并重启。页签存档实际有 5 个（2 ChatGPT、3 DeepSeek active、
+  4 控制台首页、5 云解析 DNS、6 GitHub Copilot）；重启后恢复为同样 5 个 tab（2–6），
+  激活 3。截图 `/tmp/bface-dsml-args-after-install.png`：DeepSeek 对话和末条 DSML 仍在，
+  面板 `未监听`（重启清掉了内存监听态）。等待用户再次开始监听/注入即可用新解析器继续。
+- 重启后工作页 `云解析DNS控制台` 仍有“添加记录”按钮，但对话框已关闭（`dialogs:[]`）；
+  旧 `e:button-236` 不应复用，重来时应重新 `get_tree`。没有代用户继续点。
