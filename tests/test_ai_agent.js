@@ -414,6 +414,19 @@ describe('Web AI agent 文本协议', () => {
     expect(parseListenableReply('示例：{"tool":"open_url","args":{"url":"https://example.com"}} 仅供理解').kind).toBe('tool');
     expect(parseListenableReply('{"tool":"nope","args":{}}')).toMatchObject({ kind: 'invalid', error: 'unknown_tool' });
     expect(parseListenableReply('今天顺便聊点别的').kind).toBe('chat');
+    // 说明文字里的坏 JSON：少一个右括号 / 字符串里反斜杠没转义，不能静默当聊天。
+    const missingBrace = 'site/ 确实在远端 origin/main，先确认 docs。\njson\n'
+      + '{"tool":"shell","args":{"command":"ls docs/index.html"}';
+    expect(parseListenableReply(missingBrace)).toMatchObject({
+      kind: 'invalid', error: 'invalid_json',
+    });
+    const badEscape = String.raw`我先查一下。
+json
+{"tool":"shell","args":{"command":"find . \( -name x \)"}}`;
+    expect(parseListenableReply(badEscape)).toMatchObject({
+      kind: 'invalid', error: 'invalid_json',
+    });
+    expect(parseListenableReply('集合用 { 和 } 表示。').kind).toBe('chat');
   });
 
   it('A-2g OpenAI / Anthropic 标准工具调用和 DSML 都归一为内部 action', () => {
@@ -1187,6 +1200,24 @@ describe('常驻会话状态机', () => {
     expect(h.toolCalls[0].action.name).toBe('shell');
     expect(h.state().steps).toBe(2);
     expect(h.state().toolCalls).toBe(1);
+    expect(h.state().error).toBe('');
+    h.runtime.dispose();
+  });
+
+  it('A-24b 说明文字里的截断工具 JSON 也触发一次纠正，不再被静默当成聊天', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'system_on' });
+    expect(parseListenableReply(
+      '我先确认 docs。\njson\n{"tool":"shell","args":{"command":"ls docs/index.html"}'
+    )).toMatchObject({ kind: 'invalid', error: 'invalid_json' });
+    h.autoReply(h.chat,
+      '我先确认 docs。\njson\n{"tool":"shell","args":{"command":"ls docs/index.html"}');
+    h.autoReply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
+    h.beginListening(h.chat);
+    await until(() => h.toolCalls.length === 1, 'corrected shell dispatched after prose JSON');
+    expect(h.sent).toHaveLength(3);
+    expect(h.sent[1].text).toContain('上一条不是合法 JSON');
+    expect(h.toolCalls[0].action.name).toBe('shell');
     expect(h.state().error).toBe('');
     h.runtime.dispose();
   });

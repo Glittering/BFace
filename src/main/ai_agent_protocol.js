@@ -495,10 +495,32 @@ function parseDsmlV4ToolCalls(text) {
   return found;
 }
 
+function looksLikeToolCallText(text) {
+  return /"(?:tool|tool_calls|function_call|function)"\s*:/.test(text)
+    || /"type"\s*:\s*"(?:function_call|tool_use)"/.test(text)
+    || (/"name"\s*:\s*"/.test(text) && /"(?:arguments|input|args)"\s*:/.test(text));
+}
+
+// extractJsonObjectSpans 只返回能 JSON.parse 的完整对象。若工具调用写了说明文字，
+// 但代码块里的 JSON 有语法错（典型是少一个右括号），以前会直接落成 chat，
+// 监听静默等待。这里识别“有工具调用形状但语法不合法”的候选，仍交给重试。
+function findMalformedToolCall(text) {
+  for (let start = text.indexOf('{'); start >= 0; start = text.indexOf('{', start + 1)) {
+    const fragment = text.slice(start);
+    if (!looksLikeToolCallText(fragment)) continue;
+    try {
+      JSON.parse(fragment);
+    } catch (e) {
+      return String((e && e.message) || e);
+    }
+  }
+  return null;
+}
+
 /**
  * 真正常驻的会话里，普通聊天也要能继续。“说明文字 + JSON/DSML 工具调用”
  * 和代码围栏里的调用都要能识别；从全部候选里取最后一个合法的工具调用。
- * 如果整条回复是 JSON 但不是工具调用，仍按 invalid 交给一次纠错重试。
+ * JSON 语法坏掉但明显是工具调用的回复，也按 invalid 交给一次纠错重试。
  */
 export function parseListenableReply(text) {
   const source = String(text == null ? '' : text).trim();
@@ -521,6 +543,8 @@ export function parseListenableReply(text) {
     if (parsed.action.type === 'final') return { kind: 'final', action: parsed.action };
     return { kind: 'tool', action: parsed.action };
   }
+  const malformed = findMalformedToolCall(source);
+  if (malformed) return { kind: 'invalid', error: 'invalid_json', detail: malformed };
   let candidate = source;
   const fence = source.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fence) candidate = fence[1].trim();
