@@ -440,6 +440,22 @@ describe('Web AI agent 文本协议', () => {
       kind: 'tool',
       action: { type: 'tool', name: 'get_tree', args: { query: '搜索' } },
     });
+    const argsWrapper = '说明\n<' + m + ' calls>\n<' + m + ' invoke name="js">\n'
+      + '<' + m + ' parameter name="args" string="true">'
+      + JSON.stringify({ js: 'document.title' }) + '</' + m + ' parameter>\n'
+      + '</' + m + ' invoke>\n</' + m + ' calls>';
+    expect(parseListenableReply(argsWrapper)).toEqual({
+      kind: 'tool',
+      action: { type: 'tool', name: 'evaluate', args: { js: 'document.title' } },
+    });
+    const argsObject = '说明\n<' + m + ' calls>\n<' + m + ' invoke name="act">\n'
+      + '<' + m + ' parameter name="args" string="true">'
+      + JSON.stringify({ action: 'click', target: 'e:button-236' }) + '</' + m + ' parameter>\n'
+      + '</' + m + ' invoke>\n</' + m + ' calls>';
+    expect(parseListenableReply(argsObject)).toEqual({
+      kind: 'tool',
+      action: { type: 'tool', name: 'act', args: { action: 'click', target: 'e:button-236' } },
+    });
   });
 
   it('A-2b 从真实豆包 DOM 形状读取全部助手消息（ID 在 message_content 上）', async () => {

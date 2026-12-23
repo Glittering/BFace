@@ -416,6 +416,28 @@ function dsmlAttr(attrs, name) {
 }
 
 /**
+ * DeepSeek 有两种 V4 参数写法：直接写 `<parameter name="query">`，或者先套一层
+ * JSON 对象 `<parameter name="args" string="true">{...}</parameter>`。后者是
+ * 把工具函数参数整体塞进一个形参，不能当成名为 args 的普通参数。
+ */
+function unwrapDsmlArgs(args) {
+  const keys = Object.keys(args);
+  const wrapper = keys.length === 1 && (keys[0] === 'args' || keys[0] === 'arguments')
+    ? keys[0]
+    : null;
+  if (!wrapper) return { ok: true, args };
+  let wrapped = args[wrapper];
+  if (typeof wrapped === 'string') {
+    try { wrapped = JSON.parse(wrapped); }
+    catch (e) { return { ok: false, error: 'invalid_json', detail: String((e && e.message) || e) }; }
+  }
+  if (wrapped === null || typeof wrapped !== 'object' || Array.isArray(wrapped)) {
+    return { ok: false, error: 'invalid_args' };
+  }
+  return { ok: true, args: wrapped };
+}
+
+/**
  * DeepSeek V4 的 DSML：块是 <｜DSML｜tool_calls> / <｜DSML｜calls>，内部是
  * <｜DSML｜invoke name="shell"> + <｜DSML｜parameter name="command" string="true">。
  * 网关重解码 special token 时还会产生双竖线和 `calls` 的 mangled 形式；
@@ -466,7 +488,8 @@ function parseDsmlV4ToolCalls(text) {
         }
         args[key] = value;
       }
-      found.push({ start, parsed: bad || parseNamedToolCall(name, args) });
+      const unwrapped = bad ? null : unwrapDsmlArgs(args);
+      found.push({ start, parsed: bad || (unwrapped.ok ? parseNamedToolCall(name, unwrapped.args) : unwrapped) });
     }
   }
   return found;
