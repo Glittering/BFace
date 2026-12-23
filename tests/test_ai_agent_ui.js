@@ -331,6 +331,49 @@ describe('豆包标题栏内 BFace 控件', () => {
     mounted.destroy();
   });
 
+  it('UI-7b 发送间隔可填写两位小数；保存和 Enter 只发送设置意图', () => {
+    const { dom, fake, mounted } = makeUi();
+    const { sendInterval, sendJitter, savePacing, pacingHint } = mounted.elements;
+    expect(sendInterval.value).toBe('0.00');
+    expect(sendJitter.value).toBe('0.00');
+    expect(pacingHint.textContent).toContain('0.01');
+
+    fake.emit('ai:agent-ui-state', {
+      providerId: 'doubao', listening: false, injected: false, busy: false,
+      steps: 0, toolCalls: 0, status: '', target: null, targetCount: 0,
+      sendInterval: 5.5, sendJitter: 1.25, pacingError: '',
+    });
+    expect(sendInterval.value).toBe('5.50');
+    expect(sendJitter.value).toBe('1.25');
+    expect(pacingHint.textContent).toContain('4.25–6.75');
+
+    sendInterval.value = '5';
+    sendJitter.value = '1';
+    click(dom, savePacing);
+    expect(fake.sent.at(-1)).toEqual({
+      channel: 'ai:agent-ui', payload: { action: 'set_pacing', interval: '5', jitter: '1' },
+    });
+
+    fake.emit('ai:agent-ui-state', {
+      providerId: 'doubao', listening: false, injected: false, busy: false,
+      steps: 0, toolCalls: 0, status: '', target: null, targetCount: 0,
+      sendInterval: 5, sendJitter: 1,
+      pacingError: '发送间隔需为 0–3600 秒，最多两位小数',
+    });
+    expect(pacingHint.classList.contains('is-error')).toBe(true);
+    expect(pacingHint.textContent).toContain('最多两位小数');
+
+    sendInterval.value = '6';
+    sendJitter.value = '0.5';
+    sendInterval.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+      key: 'Enter', bubbles: true, composed: true,
+    }));
+    expect(fake.sent.at(-1)).toEqual({
+      channel: 'ai:agent-ui', payload: { action: 'set_pacing', interval: '6', jitter: '0.5' },
+    });
+    mounted.destroy();
+  });
+
   it('UI-8 install.destroy 清掉排队的挂载、导航监听与观察器，不会在销毁后重挂', async () => {
     const fake = makeIpc();
     const dom = new JSDOM('<body>' + HEADER_HTML + '</body>', {

@@ -251,6 +251,30 @@ const SHADOW_CSS = `
   color: #b14022; border-color: rgba(211, 76, 63, .38);
   background: rgba(211, 76, 63, .06);
 }
+.pacing {
+  margin-top: 8px; padding: 7px 8px;
+  border: 1px solid var(--bf-line); border-radius: 7px;
+}
+.pacing-row { display: flex; align-items: center; gap: 5px; }
+.pacing-row + .pacing-row { margin-top: 5px; }
+.pacing-label { flex: 0 0 44px; color: var(--bf-muted); font-size: 10px; white-space: nowrap; }
+.pacing input {
+  width: 62px; height: 24px; padding: 0 5px;
+  border: 1px solid var(--bf-line); border-radius: 5px;
+  background: transparent; color: var(--bf-fg);
+  font: inherit; font-size: 11px; text-align: right;
+}
+.pacing input:focus { outline: 2px solid #4e6ef2; outline-offset: 1px; }
+.pacing-unit { color: var(--bf-muted); font-size: 10px; }
+.pacing-save {
+  margin-left: auto; height: 24px; padding: 0 8px;
+  border: 1px solid var(--bf-line); border-radius: 5px;
+  background: transparent; color: var(--bf-fg);
+  font: inherit; font-size: 10px; cursor: pointer;
+}
+.pacing-save:hover { background: var(--bf-soft); }
+.pacing-hint { margin-top: 5px; color: var(--bf-muted); font-size: 10px; line-height: 1.4; }
+.pacing-hint.is-error { color: #c2412d; }
 @media (prefers-reduced-motion: no-preference) {
   .trigger, .dot { transition: background .18s ease; }
 }
@@ -282,6 +306,22 @@ const SHADOW_HTML = `
     </div>
     <button type="button" class="system-toggle" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">操作双面：关闭</button>
     <button type="button" class="system-toggle" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">操作电脑：关闭</button>
+    <div class="pacing">
+      <div class="pacing-row">
+        <span class="pacing-label">发送间隔</span>
+        <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+          data-role="sendInterval" aria-label="发送间隔（秒）" value="0.00">
+        <span class="pacing-unit">秒</span>
+      </div>
+      <div class="pacing-row">
+        <span class="pacing-label">随机 ±</span>
+        <input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+          data-role="sendJitter" aria-label="随机波动（秒）" value="0.00">
+        <span class="pacing-unit">秒</span>
+        <button type="button" class="pacing-save" data-act="save_pacing" data-role="savePacing">保存</button>
+      </div>
+      <div class="pacing-hint" data-role="pacingHint">0 秒 = 不等待；随机精确到 0.01 秒</div>
+    </div>
     <div class="actions">
       <button type="button" class="primary" data-act="inject" data-role="inject">注入提示词</button>
       <button type="button" data-act="toggle" data-role="toggle">开始监听</button>
@@ -304,6 +344,9 @@ function makeState(providerId) {
     target: null,
     targetCount: 0,
     error: '',
+    sendInterval: 0,
+    sendJitter: 0,
+    pacingError: '',
   };
 }
 
@@ -405,10 +448,15 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     toggle: wrap.querySelector('[data-act="toggle"]'),
     systemToggle: wrap.querySelector('[data-act="system_toggle"]'),
     computerToggle: wrap.querySelector('[data-act="computer_toggle"]'),
+    sendInterval: wrap.querySelector('[data-role="sendInterval"]'),
+    sendJitter: wrap.querySelector('[data-role="sendJitter"]'),
+    savePacing: wrap.querySelector('[data-act="save_pacing"]'),
+    pacingHint: wrap.querySelector('[data-role="pacingHint"]'),
   };
 
   let state = Object.assign(makeState(providerId), initial && typeof initial === 'object' ? initial : {});
   let panelOpen = false;
+  let editingPacing = false;
 
   function viewportWidth() {
     return Number((doc.documentElement && doc.documentElement.clientWidth)
@@ -497,12 +545,40 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.hint.textContent = state.listening
       ? (state.injected ? '监听不会因一次任务完成而停止' : '请手动注入提示词')
       : '先开始监听，再手动注入提示词';
+    if (!editingPacing && !state.pacingError) {
+      el.sendInterval.value = (Number(state.sendInterval) || 0).toFixed(2);
+      el.sendJitter.value = (Number(state.sendJitter) || 0).toFixed(2);
+    }
+    const interval = Number(state.sendInterval) || 0;
+    const jitter = Number(state.sendJitter) || 0;
+    if (state.pacingError) {
+      el.pacingHint.textContent = state.pacingError;
+      el.pacingHint.classList.add('is-error');
+    } else if (!interval) {
+      el.pacingHint.textContent = '0 秒 = 不等待；随机精确到 0.01 秒';
+      el.pacingHint.classList.remove('is-error');
+    } else {
+      el.pacingHint.textContent = jitter > 0
+        ? '每次发送前 ' + Math.max(0, interval - jitter).toFixed(2) + '–'
+          + (interval + jitter).toFixed(2) + ' 秒随机'
+        : '每次发送前等待 ' + interval.toFixed(2) + ' 秒';
+      el.pacingHint.classList.remove('is-error');
+    }
     if (!panelOpen) el.panel.style.left = '';
     refreshLayout();
   }
 
-  function send(action) {
-    try { ipc.send('ai:agent-ui', { action }); } catch (_) { /* 页面正在销毁时忽略 */ }
+  function send(action, extra) {
+    try {
+      ipc.send('ai:agent-ui', Object.assign({ action }, extra && typeof extra === 'object' ? extra : {}));
+    } catch (_) { /* 页面正在销毁时忽略 */ }
+  }
+
+  function savePacing() {
+    send('set_pacing', {
+      interval: el.sendInterval.value.trim(),
+      jitter: el.sendJitter.value.trim(),
+    });
   }
 
   function onClick(event) {
@@ -525,6 +601,7 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     if (act === 'inject') send(act);
     if (act === 'system_toggle') send(state.systemEnabled ? 'system_off' : 'system_on');
     if (act === 'computer_toggle') send(state.computerEnabled ? 'computer_off' : 'computer_on');
+    if (act === 'save_pacing') savePacing();
   }
 
   function onState(_event, next) {
@@ -558,6 +635,14 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
   }
 
   wrap.addEventListener('click', onClick);
+  wrap.addEventListener('focusin', () => { editingPacing = true; });
+  wrap.addEventListener('focusout', () => { editingPacing = false; });
+  wrap.addEventListener('keydown', (event) => {
+    if (String(event.key || '') !== 'Enter') return;
+    if (event.target !== el.sendInterval && event.target !== el.sendJitter) return;
+    event.preventDefault();
+    savePacing();
+  });
   doc.addEventListener('click', onDocClick, true);
   doc.addEventListener('keydown', onDocKey, true);
   if (doc.defaultView) doc.defaultView.addEventListener('resize', onResize);

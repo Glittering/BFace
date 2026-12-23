@@ -60,12 +60,14 @@ function makeHarness() {
   const computerCalls = [];
   const shellSignals = [];
   const uploads = [];
+  const waitCalls = [];
   const notes = [];
   let nextTabId = 0;
   let nextReplyId = 0;
   let failNext = 0;
   let failure = 'login_required';
   let toolHook = null;
+  let randomValue = 0.5;
 
   function makeWc() {
     let url = '';
@@ -232,7 +234,11 @@ function makeHarness() {
     sendPrompt,
     runTool,
     createComputer: () => computer,
-    wait: async (ms) => wait(Math.min(Number(ms) || 0, 2)),
+    wait: async (ms) => {
+      waitCalls.push(ms);
+      await wait(Math.min(Number(ms) || 0, 2));
+    },
+    random: () => randomValue,
     pollMs: 1,
     baselineSettleMs: 0,
     sendTimeoutMs: 1000,
@@ -249,6 +255,8 @@ function makeHarness() {
     computerCalls,
     shellSignals,
     uploads,
+    waitCalls,
+    setRandom: (value) => { randomValue = value; },
     setComputerResult: (result) => { computerResult = result; },
     setToolHook: (fn) => { toolHook = fn; },
     notes,
@@ -1608,6 +1616,60 @@ describe('常驻会话状态机', () => {
     h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'tool-after-chat' });
     await until(() => h.toolCalls.length === 1, 'tool after anchor loss');
     expect(h.toolCalls[0].action.name).toBe('read_page');
+    h.runtime.dispose();
+  });
+
+  it('A-45 发送间隔按 0.01 秒随机等待；非法设置保留原值', async () => {
+    const h = makeHarness();
+    const pacedWaitMs = () => h.waitCalls.filter((ms) => ms > 1).reduce((sum, ms) => sum + ms, 0);
+    expect(h.state()).toMatchObject({ sendInterval: 0, sendJitter: 0, pacingError: '' });
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '5.00', jitter: '1' }))
+      .toEqual({ ok: true });
+    expect(h.state()).toMatchObject({ sendInterval: 5, sendJitter: 1, pacingError: '' });
+
+    // 小数超过两位：报错但不改已保存值。
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '5.123', jitter: '1' }))
+      .toEqual({ ok: false, error: 'invalid_interval' });
+    expect(h.state()).toMatchObject({ sendInterval: 5, sendJitter: 1 });
+    expect(h.state().pacingError).toContain('最多两位小数');
+
+    // 随机波动不能大于间隔。
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '2', jitter: '2.01' }))
+      .toEqual({ ok: false, error: 'jitter_exceeds_interval' });
+    expect(h.state().pacingError).toContain('不能大于');
+    expect(h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '5', jitter: '1' }))
+      .toEqual({ ok: true });
+    expect(h.state().pacingError).toBe('');
+
+    // 5±1：random=0 是下界 4.00s；random→1 是上界 6.00s。
+    h.setRandom(0);
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 1, 'initial prompt sent after pacing delay');
+    expect(pacedWaitMs()).toBe(4000);
+
+    h.setRandom(0.999999999);
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'paced-tool' });
+    await until(() => h.toolCalls.length === 1, 'paced tool executed');
+    await until(() => h.sent.length === 2, 'tool result sent after pacing delay');
+    expect(pacedWaitMs() - 4000).toBe(6000);
+    h.runtime.dispose();
+  });
+
+  it('A-46 长间隔等待中停止再开始，新监听不会被旧计时器卡死', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '3600', jitter: '0' });
+    h.beginListening(h.chat);
+    await until(() => h.state().status.includes('等待发送间隔'), 'entered long pacing wait');
+    expect(h.sent).toHaveLength(0);
+
+    h.runtime.stopListening(h.chat);
+    expect(h.state().listening).toBe(false);
+    expect(h.state().status).toBe('已停止监听');
+    // 重新开始必须生效，不能因为旧循环还在 await 一小时而永远不再发送。
+    h.runtime.handleUi(h.chat, { action: 'set_pacing', interval: '0', jitter: '0' });
+    h.runtime.startListening(h.chat);
+    h.runtime.injectPrompt(h.chat);
+    await until(() => h.sent.length === 1, 'listener restarted during previous pacing wait');
     h.runtime.dispose();
   });
 
