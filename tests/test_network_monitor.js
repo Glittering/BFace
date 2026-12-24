@@ -320,6 +320,24 @@ describe('保留 / 淘汰 / 错误码', () => {
     expect(m.stats().dropped_records).toBe(0); // clear 不算 dropped
   });
 
+  it('NM-21 forgetTab 连配置/代次/fetcher 一并忘掉；clear 不这样做', async () => {
+    const m = mkMonitor();
+    m.configure(TAB, { capture_bodies: 'all' });
+    m.setBodyFetcher(TAB, async () => null);
+    m.onCdpReset(TAB, 'test');
+    m.clear(TAB);
+    expect(m.tabConfig(TAB).capture_bodies).toBe('all');
+    expect(m.captureEpoch(TAB)).toBe(1);
+    expect(m._fetchers.has(TAB)).toBe(true);
+
+    m.forgetTab(TAB);
+    expect(m.tabConfig(TAB).capture_bodies).toBe('api');
+    expect(m.captureEpoch(TAB)).toBe(0);
+    expect(m._captureEpochs.has(TAB)).toBe(false);
+    expect(m._tabConfig.has(TAB)).toBe(false);
+    expect(m._fetchers.has(TAB)).toBe(false);
+  });
+
   // 复现路径（2026-10-14，e2e/network_ws.cjs N-04/N-05/N-12 间歇红）：
   // 默认页 baidu.com 在后台持续累积响应体，把 agent 正在操作的那个 tab 上的
   // 请求体/小响应体挤成 evicted。请求确实发生了、body 也确实拿到过，只是被

@@ -1503,6 +1503,40 @@ describe('CDP Network 抓包资源表有界（disable→enable 轮换）', () =>
     await flush();
     expect(router.calls.map((c) => c.method), '域已关时不再空转轮换').toEqual(['Network.disable', 'Network.enable']);
   });
+
+  it('PM-NET-4 字节预算独立触发轮换，不只靠请求条数', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    pm._networkCaptureBudget = 100000;
+    pm._networkCaptureByteBudget = 128;
+    const router = installRouter(view, {});
+    const beforeEpoch = pm.networkMonitor.captureEpoch(tid);
+
+    fire(tid, 'r1', entry);
+    await flush();
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable', 'Network.enable']);
+    expect(pm.networkMonitor.captureEpoch(tid)).toBe(beforeEpoch + 1);
+    expect(entry.network.requests).toBe(0);
+    expect(entry.network.bytes).toBe(0);
+  });
+
+  it('PM-NET-5 关 tab 时 forgetTab 连抓包配置/代次一起清掉', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    pm.networkMonitor.configure(tid, { capture_bodies: 'all' });
+    pm.networkMonitor.onCdpReset(tid, 'test');
+    expect(pm.networkMonitor._tabConfig.has(tid)).toBe(true);
+    expect(pm.networkMonitor.captureEpoch(tid)).toBeGreaterThan(0);
+    pm.closeTab(tid);
+    expect(pm.networkMonitor._tabConfig.has(tid)).toBe(false);
+    expect(pm.networkMonitor.captureEpoch(tid)).toBe(0);
+    expect(pm.networkMonitor._captureEpochs.has(tid)).toBe(false);
+    expect(entry).toBeTruthy();
+  });
 });
 });
 

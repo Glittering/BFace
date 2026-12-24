@@ -70,6 +70,25 @@ describe('canvas_monitor — 有界（内存硬约束）', () => {
     expect(out.retention.dropped_calls).toBeGreaterThan(0);
     expect(out.retention.bytes).toBeLessThanOrEqual(120);
   });
+
+  it('CM-13: canvas 元数据随 calls 淘汰，不再单独无界累积', () => {
+    const mon = new CanvasMonitor({ maxCalls: 3 });
+    mon.ingest(1, { calls: [
+      call('cv1', 'text'), call('cv2', 'text'), call('cv3', 'text'), call('cv4', 'text'),
+    ] });
+    const out = mon.list(1);
+    expect(out.canvases.map((c) => c.canvas_id)).toEqual(['cv2', 'cv3', 'cv4']);
+    expect(out.canvases.map((c) => c.first_retained_seq)).toEqual([2, 3, 4]);
+    expect(out.canvases.every((c) => c.calls_retained === 1)).toBe(true);
+    expect(mon.read(1, { view: 'calls' }).calls.map((c) => c.seq)).toEqual([2, 3, 4]);
+  });
+
+  it('CM-14: list/read 不存在的 tab 只返回空视图，不创建状态', () => {
+    const mon = new CanvasMonitor();
+    expect(mon.list(99)).toMatchObject({ canvases: [], retention: { calls: 0 } });
+    expect(mon.read(99)).toMatchObject({ texts: [], regions: [], calls: null });
+    expect(mon.tabs.size).toBe(0);
+  });
 });
 
 describe('canvas_monitor — 读数分页', () => {

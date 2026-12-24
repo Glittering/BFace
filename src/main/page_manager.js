@@ -207,6 +207,11 @@ const NETWORK_CAPTURE_DEFAULT = !(process.env.AI_BROWSER_NETWORK_CAPTURE === '0'
 // 所以每抓这么多条就 disable→enable 一次（清空并重建资源表），保证单 tab 的
 // CDP 抓包占用有界。预算按请求事件计，不依赖 network_monitor 的保留条数。
 const NETWORK_CAPTURE_ROTATE_REQUESTS = 1000;
+// 只封条数不够：每条请求的内联 POST body 最多 1MB（MAX_POST_DATA_SIZE），
+// 1000 条就是 1GB。这里再按 CDP 保留的元数据/内联体字节设一道预算；达到任一
+// 预算就轮换。估算只算 InspectorNetworkAgent 会留存的请求/响应元数据与解码
+// 数据，不计网络层或本进程已经另行有界的日志副本。
+const NETWORK_CAPTURE_ROTATE_BYTES = 16 * 1024 * 1024;
 
 // 旧 getNetworkBody 回退索引的每标签上限（2026-12-17）：原来是一张全进程表、只增不删，
 // 长生命周期标签（轮询/SPA）会无界累积，关页还要 O(全表) 扫描。现在按 tab 分表并设上限：
@@ -440,6 +445,7 @@ class PageManager {
     this._httpFallbackTried = new Map();
     this.networkMonitor = new NetworkMonitor({}, { captureEnabled: NETWORK_CAPTURE_DEFAULT });
     this._networkCaptureBudget = NETWORK_CAPTURE_ROTATE_REQUESTS;
+    this._networkCaptureByteBudget = NETWORK_CAPTURE_ROTATE_BYTES;
     this.canvasMonitor = new CanvasMonitor();
     this._canvasBindings = new Map(); // bindingName -> tabId（hook 回传时据此归 tab）
     // 下载：此前 src/ 里没有任何 will-download 处理器，Electron 默认**取消**下载 ——
@@ -6136,9 +6142,9 @@ class PageManager {
       this._retireCdpEntry(tabId, entry, 'tab-closed');
     }
     this._networkRequestMap.delete(tabId);
-    // 释放该 tab 的抓包日志与 body 内存，避免关掉的 tab 继续占着配额。
-    this.networkMonitor.clearBodyFetcher(tabId);
-    this.networkMonitor.clear(tabId);
+    // 释放该 tab 的抓包日志、body 内存、抓包配置与代次。clear() 会保留配置，
+    // 关闭的 tab 没有“之后还用”的可能，必须用 forgetTab 把整份 per-tab 状态删掉。
+    this.networkMonitor.forgetTab(tabId);
     // 该 tab 上取的快照基线一并没有意义了：页面已经没了，之后拿它 diff 只会
     // 得到一堵"全变了"；而留着它则会让整份快照值一直占着内存。
     for (const [sid, s] of this._snapshots) {
@@ -7800,7 +7806,7 @@ class PageManager {
         { maxPostDataSize: MAX_POST_DATA_SIZE },
         {},
       ];
-      state = { params: null, requests: 0, resetting: false, nextRotateAt: 0, rotateBackoff: 0 };
+      state = { params: null, requests: 0, bytes: 0, resetting: false, nextRotateAt: 0, rotateBackoff: 0 };
       entry.network = state;
       this.networkMonitor.setBodyFetcher(tabId, async (requestId, kind) => {
         if (!wc.debugger || typeof wc.debugger.isAttached !== 'function' || !wc.debugger.isAttached()) return null;
@@ -7859,6 +7865,7 @@ class PageManager {
       await entry.wc.debugger.sendCommand('Network.enable', state.params);
       if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing || entry.network !== state) return;
       state.requests = 0;
+      state.bytes = 0;
       state.nextRotateAt = 0;
       state.rotateBackoff = 0;
     } catch (e) {
@@ -7956,27 +7963,57 @@ class PageManager {
     }
   }
 
+  // CDP Network 资源表里真正会长期留存的是请求/响应元数据与解码数据；其它
+  // 事件（WebSocket 帧、loading 状态通知等）不进入资源表，不拿来计费。估算
+  // JS 对象占用：JSON 字符数 ×2（UTF-16）；dataReceived 的 dataLength 是解码
+  // 后字节数，直接计。不可字符串化的参数按 0 处理，不能因为记账本身抛错。
+  _networkCaptureEventBytes(method, params) {
+    if (!params || typeof params !== 'object') return 0;
+    if (method === 'Network.dataReceived') {
+      const n = Number(params.dataLength);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    }
+    if (method !== 'Network.requestWillBeSent'
+        && method !== 'Network.responseReceived'
+        && method !== 'Network.requestWillBeSentExtraInfo'
+        && method !== 'Network.responseReceivedExtraInfo') return 0;
+    try {
+      const json = JSON.stringify(params);
+      return json ? json.length * 2 : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   _onNetworkCdpMessage(tabId, method, params, entry) {
     // F-4：陈旧 entry 的网络事件绝不写入当前 tab 的抓包索引/广播。
     if (entry && this._cdpTabs.get(tabId) !== entry) return;
+    const state = entry && entry.network;
+    const charged = state && !state.resetting ? this._networkCaptureEventBytes(method, params) : 0;
+    this._dispatchNetworkCdpMessage(tabId, method, params);
+    if (!state || !entry || entry.network !== state || state.resetting) return;
+    // 预算统计的是本代次 Network 域见过的事件。先在 dispatch 后统一入账，再判
+    // 触发：条数（只算 requestWillBeSent）与字节任一达到就轮换；触发另外要求
+    // params（域确认生效）与退避时间已到。
+    if (method === 'Network.requestWillBeSent') state.requests += 1;
+    if (charged > 0) state.bytes += charged;
+    if (!state.params || Date.now() < (state.nextRotateAt || 0)) return;
+    const tooManyRequests = this._networkCaptureBudget > 0 && state.requests >= this._networkCaptureBudget;
+    const tooManyBytes = this._networkCaptureByteBudget > 0 && state.bytes >= this._networkCaptureByteBudget;
+    if (tooManyRequests || tooManyBytes) {
+      this._rotateNetworkCapture(tabId, entry, state).catch(() => {
+        // 辅助函数已经记录失败并处理状态；这里只防未处理拒绝。
+      });
+    }
+  }
+
+  _dispatchNetworkCdpMessage(tabId, method, params) {
     const m = this.networkMonitor;
     switch (method) {
       case 'Network.requestWillBeSent': {
         const rec = m.onRequestWillBeSent(tabId, params);
         // 旧 getNetworkBody 的回退索引（按 tab 分表、有上限，见 _indexNetworkRequest）。
         this._indexNetworkRequest(tabId, params.requestId, rec ? rec.url : (params.request && params.request.url) || '');
-        const state = entry && entry.network;
-        if (state && !state.resetting && this._networkCaptureBudget > 0) {
-          // 预算统计的是“本代次 Network 域见过的请求”，包括 enable 结果回来前
-          // 已到达的事件；触发条件另外要求 params（域确认生效）与退避时间已到。
-          if (state.requests < this._networkCaptureBudget) state.requests += 1;
-          if (state.params && state.requests >= this._networkCaptureBudget
-              && Date.now() >= (state.nextRotateAt || 0)) {
-            this._rotateNetworkCapture(tabId, entry, state).catch(() => {
-              // 辅助函数已经记录失败并处理状态；这里只防未处理拒绝。
-            });
-          }
-        }
         return;
       }
       case 'Network.requestWillBeSentExtraInfo':

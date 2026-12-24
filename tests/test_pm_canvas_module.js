@@ -45,19 +45,14 @@ describe('S3a pm_canvas', () => {
     expect(ctx.calls.read).toEqual([[9, { mode: 'x' }]]);
   });
 
-  it('canvasConfigure：无 view 时仍设置 mode/clear 并如实回报未装 hook', async () => {
+  it('canvasConfigure：无 view 时拒绝，不写 monitor 状态', async () => {
     const ctx = makeCtx({ _getView: () => null });
-    const r = await canvasMethods.canvasConfigure.call(ctx, 4, { mode: 'semantic', clear: true });
-    expect(ctx.calls.setMode).toEqual([[4, 'semantic']]);
-    expect(ctx.calls.clear).toEqual([4]);
-    expect(ctx.calls.list).toEqual([4]);
-    expect(r).toMatchObject({
-      mode: 'semantic',
-      hook_installed: false,
-      effective: 'immediate_future_calls',
-      past_content_recovered: false,
-      reload_required_for_complete_history: true,
-    });
+    await expect(canvasMethods.canvasConfigure.call(ctx, 4, { mode: 'semantic', clear: true }))
+      .rejects.toThrow('Tab not found');
+    expect(ctx.calls.setMode).toEqual([]);
+    expect(ctx.calls.clear).toEqual([]);
+    expect(ctx.calls.list).toEqual([]);
+    expect(ctx._canvasHookForced.size).toBe(0);
   });
 
   it('canvasConfigure：有 view 时把 tab 记进 _canvasHookForced 并调用 _ensureCanvasHook', async () => {

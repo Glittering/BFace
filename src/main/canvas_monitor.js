@@ -39,7 +39,6 @@ class TabCanvasState {
     this.calls = []; // { seq, rec }
     this.bytes = 0;
     this.droppedCalls = 0;
-    this.canvases = new Map(); // id -> { id, kind, firstSeq, lastSeq, calls, kindLocked }
   }
 }
 
@@ -57,6 +56,37 @@ export class CanvasMonitor {
       this.tabs.set(tabId, st);
     }
     return st;
+  }
+
+  // 只读路径不能顺手建状态：关闭/无效的 tabId 也来 list/read 的话，空 state
+  // 会永远留在 tabs 里。用一次性 state 走同一套读取逻辑即可。
+  _peek(tabId) {
+    return this.tabs.get(tabId) || new TabCanvasState(this.defaultMode || 'semantic');
+  }
+
+  // canvas 元数据不是独立事实，只是保留 calls 的聚合投影。以前为每个新
+  // canvas 在 st.canvases 里建条目、却从不随淘汰删除 —— 页面每次新建 canvas
+  // 都永久多一条。现在从同一个有界的 st.calls 派生，单写点，不会漂移。
+  _deriveCanvases(st) {
+    const canvases = new Map();
+    for (const e of st.calls) {
+      const rec = e.rec || {};
+      const id = typeof rec.c === 'string' ? rec.c : 'canvas:unknown';
+      let cv = canvases.get(id);
+      if (!cv) {
+        cv = { id, kind: 'unknown', firstSeq: e.seq, lastSeq: e.seq, calls: 0 };
+        canvases.set(id, cv);
+      }
+      if (rec.m === 'getContext' && (rec.k === '2d' || rec.k === 'webgl' || rec.k === 'webgl2')) {
+        cv.kind = rec.k;
+      } else if (cv.kind === 'unknown') {
+        if (r2dKinds.has(rec.k)) cv.kind = '2d';
+        else if (rec.k === 'gl' || (typeof rec.m === 'string' && rec.m.indexOf('gl') === 0)) cv.kind = 'webgl';
+      }
+      cv.lastSeq = e.seq;
+      cv.calls += 1;
+    }
+    return canvases;
   }
 
   setDefaultMode(mode) {
@@ -92,30 +122,10 @@ export class CanvasMonitor {
     let dropped = 0;
     for (const rec of payload.calls) {
       if (!rec || typeof rec !== 'object') continue;
-      const canvasId = typeof rec.c === 'string' ? rec.c : 'canvas:unknown';
-      const kind = typeof rec.k === 'string' && (rec.k === 'text' || rec.k === 'image') ? rec.k : null;
-      // kind 由 hook 在 wrapGetContext 时上报（m:getContext, k:'2d'/'webgl'）
-      let cv = st.canvases.get(canvasId);
-      if (!cv) {
-        cv = { id: canvasId, kind: 'unknown', firstSeq: st.seq + 1, lastSeq: st.seq + 1, calls: 0 };
-        st.canvases.set(canvasId, cv);
-      }
-      // kind 推断：优先认 getContext 记录；但那条不一定录到（实测首帧就可能没有），
-      // 因此再从调用本身反推 —— 出现过 2D 绘制类调用就一定是 2D canvas。
-      if (rec.m === 'getContext' && (rec.k === '2d' || rec.k === 'webgl' || rec.k === 'webgl2')) {
-        cv.kind = rec.k;
-      } else if (cv.kind === 'unknown') {
-        if (r2dKinds.has(rec.k)) cv.kind = '2d';
-        else if (rec.k === 'gl' || (typeof rec.m === 'string' && rec.m.indexOf('gl') === 0)) cv.kind = 'webgl';
-      }
-      cv.lastSeq = st.seq + 1;
-      cv.calls += 1;
-
       st.seq += 1;
       st.calls.push({ seq: st.seq, rec });
       st.bytes += approxBytes(rec);
       accepted += 1;
-      void kind;
     }
     // 有界：先按条数，再按字节
     while (st.calls.length > this.maxCalls) {
@@ -145,7 +155,6 @@ export class CanvasMonitor {
     st.calls = [];
     st.bytes = 0;
     st.droppedCalls = 0;
-    st.canvases = new Map();
     return { cleared_calls: n };
   }
 
@@ -165,9 +174,9 @@ export class CanvasMonitor {
 
   /** 列出该 tab 的 canvas。 */
   list(tabId) {
-    const st = this._tab(tabId);
+    const st = this._peek(tabId);
     const canvases = [];
-    for (const cv of st.canvases.values()) {
+    for (const cv of this._deriveCanvases(st).values()) {
       canvases.push({
         canvas_id: cv.id,
         kind: cv.kind,
@@ -198,17 +207,22 @@ export class CanvasMonitor {
    * view='summary' 给出 texts[] / regions[]；view='calls' 给原始调用明细。
    */
   read(tabId, opts = {}) {
-    const st = this._tab(tabId);
+    const st = this._peek(tabId);
     const canvasId = opts.canvasId;
     const view = opts.view === 'calls' ? 'calls' : 'summary';
     const sinceSeq = Number.isFinite(opts.sinceSeq) ? opts.sinceSeq : 0;
     const limit = Math.min(Math.max(Number(opts.limit) || 200, 1), 1000);
 
     let rows = st.calls.filter((e) => e.seq > sinceSeq);
-    if (canvasId) rows = rows.filter((e) => e.rec && e.rec.c === canvasId);
+    if (canvasId) {
+      rows = rows.filter((e) => {
+        const id = e.rec && typeof e.rec.c === 'string' ? e.rec.c : 'canvas:unknown';
+        return id === canvasId;
+      });
+    }
     const raw = rows.slice(0, limit);
 
-    const cv = canvasId ? st.canvases.get(canvasId) : null;
+    const cv = canvasId ? this._deriveCanvases(st).get(canvasId) : null;
     const kind = cv ? cv.kind : (rows.length && rows[0].rec.k === 'text' ? '2d' : 'unknown');
 
     const out = {
