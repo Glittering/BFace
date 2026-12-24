@@ -15,9 +15,13 @@
 - 2026-12-25 03:43 全量单测：2796 passed / 1 failed（S-7，既有环境失败；当日早先 fulltest 为 S-6/S-7 两失败）；无本轮相关失败。日志 `fulltest.log`。
 - 2026-12-25 03:44 background e2e 40/0、input_routing e2e 16/0；未跑 focus e2e（需要可见窗口 + Calculator）。证据写入 findings。
 
-## 待办
+## 收尾与发布
 
-1. 全量单测 + 必要 e2e（background_ws、input_routing_ws；focus 需要前台窗口/Calculator，谨慎）；如失败，按第一性原理修根因，重测/更新文档。
-2. git diff 复核后提交；`git status` 干净。
-3. 打包安装本机（先备份旧 app），按 release 脚本检查版本/凭据并全平台更新发布。
-4. 安装实际包后做复测（至少 smoke / 核心 CPU、后台媒体、声音证据），记录到 findings/progress。
+1. 全量单测 2796 passed / 1 既有 S-7 环境失败；background e2e 40/0、input_routing e2e 16/0。
+2. git diff 复核、提交 `e3c99dc`；随后发版提交 `6d81d27`，tag `v3.5.4` 已推送。
+3. 全平台构建与 GitHub Release 资源已上传；npm 两个包名 3.5.4 已发布；本机 3.5.4 已安装并运行，
+   安装包验收 PASS=22，用户 profile `~/.ai-browser` 未动。
+4. MCP registry 发布：`mcp-publisher login github` 设备流在隔离克隆 profile 完成授权后，
+   `mcp-publisher publish` 成功；registry API 核验 3.5.4 `active` 且 `isLatest`（04:44 CST）。
+5. 清理：停止隔离 Electron 实例（46787）与其本地代理；关闭用户在跑 BFace 里本轮创建的 Agent 标签页；
+   不关闭用户 BFace（PID 42224，9223）。

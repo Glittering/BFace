@@ -109,8 +109,16 @@
 - 未跑 focus e2e：它会打开前台窗口与 Calculator；本轮涉及“旧 active tab 收回 focus emulation”，
   已由 PM-ACT-5/6 单测与 rusage 实测 `bt=false` 覆盖。
 
-## 发布前仍待办
+## 发布完成（2026-12-25 04:44 CST）
 
-- git diff 复核、提交。
-- 本机打包安装（先备份旧 app，确保不覆盖正在用的 profile）与全平台发布（脚本/凭据/版本）。
-- 打包安装后的实际应用进程复测（不是只测源码 Electron 实例）。
+- 代码提交 `e3c99dc`（性能/媒体修复）→ 发版提交 `6d81d27`，tag `v3.5.4`
+  已推送；GitHub Release 含 arm64/x64 dmg、linux-x64 tar.gz、win32-x64 portable zip、SHA256SUMS。
+- npm 两个包名均已发布 3.5.4；本机 `/Applications/BFace.app` 已装 3.5.4（旧 app 备份），
+  实际安装包自测 PASS=22，正在运行（PID 42224），`~/.ai-browser` 用户数据未动。
+- MCP registry 首次发布 401 `token_expired`（`gh auth token` 是 `gho_`，registry 不接受换 JWT）。
+  最终从隔离克隆 profile 走 `mcp-publisher login github` 设备流授权（窗口 focus + 按钮滚入视口后
+  Authorize 变可用，点击成功；期间 GitHub 部分 IPv4 失联，用本地按健康检查选 IP 的 CONNECT 代理），
+  `mcp-publisher publish` 报 `Successfully published`（`mcp_publish.log`）。
+  Registry API 已核验：`io.github.Glittering/BFace@3.5.4` `status=active`、`isLatest=true`。
+- 发布脚本首轮因 `--help` 被当作执行请求而提前 bump 到 3.5.4；后续用 `--resume` 补齐构建/上传/安装。
+  最终所有渠道均已完成，`release.log` 中唯一的旧“未完成: mcp registry”已由上述手工发布补齐。

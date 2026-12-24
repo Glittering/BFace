@@ -1,0 +1,15 @@
+{
+  "mainPid": 46787,
+  "port": 9381,
+  "inspectPort": 9382,
+  "userData": "/tmp/bface-mcp-auth.WF8kET/userdata",
+  "tempRoot": "/tmp/bface-mcp-auth.WF8kET",
+  "startedAt": "2026-12-24T20:31:53.918Z",
+  "sourceHead": "6d81d27fb27f6efab6a24ced206401a06bc89fed",
+  "serverInfo": {
+    "pid": 46787,
+    "version": "3.5.4",
+    "ws_port": 9381,
+    "started_at": 1798144314
+  }
+}
