@@ -1,0 +1,145 @@
+{
+  "smoke": true,
+  "checks": [
+    {
+      "name": "no reload",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "ws remains open",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "ws no sequence gap",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "timers still tick",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "video still playing",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "video time advances at ~1x",
+      "pass": true,
+      "detail": "rate=1.00"
+    },
+    {
+      "name": "background media is a working exception",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "background media view is not the visible view",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "background page muted",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "only active unmuted",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "active tab is unmuted",
+      "pass": true,
+      "detail": null
+    }
+  ],
+  "elapsedSec": 33.009,
+  "tickPerSec": 19.99454694174316,
+  "wsRate": 9.90638916659093,
+  "playbackRate": 0.9979155987760914,
+  "pre": {
+    "runId": "cab11383-f3bf-466d-a822-3430462144f8",
+    "startedAt": 1798140582751,
+    "now": 1798140588688,
+    "tick": 118,
+    "raf": 358,
+    "tickMaxGapMs": 52,
+    "lastTickAt": 1798140588653,
+    "wsOpenCount": 1,
+    "wsCloseCount": 0,
+    "wsErrorCount": 0,
+    "wsMsgs": 58,
+    "wsGap": 0,
+    "wsLastSeq": 58,
+    "wsConnId": 1,
+    "reconnectCount": 0,
+    "msgMaxGapMs": 102,
+    "lastMsgAt": 1798140588613,
+    "videoPlayed": 5.784375,
+    "videoLoops": 0,
+    "videoErrorCount": 0,
+    "videoError": "",
+    "playError": "",
+    "videoTime": 5.863583,
+    "videoPaused": false,
+    "videoEnded": false,
+    "videoDuration": 46.2,
+    "videoReadyState": 4,
+    "videoFrames": 180,
+    "videoDroppedFrames": 0,
+    "visibility": "visible",
+    "hidden": false,
+    "hasFocus": true
+  },
+  "post": {
+    "runId": "cab11383-f3bf-466d-a822-3430462144f8",
+    "startedAt": 1798140582751,
+    "now": 1798140621698,
+    "tick": 778,
+    "raf": 572,
+    "tickMaxGapMs": 52,
+    "lastTickAt": 1798140621652,
+    "wsOpenCount": 1,
+    "wsCloseCount": 0,
+    "wsErrorCount": 0,
+    "wsMsgs": 385,
+    "wsGap": 0,
+    "wsLastSeq": 385,
+    "wsConnId": 1,
+    "reconnectCount": 0,
+    "msgMaxGapMs": 103,
+    "lastMsgAt": 1798140621625,
+    "videoPlayed": 38.724571,
+    "videoLoops": 0,
+    "videoErrorCount": 0,
+    "videoError": "",
+    "playError": "",
+    "videoTime": 38.873154,
+    "videoPaused": false,
+    "videoEnded": false,
+    "videoDuration": 46.2,
+    "videoReadyState": 4,
+    "videoFrames": 1171,
+    "videoDroppedFrames": 0,
+    "visibility": "visible",
+    "hidden": false,
+    "hasFocus": true
+  },
+  "tab": {
+    "id": 3,
+    "pid": 26240,
+    "active": false,
+    "bt": false,
+    "muted": true,
+    "visible": false,
+    "media": true,
+    "url": "http://127.0.0.1:57784/bg",
+    "workRemainingMs": -28002
+  },
+  "pid": 25902,
+  "at": "2026-12-24T19:30:21.698Z"
+}

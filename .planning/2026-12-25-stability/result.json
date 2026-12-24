@@ -1,0 +1,827 @@
+{
+  "at": "2026-12-24T19:42:13.851Z",
+  "pid": 26691,
+  "head": "e3c99dcc39b8b3b5709a0a55bba13a3182d934ee",
+  "ttl": 60000,
+  "samples": 548,
+  "phases": [
+    "baseline",
+    "load:token-plan",
+    "load:qwen-home",
+    "load:aliyun-home",
+    "load:console-home",
+    "load:ecs",
+    "load:bailian",
+    "load:oss",
+    "load:rds",
+    "load:vpc",
+    "load:ram",
+    "stab-active-loaded",
+    "bg-working",
+    "bg-media-warmup",
+    "bg-media",
+    "bg-pure-idle-warmup",
+    "bg-pure-idle",
+    "bg-media-resume",
+    "active-token",
+    "final"
+  ],
+  "pages": [
+    {
+      "name": "token-plan",
+      "tab": 3,
+      "elapsedMs": 4098,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 892,
+        "heap": 68905775,
+        "nodes": 864,
+        "ready": "complete",
+        "scripts": 29,
+        "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
+        "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual"
+      }
+    },
+    {
+      "name": "qwen-home",
+      "tab": 4,
+      "elapsedMs": 3009,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 1249,
+        "heap": 69274709,
+        "nodes": 1153,
+        "ready": "complete",
+        "scripts": 29,
+        "title": "首页-开发者工作台-API管理与控制台-千问AI平台",
+        "url": "https://platform.qianwenai.com/home"
+      }
+    },
+    {
+      "name": "aliyun-home",
+      "tab": 5,
+      "elapsedMs": 4032,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 10625,
+        "heap": 61593578,
+        "nodes": 3212,
+        "ready": "complete",
+        "scripts": 36,
+        "title": "阿里云-计算，为了无法计算的价值",
+        "url": "https://www.aliyun.com/"
+      }
+    },
+    {
+      "name": "console-home",
+      "tab": 6,
+      "elapsedMs": 4035,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 1103,
+        "heap": 132897859,
+        "nodes": 3283,
+        "ready": "complete",
+        "scripts": 50,
+        "title": "控制台首页",
+        "url": "https://home.console.aliyun.com/home/dashboard/ProductAndService"
+      }
+    },
+    {
+      "name": "ecs",
+      "tab": 7,
+      "elapsedMs": 4360,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 1913,
+        "heap": 273119616,
+        "nodes": 3004,
+        "ready": "complete",
+        "scripts": 39,
+        "title": "云服务器管理控制台",
+        "url": "https://ecs.console.aliyun.com/home"
+      }
+    },
+    {
+      "name": "bailian",
+      "tab": 8,
+      "elapsedMs": 3017,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 476,
+        "heap": 43869450,
+        "nodes": 2973,
+        "ready": "complete",
+        "scripts": 29,
+        "title": "大模型服务平台百炼控制台",
+        "url": "https://bailian.console.aliyun.com/"
+      }
+    },
+    {
+      "name": "oss",
+      "tab": 9,
+      "elapsedMs": 4568,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 1875,
+        "heap": 318550775,
+        "nodes": 4004,
+        "ready": "complete",
+        "scripts": 185,
+        "title": "OSS管理控制台",
+        "url": "https://oss.console.aliyun.com/overview"
+      }
+    },
+    {
+      "name": "rds",
+      "tab": 10,
+      "elapsedMs": 6309,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 2332,
+        "heap": 280627390,
+        "nodes": 2960,
+        "ready": "complete",
+        "scripts": 100,
+        "title": "云数据库 RDS 控制台",
+        "url": "https://rdsnext.console.aliyun.com/dashboard/cn-hangzhou"
+      }
+    },
+    {
+      "name": "vpc",
+      "tab": 11,
+      "elapsedMs": 4074,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 1028,
+        "heap": 184256278,
+        "nodes": 2936,
+        "ready": "complete",
+        "scripts": 47,
+        "title": "专有网络VPC控制台",
+        "url": "https://vpc.console.aliyun.com/overview"
+      }
+    },
+    {
+      "name": "ram",
+      "tab": 12,
+      "elapsedMs": 3065,
+      "page": {
+        "aplus": 0,
+        "bodyLen": 1124,
+        "heap": 128749870,
+        "nodes": 2759,
+        "ready": "complete",
+        "scripts": 41,
+        "title": "访问控制控制台",
+        "url": "https://ram.console.aliyun.com/users"
+      }
+    }
+  ],
+  "stability": {
+    "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+    "idleElapsed": 60.002,
+    "idleTickRate": 0.7999733342221925,
+    "idleWsRate": 9.849671677610745,
+    "idleRafDelta": 0,
+    "mediaElapsed": 240.002,
+    "mediaTickRate": 19.99983333472221,
+    "mediaWsRate": 9.845751285405955,
+    "mediaVideoRate": 0.9979436921358984,
+    "workVideoRate": 0.9958704073981531,
+    "resumeVideoRate": 1.0091663334666212,
+    "final": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798141333830,
+      "tick": 9546,
+      "raf": 6833,
+      "tickMaxGapMs": 12038,
+      "lastTickAt": 1798141333814,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 5381,
+      "wsGap": 0,
+      "wsLastSeq": 5381,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798141333799,
+      "videoPlayed": 473.1075440000006,
+      "videoLoops": 10,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 11.216305,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 14344,
+      "videoDroppedFrames": 9,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": false
+    },
+    "preWork": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798140892060,
+      "tick": 2090,
+      "raf": 6260,
+      "tickMaxGapMs": 52,
+      "lastTickAt": 1798140892014,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 1029,
+      "wsGap": 0,
+      "wsLastSeq": 1029,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798140891993,
+      "videoPlayed": 104.03686500000008,
+      "videoLoops": 2,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 11.757248,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 3130,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": true
+    },
+    "workMid": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798140900062,
+      "tick": 2250,
+      "raf": 6473,
+      "tickMaxGapMs": 52,
+      "lastTickAt": 1798140900015,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 1108,
+      "wsGap": 0,
+      "wsLastSeq": 1108,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798140900023,
+      "videoPlayed": 112.0058200000001,
+      "videoLoops": 2,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 19.759084,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 3370,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": true
+    },
+    "postWork": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798140957064,
+      "tick": 3390,
+      "raf": 6529,
+      "tickMaxGapMs": 52,
+      "lastTickAt": 1798140957015,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 1670,
+      "wsGap": 0,
+      "wsLastSeq": 1670,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798140956992,
+      "videoPlayed": 168.83162200000024,
+      "videoLoops": 3,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 30.496186,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 5078,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": true
+    },
+    "idleStart": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798141229073,
+      "tick": 8603,
+      "raf": 6787,
+      "tickMaxGapMs": 1002,
+      "lastTickAt": 1798141229049,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 4349,
+      "wsGap": 0,
+      "wsLastSeq": 4349,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798141229050,
+      "videoPlayed": 428.7026860000002,
+      "videoLoops": 9,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 12.902686,
+      "videoPaused": true,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 12866,
+      "videoDroppedFrames": 5,
+      "visibility": "hidden",
+      "hidden": true,
+      "hasFocus": false
+    },
+    "idleEnd": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798141289075,
+      "tick": 8651,
+      "raf": 6787,
+      "tickMaxGapMs": 1076,
+      "lastTickAt": 1798141277094,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 4940,
+      "wsGap": 0,
+      "wsLastSeq": 4940,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798141288983,
+      "videoPlayed": 428.7026860000002,
+      "videoLoops": 9,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 12.902686,
+      "videoPaused": true,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 12866,
+      "videoDroppedFrames": 5,
+      "visibility": "hidden",
+      "hidden": true,
+      "hasFocus": false
+    },
+    "mediaIdleStart": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798140977066,
+      "tick": 3791,
+      "raf": 6549,
+      "tickMaxGapMs": 52,
+      "lastTickAt": 1798140977064,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 1867,
+      "wsGap": 0,
+      "wsLastSeq": 1867,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798140976994,
+      "videoPlayed": 189.00006800000028,
+      "videoLoops": 4,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 4.230756,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 5676,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": true
+    },
+    "mediaIdleEnd": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798141217068,
+      "tick": 8591,
+      "raf": 6787,
+      "tickMaxGapMs": 52,
+      "lastTickAt": 1798141217065,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 4230,
+      "wsGap": 0,
+      "wsLastSeq": 4230,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798141216974,
+      "videoPlayed": 428.5085500000002,
+      "videoLoops": 9,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 12.900284,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 12866,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": true
+    },
+    "resumeStart": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798141294133,
+      "tick": 8752,
+      "raf": 6792,
+      "tickMaxGapMs": 12038,
+      "lastTickAt": 1798141294114,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 4990,
+      "wsGap": 0,
+      "wsLastSeq": 4990,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798141294074,
+      "videoPlayed": 433.3650760000004,
+      "videoLoops": 9,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 17.788917,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 13155,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": false
+    },
+    "resumeEnd": {
+      "runId": "d461bac6-e628-4470-9637-a5576382f7f5",
+      "startedAt": 1798140787513,
+      "now": 1798141299135,
+      "tick": 8852,
+      "raf": 6797,
+      "tickMaxGapMs": 12038,
+      "lastTickAt": 1798141299115,
+      "wsOpenCount": 1,
+      "wsCloseCount": 0,
+      "wsErrorCount": 0,
+      "wsMsgs": 5039,
+      "wsGap": 0,
+      "wsLastSeq": 5039,
+      "wsConnId": 1,
+      "reconnectCount": 0,
+      "msgMaxGapMs": 203,
+      "lastMsgAt": 1798141299057,
+      "videoPlayed": 438.4129260000004,
+      "videoLoops": 9,
+      "videoErrorCount": 0,
+      "videoError": "",
+      "playError": "",
+      "videoTime": 22.791438,
+      "videoPaused": false,
+      "videoEnded": false,
+      "videoDuration": 46.2,
+      "videoReadyState": 4,
+      "videoFrames": 13305,
+      "videoDroppedFrames": 5,
+      "visibility": "visible",
+      "hidden": false,
+      "hasFocus": false
+    },
+    "workState": {
+      "id": 2,
+      "pid": 26719,
+      "active": false,
+      "bt": false,
+      "muted": true,
+      "visible": false,
+      "media": true,
+      "url": "http://127.0.0.1:58969/bg",
+      "workRemainingMs": 51996
+    },
+    "postWorkState": {
+      "id": 2,
+      "pid": 26719,
+      "active": false,
+      "bt": false,
+      "muted": true,
+      "visible": false,
+      "media": true,
+      "url": "http://127.0.0.1:58969/bg",
+      "workRemainingMs": -5006
+    },
+    "idleState": {
+      "id": 2,
+      "pid": 26719,
+      "active": false,
+      "bt": true,
+      "muted": true,
+      "visible": false,
+      "media": false,
+      "url": "http://127.0.0.1:58969/bg",
+      "workRemainingMs": -337018
+    },
+    "mediaIdleState": {
+      "id": 2,
+      "pid": 26719,
+      "active": false,
+      "bt": false,
+      "muted": true,
+      "visible": false,
+      "media": true,
+      "url": "http://127.0.0.1:58969/bg",
+      "workRemainingMs": -265011
+    },
+    "resumeState": {
+      "id": 2,
+      "pid": 26719,
+      "active": false,
+      "bt": false,
+      "muted": true,
+      "visible": false,
+      "media": true,
+      "url": "http://127.0.0.1:58969/bg",
+      "workRemainingMs": -347078
+    }
+  },
+  "baselinePhysMB": 3668,
+  "pureIdlePhysMB": 3455,
+  "physGrowthPct": -5.806979280261726,
+  "cpu": {
+    "pureIdle": {
+      "n": 61,
+      "avg": 2.5508196721311465,
+      "max": 16.3,
+      "over50Run": 0
+    },
+    "media": {
+      "n": 240,
+      "avg": 10.729166666666663,
+      "max": 119.69999999999999,
+      "over50Run": 1
+    },
+    "active": {
+      "n": 30,
+      "avg": 9.040000000000001,
+      "max": 42.599999999999994,
+      "over50Run": 0
+    },
+    "load": {
+      "n": 40,
+      "avg": 125.82500000000002,
+      "max": 279.5,
+      "over50Run": 17
+    }
+  },
+  "audio": {
+    "audioViolations": 0,
+    "activeMutedViolations": 0
+  },
+  "finalPhysMB": 3570,
+  "finalPhysByType": {
+    "Browser": 184,
+    "GPU": 193,
+    "Utility": 270,
+    "Tab": 2923
+  },
+  "finalWorkingSetMB": 4318,
+  "checks": [
+    {
+      "name": "all 10 real pages opened & loaded",
+      "pass": true,
+      "detail": "[[\"token-plan\",3,\"Token Plan 用量-开发者工作台-API管理与控制台\",false],[\"qwen-home\",4,\"首页-开发者工作台-API管理与控制台-千问AI平台\",false],[\"aliyun-home\",5,\"阿里云-计算，为了无法计算的价值\",false],[\"console-home\",6,\"控制台首页\",false],[\"ecs\",7,\"云服务器管理控制台\",false],[\"bailian\",8,\"大模型服务平台百炼控制台\",false],[\"oss\",9,\"OSS管理控制台\",false],[\"rds\",10,\"云数据库 RDS 控制台\",false],[\"vpc\",11,\"专有网络VPC控制台\",false],[\"ram\",12,\"访问控制控制台\",false]]"
+    },
+    {
+      "name": "stability page never reloaded",
+      "pass": true,
+      "detail": "d461bac6-e628-4470-9637-a5576382f7f5"
+    },
+    {
+      "name": "stability WS never closed/errored/reconnected",
+      "pass": true,
+      "detail": "{\"open\":1,\"close\":0,\"err\":0}"
+    },
+    {
+      "name": "stability WS sequence never gapped",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "stability video never ended/errored (paused briefly for pure-idle test)",
+      "pass": true,
+      "detail": "{\"paused\":false,\"ended\":false,\"err\":0,\"videoError\":\"\"}"
+    },
+    {
+      "name": "background media timer >= 0.5Hz",
+      "pass": true,
+      "detail": "20.00 Hz"
+    },
+    {
+      "name": "background media WS messages continue",
+      "pass": true,
+      "detail": "9.8 msg/s"
+    },
+    {
+      "name": "background media video plays at ~1x",
+      "pass": true,
+      "detail": "1.00 x"
+    },
+    {
+      "name": "background media page is a working exception",
+      "pass": true,
+      "detail": "{\"bt\":false,\"media\":true,\"active\":false,\"muted\":true}"
+    },
+    {
+      "name": "background media visibility follows BT=false",
+      "pass": true,
+      "detail": "visible"
+    },
+    {
+      "name": "background media rAF continues",
+      "pass": true,
+      "detail": "rafDelta=238"
+    },
+    {
+      "name": "background idle timer >= 0.5Hz",
+      "pass": true,
+      "detail": "0.80 Hz"
+    },
+    {
+      "name": "background idle WS messages continue",
+      "pass": true,
+      "detail": "9.8 msg/s"
+    },
+    {
+      "name": "background idle rAF stopped",
+      "pass": true,
+      "detail": "rafDelta=0"
+    },
+    {
+      "name": "background idle page is hidden",
+      "pass": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "background idle page is throttled",
+      "pass": true,
+      "detail": "{\"bt\":true,\"visible\":false}"
+    },
+    {
+      "name": "background idle media state is cleared",
+      "pass": true,
+      "detail": "{\"media\":false}"
+    },
+    {
+      "name": "background idle page is muted",
+      "pass": true,
+      "detail": "true"
+    },
+    {
+      "name": "background idle real page hidden",
+      "pass": true,
+      "detail": "{\"value\":\"hidden\"}"
+    },
+    {
+      "name": "only active tab is unmuted (idle)",
+      "pass": true,
+      "detail": "[{\"id\":1,\"active\":true}]"
+    },
+    {
+      "name": "background working page full-speed after RPC",
+      "pass": true,
+      "detail": "{\"bt\":false,\"lease\":51996}"
+    },
+    {
+      "name": "background working video plays at ~1x",
+      "pass": true,
+      "detail": "1.00 x"
+    },
+    {
+      "name": "after bg-working lease, media keeps page running",
+      "pass": true,
+      "detail": "{\"bt\":false,\"media\":true,\"paused\":false,\"vis\":\"visible\"}"
+    },
+    {
+      "name": "hidden muted video resumes after pause at ~1x",
+      "pass": true,
+      "detail": "rate=1.01"
+    },
+    {
+      "name": "resumed background media stays working and muted",
+      "pass": true,
+      "detail": "{\"bt\":false,\"media\":true}"
+    },
+    {
+      "name": "active-token: only active tab unmuted",
+      "pass": true,
+      "detail": "{\"activeId\":3,\"nonMuted\":[3]}"
+    },
+    {
+      "name": "active-token: active tab full-speed (bt=false)",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "active-token: stability still playing in background",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "active-token: stability stays muted",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "no background tab was ever unmuted during run",
+      "pass": true,
+      "detail": "violations=0"
+    },
+    {
+      "name": "active tab was never muted during run",
+      "pass": true,
+      "detail": "violations=0"
+    },
+    {
+      "name": "all tabs still alive at end",
+      "pass": true,
+      "detail": "tabs=12"
+    },
+    {
+      "name": "footprint growth baseline→pure idle <= 5%",
+      "pass": true,
+      "detail": "baseline=3668MB idle=3455MB growth=-5.81%"
+    },
+    {
+      "name": "pure idle CPU avg <= 5%",
+      "pass": true,
+      "detail": "avg=2.6% max=16.3% n=61 over50Run=0"
+    },
+    {
+      "name": "pure idle CPU 1s max <= 25%",
+      "pass": true,
+      "detail": "avg=2.6% max=16.3% n=61 over50Run=0"
+    },
+    {
+      "name": "pure idle CPU never >50% for >3s",
+      "pass": true,
+      "detail": "avg=2.6% max=16.3% n=61 over50Run=0"
+    },
+    {
+      "name": "active-token CPU avg <= 50%",
+      "pass": true,
+      "detail": "avg=9.0% max=42.6% n=30 over50Run=0"
+    },
+    {
+      "name": "active-token CPU peak <= 150%",
+      "pass": true,
+      "detail": "avg=9.0% max=42.6% n=30 over50Run=0"
+    },
+    {
+      "name": "load-phase CPU peak <= 300%",
+      "pass": true,
+      "detail": "avg=125.8% max=279.5% n=40 over50Run=17"
+    }
+  ]
+}

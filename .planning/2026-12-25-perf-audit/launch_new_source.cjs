@@ -62,7 +62,15 @@ async function main() {
   delete env.AI_BROWSER_BG_MUTE;
   delete env.AI_BROWSER_PROFILE;
   const logFd = fs.openSync(path.join(__dirname, 'instance.log'), 'a');
-  const child = spawn(electronPath, ['--inspect=127.0.0.1:' + INSPECT_PORT, '.'], {
+  const electronArgs = ['--inspect=127.0.0.1:' + INSPECT_PORT];
+  if (process.env.BFACE_TEST_DISABLE_FEATURES) {
+    electronArgs.push('--disable-features=' + process.env.BFACE_TEST_DISABLE_FEATURES);
+  }
+  if (process.env.BFACE_TEST_EXTRA_SWITCHES) {
+    electronArgs.push(...process.env.BFACE_TEST_EXTRA_SWITCHES.split('\n').filter(Boolean));
+  }
+  electronArgs.push('.');
+  const child = spawn(electronPath, electronArgs, {
     cwd: ROOT, stdio: ['ignore', logFd, logFd], detached: true, env,
   });
   child.unref();

@@ -32,7 +32,7 @@ v1 的错误在于把「人要能看见、能操作」当成了需要新建协�
 |---|---|---|---|
 | I1 | **headless 化 / 隐藏窗口** | `src/main/index.js:73` 创建的 BrowserWindow 无隐藏参数 | **禁止**引入任何 headless 模式、`show:false`、后台运行的"优化"。这是产品定义，不是配置项 |
 | I2 | **网络看门狗 `app.relaunch()`** | `src/main/index.js:180-198`：每 30s 探测 `https://example.com/`，连续 3 次失败即 `app.relaunch() + app.exit(0)`，最快 **~65 秒**重启（`spin()` 在创建窗口时立即跑一次，三次失败落在 t≈5/35/65s） | **唯一真正要改代码的止血项**，要求见 §1.2 |
-| I3 | **后台节流与输入可用性** | `src/main/page_manager.js` `_applyTabActivity` / `src/shared/tab_activity.cjs` / `ws_server.js` working 租约 / `_inputGate` | 按 tab 节流：active 与 working 租约页全速，其余 idle 页交回 Chromium；**禁止**进程级 `disable-background*` 开关（2026-12-25 起）。后台输入由 working 租约 + focus emulation 保证，idle 时收回。旧“三开关不得退化”的结论已被真实重页 CPU 实测推翻 |
+| I3 | **后台节流与输入可用性** | `src/main/page_manager.js` `_applyTabActivity` / `src/shared/tab_activity.cjs` / `ws_server.js` working 租约 / `_inputGate` | 按 tab 节流：active、working 租约页、以及媒体在播页（Chromium 会暂停后台静音视频）全速，其余 idle 页交回 Chromium；**禁止**进程级 `disable-background*` 开关（2026-12-25 起）。后台输入由 working 租约 + focus emulation 保证，idle 时收回。旧“三开关不得退化”的结论已被真实重页 CPU 实测推翻 |
 | I4 | **单实例锁抢焦点** | `src/main/index.js:63-71`：`second-instance` 时 `restore() + focus()` | 保留。人想手动操作时把窗口调到前台符合预期 |
 | I5 | **GPU 加速关闭** | `src/main/index.js:20` `disableHardwareAcceleration()` | 保留。防崩溃的稳定性措施，别为渲染性能开回来 |
 | I6 | **tab 条** | `src/renderer/tab_bar.html`，36px，人可切标签/新建/关闭 | 保留。**不新增**给人用的 UI（地址栏、设置面板、聊天框、状态灯、横幅、接管按钮一律不做）。人用的就是页面本身和这个 tab 条 |

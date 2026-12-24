@@ -1,0 +1,15 @@
+{
+  "mainPid": 25902,
+  "port": 9371,
+  "inspectPort": 9372,
+  "userData": "/tmp/bface-perf.qj35Oz/userdata",
+  "tempRoot": "/tmp/bface-perf.qj35Oz",
+  "startedAt": "2026-12-24T19:25:28.417Z",
+  "sourceHead": "e3c99dcc39b8b3b5709a0a55bba13a3182d934ee",
+  "serverInfo": {
+    "pid": 25902,
+    "version": "3.5.3",
+    "ws_port": 9371,
+    "started_at": 1798140328
+  }
+}
