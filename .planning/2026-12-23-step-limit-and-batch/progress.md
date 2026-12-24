@@ -28,3 +28,4 @@
 - 复核 batch 实现与提示词：修复聚合结果截断丢步骤、steps 超前计数、提示词缺少“一条回复一个调用”“不编造结果”“batch 允许范围”以及 js 表述矛盾（详见 findings 同日）。
 - 专项 tests/test_ai_agent.js：60/60 通过；全量 npm test 163 files / 2762 passed（`/tmp/bface-batch-review-tests.log`）。
 - 下一步：全量 e2e、提交、3.5.3 全平台发版/安装/推送。
+- 在 README.md / README-CN.md 的 Web AI 监听段补 batch 用法（2–5 步浏览器工具、按序、遇错即停、一次回填；依赖中间结果仍分轮，页面内逻辑用 js/evaluate）。
