@@ -29,19 +29,27 @@ class NetworkQueryMethods {
     };
   }
 
-  networkConfigure(tabId, opts = {}) {
+  async networkConfigure(tabId, opts = {}) {
     // 没有这个 tab 就不该产生任何抓包配置状态；先确认归属，再写配置。
     const view = this._getView(tabId);
     if (!view) throw new Error('Tab not found');
     // 上限只能由受控 env/config 改，调用方不能通过 WS 设成无限。
     const cfg = this.networkMonitor.configure(tabId, opts);
+    let stopped = true;
     if (cfg.enabled) {
+      // 上一次关闭可能还在 disable 重试退避里：重新打开先撤销关闭意图，
+      // 仍开着的域才能原样继续服务；若恰有一轮 disable 在途，它随后会 re-enable。
+      this._cancelNetworkStop(tabId);
       this._ensureNetworkCapture(tabId, view);
+    } else {
+      // 只清日志不是关闭：Network 域的资源表在 renderer 侧，必须等 CDP
+      // Network.disable 成功。失败不假装成功，返回 pending，后台有界重试。
+      stopped = await this._stopNetworkCapture(tabId);
     }
     return {
       enabled: cfg.enabled,
       capture_bodies: cfg.capture_bodies,
-      effective: cfg.enabled ? 'future_requests' : 'disabled',
+      effective: cfg.enabled ? 'future_requests' : (stopped ? 'disabled' : 'disable_pending'),
       reload_required_for_initial_navigation: true,
       capabilities: {
         request_headers: true,

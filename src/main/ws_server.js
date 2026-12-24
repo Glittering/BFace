@@ -1575,7 +1575,7 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
             break;
           }
           case 'ui.network_configure': {
-            const result = pageManager.networkConfigure(tabId, {
+            const result = await pageManager.networkConfigure(tabId, {
               enabled: params.enabled,
               capture_bodies: params.capture_bodies,
             });

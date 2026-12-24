@@ -1537,6 +1537,134 @@ describe('CDP Network 抓包资源表有界（disable→enable 轮换）', () =>
     expect(pm.networkMonitor._captureEpochs.has(tid)).toBe(false);
     expect(entry).toBeTruthy();
   });
+
+  it('PM-NET-6 network_configure 关闭会物理 disable、阻断迟到事件，并可重新开启', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    const router = installRouter(view, {});
+
+    const off = await pm.networkConfigure(tid, { enabled: false });
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable']);
+    expect(off.effective).toBe('disabled');
+    expect(entry.network).toBe(null);
+    expect(entry.domains.has('Network')).toBe(false);
+    // 同一个 entry 还承载 Page/DOM 等域，不能因为关 Network 就整个丢弃。
+    expect(pm._cdpTabs.get(tid)).toBe(entry);
+
+    fire(tid, 'late-1', entry);
+    expect(pm.networkMonitor.list({ tab: tid }).requests, '禁用后迟到的 Network 事件不落账').toHaveLength(0);
+
+    const on = await pm.networkConfigure(tid, { enabled: true });
+    await flush();
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable', 'Network.enable']);
+    expect(on.effective).toBe('future_requests');
+    expect(entry.network && entry.network.params).toBeTruthy();
+    fire(tid, 'fresh-1', entry);
+    expect(pm.networkMonitor.list({ tab: tid }).requests).toHaveLength(1);
+  });
+
+  it('PM-NET-7 Network.enable 在途时关闭：等 enable 落地后再 disable，不留下开着的域', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    await pm.networkConfigure(tid, { enabled: false });
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const router = installRouter(view, { 'Network.enable': () => gate });
+
+    const onP = pm.networkConfigure(tid, { enabled: true });
+    await flush();
+    expect(entry.network && entry.network.params).toBe(null);
+    const offP = pm.networkConfigure(tid, { enabled: false });
+    await flush();
+    expect(router.calls.map((c) => c.method), 'enable 没落地前先发 disable 会被迟到的结果覆盖').toEqual(['Network.enable']);
+
+    release({});
+    await onP;
+    await offP;
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.enable', 'Network.disable']);
+    expect(entry.network).toBe(null);
+    expect(entry.domains.has('Network')).toBe(false);
+  });
+
+  it('PM-NET-8 关闭时 disable 失败：如实 pending，后台有界重试直到物理域关闭', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    entry.network.rotateBackoff = 1; // 第一次失败后的退避 = (1)*2 = 2ms
+    let fail = true;
+    const router = installRouter(view, {
+      'Network.disable': () => (fail ? Promise.reject(new Error('disable failed')) : Promise.resolve()),
+    });
+
+    const off = await pm.networkConfigure(tid, { enabled: false });
+    expect(off.effective).toBe('disable_pending');
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable']);
+    expect(entry.network).toBeTruthy();
+    expect(entry.network.disableRequested).toBe(true);
+    expect(entry.domains.has('Network')).toBe(true);
+
+    fail = false;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable', 'Network.disable']);
+    expect(entry.network).toBe(null);
+    expect(entry.domains.has('Network')).toBe(false);
+  });
+
+  it('PM-NET-9 disable 重试退避期间重新开启：撤销关闭，不让迟到定时器再关掉抓包', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    entry.network.rotateBackoff = 5; // 退避 10ms，留给后面同步的重新开启
+    let calls = 0;
+    const router = installRouter(view, {
+      'Network.disable': () => {
+        calls += 1;
+        return calls === 1 ? Promise.reject(new Error('disable failed')) : Promise.resolve();
+      },
+    });
+
+    const off = await pm.networkConfigure(tid, { enabled: false });
+    expect(off.effective).toBe('disable_pending');
+    const on = await pm.networkConfigure(tid, { enabled: true });
+    expect(on.effective).toBe('future_requests');
+    expect(entry.network.disableRequested).toBe(false);
+    expect(entry.network.stopRetryTimer).toBe(null);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    await flush();
+    expect(router.calls.map((c) => c.method), '撤销后定时器不得再发 disable').toEqual(['Network.disable']);
+    expect(entry.network).toBeTruthy();
+    expect(entry.network.params).toBeTruthy();
+    expect(entry.domains.has('Network')).toBe(true);
+    fire(tid, 'still-capturing', entry);
+    expect(pm.networkMonitor.list({ tab: tid }).requests).toHaveLength(1);
+  });
+
+  it('PM-NET-10 tab 在 disable 在途时关闭：等待方被释放，不会永久挂起', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    installRouter(view, { 'Network.disable': () => gate });
+
+    const offP = pm.networkConfigure(tid, { enabled: false });
+    await flush();
+    pm.closeTab(tid);
+    await expect(offP).resolves.toMatchObject({ enabled: false, effective: 'disable_pending' });
+    release({});
+    await flush();
+  });
 });
 });
 

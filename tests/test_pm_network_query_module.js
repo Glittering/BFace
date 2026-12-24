@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { networkQueryMethods } from '../src/main/pm_network_query.js';
 
 function makeCtx(over = {}) {
-  const calls = { configure: [], list: [], get: [], clear: [] };
+  const calls = { configure: [], list: [], get: [], clear: [], stop: [], cancelStop: [] };
   return {
     calls,
     networkMonitor: {
@@ -16,6 +16,8 @@ function makeCtx(over = {}) {
     },
     _ensureNetworkCaptureCalls: [],
     _getView() { return { webContents: {} }; },
+    _cancelNetworkStop(tabId) { this.calls.cancelStop.push(tabId); },
+    async _stopNetworkCapture(tabId) { this.calls.stop.push(tabId); return true; },
     _ensureNetworkCapture(tabId, view) { this._ensureNetworkCaptureCalls.push([tabId, !!view]); },
     ...over,
   };
@@ -41,10 +43,11 @@ describe('S3a pm_network_query', () => {
     });
   });
 
-  it('networkConfigure：enabled 时确保该 tab 启用抓包，回执带能力与限额', () => {
+  it('networkConfigure：enabled 时撤销待办关闭并确保该 tab 启用抓包，回执带能力与限额', async () => {
     const ctx = makeCtx();
-    const r = networkQueryMethods.networkConfigure.call(ctx, 5, {});
+    const r = await networkQueryMethods.networkConfigure.call(ctx, 5, {});
     expect(ctx.calls.configure).toEqual([[5, {}]]);
+    expect(ctx.calls.cancelStop).toEqual([5]);
     expect(ctx._ensureNetworkCaptureCalls).toEqual([[5, true]]);
     expect(r).toMatchObject({
       enabled: true,
@@ -56,18 +59,30 @@ describe('S3a pm_network_query', () => {
     });
   });
 
-  it('networkConfigure：disabled 时不触发 _ensureNetworkCapture，effective=disabled', () => {
+  it('networkConfigure：disabled 时停物理 Network 域，不触发 _ensureNetworkCapture', async () => {
     const ctx = makeCtx();
     ctx.networkMonitor.configure = () => ({ enabled: false, capture_bodies: false });
-    const r = networkQueryMethods.networkConfigure.call(ctx, 5, {});
+    const r = await networkQueryMethods.networkConfigure.call(ctx, 5, {});
     expect(ctx._ensureNetworkCaptureCalls).toEqual([]);
+    expect(ctx.calls.stop).toEqual([5]);
+    expect(ctx.calls.cancelStop).toEqual([]);
     expect(r.enabled).toBe(false);
     expect(r.effective).toBe('disabled');
   });
 
-  it('networkConfigure：不存在的 tab 直接拒绝，不写抓包配置', () => {
+  it('networkConfigure：物理 disable 未落定时如实返回 pending，不假装 disabled', async () => {
+    const ctx = makeCtx();
+    ctx.networkMonitor.configure = () => ({ enabled: false, capture_bodies: false });
+    ctx._stopNetworkCapture = async (tabId) => { ctx.calls.stop.push(tabId); return false; };
+    const r = await networkQueryMethods.networkConfigure.call(ctx, 5, {});
+    expect(ctx.calls.stop).toEqual([5]);
+    expect(r.enabled).toBe(false);
+    expect(r.effective).toBe('disable_pending');
+  });
+
+  it('networkConfigure：不存在的 tab 直接拒绝，不写抓包配置', async () => {
     const ctx = makeCtx({ _getView: () => null });
-    expect(() => networkQueryMethods.networkConfigure.call(ctx, 999, {})).toThrow('Tab not found');
+    await expect(networkQueryMethods.networkConfigure.call(ctx, 999, {})).rejects.toThrow('Tab not found');
     expect(ctx.calls.configure).toEqual([]);
     expect(ctx._ensureNetworkCaptureCalls).toEqual([]);
   });
