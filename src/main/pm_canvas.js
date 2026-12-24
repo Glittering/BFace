@@ -150,20 +150,21 @@ class CanvasMethods {
 
   async canvasConfigure(tabId, opts = {}) {
     const tid = this._canvasTab(tabId);
+    // 先验存在：以前先 setMode/clear 再查 view，无效的 tabId 会永久留下
+    // canvas monitor 状态（还会被 list 读到）。
+    const view = this._getView(tid);
+    if (!view) throw new Error('Tab not found');
     const mode = this.canvasMonitor.setMode(tid, opts.mode);
     if (opts.clear) this.canvasMonitor.clear(tid);
-    const view = this._getView(tid);
-    if (view) {
-      // canvas_configure 就是"显式点名"：这一页要读 canvas 语义，所以即便全局
-      // 开关关着（默认）也给这个 tab 装上。
-      this._canvasHookForced.add(tid);
-      await this._ensureCanvasHook(tid, view);
-      // 只有调用方显式要求才重载：hook 对"安装之前已经画完"的内容无能为力，
-      // 重载是唯一能拿到完整绘制历史的办法 —— 但它会丢掉用户当前状态，
-      // 所以绝不默认做。
-      if (opts.reload === true) {
-        try { view.webContents.reload(); } catch (e) {}
-      }
+    // canvas_configure 就是"显式点名"：这一页要读 canvas 语义，所以即便全局
+    // 开关关着（默认）也给这个 tab 装上。
+    this._canvasHookForced.add(tid);
+    await this._ensureCanvasHook(tid, view);
+    // 只有调用方显式要求才重载：hook 对"安装之前已经画完"的内容无能为力，
+    // 重载是唯一能拿到完整绘制历史的办法 —— 但它会丢掉用户当前状态，
+    // 所以绝不默认做。
+    if (opts.reload === true) {
+      try { view.webContents.reload(); } catch (e) {}
     }
     const st = this.canvasMonitor.list(tid);
     return {

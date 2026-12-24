@@ -64,4 +64,11 @@ describe('S3a pm_network_query', () => {
     expect(r.enabled).toBe(false);
     expect(r.effective).toBe('disabled');
   });
+
+  it('networkConfigure：不存在的 tab 直接拒绝，不写抓包配置', () => {
+    const ctx = makeCtx({ _getView: () => null });
+    expect(() => networkQueryMethods.networkConfigure.call(ctx, 999, {})).toThrow('Tab not found');
+    expect(ctx.calls.configure).toEqual([]);
+    expect(ctx._ensureNetworkCaptureCalls).toEqual([]);
+  });
 });

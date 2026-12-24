@@ -30,11 +30,13 @@ class NetworkQueryMethods {
   }
 
   networkConfigure(tabId, opts = {}) {
+    // 没有这个 tab 就不该产生任何抓包配置状态；先确认归属，再写配置。
+    const view = this._getView(tabId);
+    if (!view) throw new Error('Tab not found');
     // 上限只能由受控 env/config 改，调用方不能通过 WS 设成无限。
     const cfg = this.networkMonitor.configure(tabId, opts);
     if (cfg.enabled) {
-      const view = this._getView(tabId);
-      if (view) this._ensureNetworkCapture(tabId, view);
+      this._ensureNetworkCapture(tabId, view);
     }
     return {
       enabled: cfg.enabled,

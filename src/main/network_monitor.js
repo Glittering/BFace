@@ -988,6 +988,17 @@ export class NetworkMonitor {
     this._bodyBytes = Math.max(0, this._bodyBytes - clearedBytes);
     return { cleared_records: cleared, cleared_body_bytes: clearedBytes };
   }
+
+  // Tab 关闭时用。clear() 是“只清已抓到的数据、保留本 tab 的抓包配置”，
+  // 但关闭的 tab 连配置和代次也不该留在进程里 —— tabId 只会增长，不删就
+  // 每开关一次多几条永久条目。body fetcher 也一并在这里收口。
+  forgetTab(tabId) {
+    const cleared = this.clear(tabId);
+    this._tabConfig.delete(tabId);
+    this._captureEpochs.delete(tabId);
+    this._fetchers.delete(tabId);
+    return cleared;
+  }
 }
 
 function toUpperArray(v) {

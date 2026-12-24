@@ -113,3 +113,48 @@ monitor 需要按“抓包代次”结清旧 body，不能把旧 id 交给新代
 - 已覆盖：`Network.disable` 成功但 enable 失败、disable 失败退避、迟到 enable 回调、旧代次 body 不再被查、
   in-flight fetch 与 reset 交错、已拷贝 body 保留、音频仅在 active 页出声。剩余风险：若 renderer 已
   病到无法回答 `Network.disable`，命令 promise 可能迟到；这与页面本身无响应同源，后续可考虑对轮换加超时。
+
+## 6. 第二轮底层审计与补强（2026-12-24 16:15）
+
+第一轮只修了最显眼的 CDP 请求条数。继续用同一套第一性原理审计“每个 tab、每次抓包、每个新 canvas 都会留下什么”，
+又找到几处同一类根因（独立元数据账本 / 只写不删 / 没有字节预算），一并修掉：
+
+1. **canvas 元数据无界（会按住每一张新建过的 canvas）**：`TabCanvasState.canvases` 在每个新 canvas id 出现时建条目，
+   但只会随 `clear` 清空，**从不随 calls 的 5000 条/4MB 上限淘汰**。页面不停创建 canvas（图表、游戏、广告）时，
+   实际像素数据早已淘汰，`canvases` Map 仍永久增长。
+   修复 `src/main/canvas_monitor.js`：删掉第二份可变账本；`_deriveCanvases(st)` 只从有界 `st.calls` 派生，
+   `list/read` 共用同一投影；只读接口用 `_peek`，无效 tab 的 list/read 不再顺手创建永久 state。
+2. **只按条数仍可能 GB 级**：每条请求最多内联 1MB POST body，1000 条约 1GB。新增独立按字节预算
+   `NETWORK_CAPTURE_ROTATE_BYTES=16MB`：`_onNetworkCdpMessage` 先分发，再把 request/response 元数据
+   （JSON ×2）和 `dataReceived.dataLength` 记入当前 CDP 代次；条数或字节任一达到即走同一 `_rotateNetworkCapture`
+   清空并重建 Network 域。条数只统计 `requestWillBeSent`，字节预算只统计 Inspector 资源表会留存的材料。
+3. **关闭 tab 的抓包配置/代次/body fetcher 残留**：`clear(tabId)` 只清记录，`_tabConfig/_captureEpochs/_fetchers`
+   永不清除；`networkConfigure(tabId)` 接受已关闭的 tabId 会重新种下配置；`canvasConfigure` 无效 tab 同样创建
+   monitor 状态。修复：`NetworkMonitor.forgetTab(tabId)`，`_cleanupTabResources` 改用它；两个 Configure 入口先
+   `_getView` 校验存在再写配置/hook。正常的 `clear` 仍保持“只清数据、保留配置”的语义。
+   `tab_state.cjs` 的 `PER_TAB` 登记已覆盖 `_canvasBindings`（byValue）与 `_canvasHookForced` 等，完整闸门测试通过。
+
+### 第二轮验证（真实执行）
+
+- 定向测试（canvas/network/pm_canvas/pm_network_query/page_manager）→ **5 files / 405 tests passed**。
+- 新增隔离真实 Electron 压力测试 `.planning/2026-12-24-bface-memory-audio/chaos_verify.cjs`
+  （port 9361、`--inspect` 9362、独立 user-data；只杀自己的进程组，不连 9223）→ **16/16 PASS**：
+  - 4 轮 × 15 tab：开 tab → 配 network/canvas → 发请求（小预算强制轮换，一半在轮换进行中立即关）→ 关闭。
+    全量核对 `PER_TAB` 全部容器、`canvasMonitor.tabs`、`_tabConfig/_captureEpochs/_fetchers/_records`、
+    `_cdpTabs/_networkRequestMap/_snapshots`：关掉的 60 个 tabId 残留为 **0**；tab 数回到 baseline=1。
+  - 一页创建 8000 个唯一 canvas 并各调 `getContext`+`fillRect`：保留 calls **5000**（1.14MB / 上限 4MB），
+    dropped 11000，列表只剩 **2500** 个有调用的 canvas；最早 `:1` 已淘汰、最新 `:8000` 仍在；sum(calls_retained)=5000。
+  - 24 个 512KB POST（请求数远小于 1000）触发字节预算：epoch 0→3；旧 lazy body `unavailable`；
+    轮换后新 `capture_bodies='all'` 请求仍 `captured`。
+  - 用户 BFace pid 18005 在压力前、压力后均存活。
+- `live_verify.cjs` 复跑（第二轮改动后）：**12/12 PASS**（声音 active 可响/后台与切换后静音；5200 次请求
+  5 次轮换，renderer 25MB→108MB；旧 lazy body 失稳为稳定 -32022；轮换后 body 仍可抓）。
+- 全量 `npm test`：**162/163 files passed，2774 passed / 1 failed**。唯一失败仍是既有的
+  `tests/test_system_shell.js:157` S-7（pid 37717 仍在运行），单独重跑同样失败；与本次改动无关。
+
+### 仍未做 / 边界
+
+- 没有重启、关闭或注入正在使用的 BFace（18005）；旧进程里的 27810 仍是旧代码，16GB 不会自动回落。
+  需要新构建 + 用户方便时重启才生效。当前 `/Applications/BFace.app` 仍是旧 asar。
+- 站点页面自身的 JS/Canvas 像素/视频解码内存不由 BFace CDP 抓包管理；本次修的是 BFace 自己会无限增长的
+  CDP 资源表、canvas 元数据账本与 per-tab 容器。若重启后同类站点仍以页面 JS 堆为主增长，应另做 site 层诊断。
