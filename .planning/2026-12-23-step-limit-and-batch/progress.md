@@ -33,3 +33,8 @@
 - 发版至 v3.5.3：`node scripts/release.cjs patch --full-test --notes /tmp/bface-release-3.5.3-notes.md --platforms=darwin-arm64,darwin-x64,win32-x64,linux-x64`。
 - 12:32 首次发版尝试：版本号写入 3.5.3 后被 release.cjs 的全量串行测试拦下（1 failed / 2761 passed；脚本只保留末尾 25 行，看不到失败用例，未见具体断言）。已 `git checkout -- package.json package-lock.json server.json src/shared/version.js` 回退版本号。单独跑 `npx vitest run --no-file-parallelism --reporter=dot` → 163 files / 2762 passed（`/tmp/bface-release-fulltest-rerun.log`），判断为偶发、未能定位。
 - 改 scripts/release.cjs：全量测试失败时把 `stdout+stderr` 完整写入 `os.tmpdir()/bface-release-tests-<to>.log`，并打印末尾 80 行与日志路径（原来只打印 25 行且不留存）。重新发版。
+
+## 2026-12-24 发布完成（v3.5.3）
+
+- 重跑发版成功：commit `0e52801 chore(release): v3.5.3` + tag `v3.5.3` 已推送；GitHub Release 已建；4 平台产物上传成功（darwin-arm64/x64 dmg、win32-x64 portable zip、linux-x64 tar.gz、SHA256SUMS.txt）；npm `@glittering0717/bface@3.5.3`（及旧包名 `@glittering0717/ai-browser@3.5.3`）发布并等到 registry 索引；install_app 已安装并启动 3.5.3；`e2e/shipped_ws.cjs` PASS=22。
+- 首次 `mcp-publisher publish` 401 `token_expired`（缓存 JWT 已过期约 35h）。重走 `mcp-publisher login github` 时，本机到 github.com 网络不稳定（超时/EOF），publisher 的轮询一遇网络错就退出。改为从 registry `/v0/health` 取 `github_client_id`，用 curl 自行完成设备流（每个 HTTP 步骤重试；浏览器里用 Glittering 授权），拿到 GitHub App 用户 token（`ghu_`）后 POST `/v0/auth/github-at` 换 registry JWT，写入 `~/.config/mcp-publisher/token.json`。随后 `mcp-publisher publish`：`✓ Server io.github.Glittering/BFace version 3.5.3`。

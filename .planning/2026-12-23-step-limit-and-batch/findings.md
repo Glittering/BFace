@@ -85,3 +85,9 @@
 - `npx vitest run tests/test_ai_agent.js`：60 passed。
 - `npm test`：163 files / 2762 tests passed（`/tmp/bface-batch-review-tests.log`）。
 - 环境注意：受限沙箱中 `/bin/ps` 被拒 → `tests/test_system_shell.js` S-7 收集不到 setsid 后代而误报；完整访问权限下同测试 8/8 通过、全量也通过。与本改动无关。
+
+## 2026-12-24 MCP Registry 认证补充
+
+- registry `/v0/auth/github-at` 只接受 `ghp_` / `github_pat_` 或通过 `mcp-publisher login github` 设备流取得的 GitHub App 用户 token（`ghu_`）；`gh auth token` 的 `gho_` 被拒（401）。
+- `mcp-publisher login github` 的 `github_client_id` 不在二进制里，来自 registry `GET /v0/health`（本次 `Iv23liUydBbI7Z2Q9bOZ`）。设备流 token 端点可用 JSON POST（`Accept: application/json`）。
+- 本机到 github.com 抖动；自写 curl 重试脚本（每步可重试、轮询遇网络错继续）才完成登录。`mcp-publisher publish` 成功。
