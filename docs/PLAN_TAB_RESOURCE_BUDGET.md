@@ -10,6 +10,9 @@
   `setBackgroundThrottling` 执行点。活动页与 working 租约内的页全速，其余页按
   Chromium 后台策略节流。策略在 `src/shared/tab_activity.cjs`；`working` 默认 60s
   （`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
+- 媒体在播的页也是全速的 working 例外（`_tabMediaPlaying`，
+  media-started-playing / media-paused / did-navigate）：Chromium 会暂停后台“始终静音”
+  的视频；这个例外不改变声音归属，后台仍 muted，暂停/换文档后立刻回到 idle。
 - 收回节流时同步关闭此前为输入模拟打开的 focus emulation（`_setFocusEmulation`）；
   否则页面即使 `setBackgroundThrottling(true)` 仍被钉在 `visibilityState=visible`。
   隐藏窗口下的普通输入仍由 `_inputGate` 按操作续租 + focus emulation 保证，语义不变。
@@ -88,6 +91,7 @@
 |---|---|---|---|---|
 | `visible` | 当前 `activeTab` | 挂载（顶层） | 关（全速） | 人眼前这一页 |
 | `working` | 正在被 agent 操作 / 本连接绑定 / 最近 N 秒内有 RPC 命中 | 按 Phase 2 结果决定（初期仍挂载） | 关（全速） | 保证 agent 后台任务不卡 |
+| `playing` | 页面有媒体正在播放 | 挂载 | 关（全速） | working 例外：Chromium 会暂停后台静音视频；仍 muted，暂停回 idle |
 | `idle` | 其余后台页（含人的非活动页、闲置 agent 页） | 按 Phase 2 结果决定（目标：不挂载） | 开（Chromium 默认节流） | 省 GPU/CPU，页面按正常浏览器后台行为 |
 
 策略只回答“这一页该是哪个等级”；PageManager 只在一个 `_applyTabActivity(tabId)` 里落地：`setBackgroundThrottling` + `attach/detach`（Phase 2）+ `_emulatePageFocus`（按需）。现有的 4 处 `setBackgroundThrottling(false)` 全部收敛到这里。

@@ -520,8 +520,9 @@ Notes that save round-trips:
 The agent works fine while the window is in the **background**, minimised, or **not shown at all**.
 CDP trusted input (`Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`) does not need the window to
 be frontmost. The active tab and tabs the agent touched within a working lease (default 60s,
-`AI_BROWSER_TAB_WORK_MS`) run unthrottled; every other tab gets Chromium's normal background
-throttling (`setBackgroundThrottling(true)`), so an idle background tab no longer burns CPU with
+`AI_BROWSER_TAB_WORK_MS`) run unthrottled, as do tabs currently playing media (Chromium pauses a
+muted video when its background tab is throttled; it stays muted). Every other tab gets Chromium's
+normal background throttling (`setBackgroundThrottling(true)`), so an idle background tab no longer burns CPU with
 full-rate timers and rAF. There are no process-wide disable-backgrounding switches. A background tab
 still receives trusted input: the input gate uses the focus-emulation path below for that tab and
 refreshes its working lease; that emulation is retracted when the tab goes idle again.
@@ -902,7 +903,7 @@ rectangle for those tabs, because clicking or screenshotting them on full-window
 **Where it is thin.** `extractor.cjs` is a heuristic over the DOM, not a clean-room specification: it
 handles ordinary pages well and will mislabel exotic ones. The window runs with hardware acceleration
 off. Background tabs use the per-tab throttling policy described above (not the old process-wide
-`--disable-...` switches); input aimed at a background tab goes through the same working-lease +
+`--disable-...` switches; media playing is the one working exception, and it stays muted); input aimed at a background tab goes through the same working-lease +
 focus-emulation gate, so an IDE window on top of the browser doesn't cause injected input to be
 silently dropped.
 

@@ -348,6 +348,9 @@ class PageManager {
     // tabId -> 最近被 agent 操作的租约截止时刻。与 _tabUsedAt 不同：只读树也算
     // "正在被操作"，而 LRU 仍只由主动导航/动作更新。清理见 tab_state.cjs。
     this._tabWorkUntil = new Map();
+    // tabId -> 页面里有媒体正在播放。只用于活动节流：Chromium 会暂停后台“始终静音”
+    // 的视频，所以播放中的页需要保持可运行，暂停后立刻交回节流（声音另由 _applyMute 管）。
+    this._tabMediaPlaying = new Set();
     this._tabWorkTtlMs = tabActivity.readWorkTtlMs();
     this._tabThrottlePolicy = tabActivity.readPolicy();
     this._tabActivityTimer = null;
@@ -1418,19 +1421,37 @@ class PageManager {
     return true;
   }
 
-  /** 唯一的活动状态下发点。只看三件事：人眼前、agent 租约、旧策略回退。 */
+  /** 记录页面媒体播放状态；只对活动节流有意义，不改变声音输出。 */
+  _setTabMediaPlaying(tabId, playing) {
+    if (!this.tabs.has(tabId)) return;
+    if (playing) {
+      if (this._tabMediaPlaying.has(tabId)) return;
+      this._tabMediaPlaying.add(tabId);
+    } else if (!this._tabMediaPlaying.delete(tabId)) {
+      return;
+    }
+    this._applyTabActivity(tabId);
+  }
+
+  /** 唯一的活动状态下发点：人眼前、agent 租约、媒体在播、旧策略回退。 */
   _applyTabActivity(tabId) {
     const view = this._getView(tabId);
     const wc = view && view.webContents;
     if (!wc || typeof wc.setBackgroundThrottling !== 'function') return;
-    const throttle = tabActivity.shouldThrottle({
+    let throttle = tabActivity.shouldThrottle({
       policy: this._tabThrottlePolicy,
       isActive: tabId === this.activeTab,
       workUntil: this._tabWorkUntil.get(tabId) || 0,
       now: Date.now(),
     });
+    let currentlyThrottled = null;
+    try { currentlyThrottled = typeof wc.getBackgroundThrottling === 'function' ? wc.getBackgroundThrottling() : null; } catch (_) { /* 已销毁 */ }
+    // Chromium 会暂停后台“始终静音”的 video（实测：切到后台的瞬间，以及后台页经
+    // CDP 恢复播放约 2.5s 后停住，即使 video.paused=false）。只要媒体在播就不是
+    // idle，保持可运行直到 media-paused；声音仍只由 _applyMute 决定。
+    if (this._tabMediaPlaying.has(tabId)) throttle = false;
     try {
-      if (typeof wc.getBackgroundThrottling !== 'function' || wc.getBackgroundThrottling() !== throttle) {
+      if (currentlyThrottled === null || currentlyThrottled !== throttle) {
         wc.setBackgroundThrottling(throttle);
       }
     } catch (_) { /* 视图正在销毁或旧 Electron 没有这个方法 */ }
@@ -5473,6 +5494,10 @@ class PageManager {
       const g = opts.group ? this._groups.get(opts.group) : null;
       if (g) g.lastUsedAt = Date.now();
     }
+    // Chromium 会暂停后台“始终静音”的视频；媒体在播时保持可运行，直到 media-paused。
+    // 声音仍只由 _applyMute 管：后台静音，active 才放声。
+    view.webContents.on('media-started-playing', () => this._setTabMediaPlaying(tabId, true));
+    view.webContents.on('media-paused', () => this._setTabMediaPlaying(tabId, false));
     // 新页从出生起进入 working 租约：初始加载（尤其是 show:false 的 agent 页）
     // 必须全速；租约到期仍没人碰它，就和其他后台页一样交回 Chromium 节流。
     this.markTabWorking(tabId);
@@ -5534,6 +5559,7 @@ class PageManager {
       this._initialNavigationTabs.delete(tabId);
       this._tabFavicon.delete(tabId);
       this._setDraft(tabId, false);
+      this._setTabMediaPlaying(tabId, false);
       // 这一页现在真的打开了 → 从"失败名单"里划掉，下次返回可以落在它上面
       // （比如站点恢复了、用户点重试成功了）。
       try {

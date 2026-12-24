@@ -729,7 +729,7 @@ agent 的打字全部经过 `executeAction` —— 所以账是全的。`type`/`
 
 **受信输入的路由**。窗口从未显示过时，一份文档自报 `document.visibilityState:'visible'`
 有两条路径：CDP 的 `Emulation.setFocusEmulationEnabled`（活动页与受信输入为它补的焦点
-伪造），或按 tab 节流的 `setBackgroundThrottling(false)`（active / working 页）。两者都在
+伪造），或按 tab 节流的 `setBackgroundThrottling(false)`（active / working / 媒体在播页）。两者都在
 PageManager 按活动等级单点下发，且都不能由窗口或 tab 状态推断。其余页一律 hidden，而
 Chromium 对 hidden 文档**丢弃**模拟输入：不报错、不排队、也不改投给别的标签页，事件就是没了。
 旧形态最坏的地方不是丢，是丢完 `ui.act` 还回 `{success:true, clicked_via:'cdp-click'}`
@@ -826,9 +826,11 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 > 不改变 active tab 或叠放顺序（2026-12-23）。
 
 后台节流按 tab 管理（2026-12-25 起，取代“每个标签页从出生起 `setBackgroundThrottling(false)`”）：
-只有 `activeTab` 和持有 working 租约的页全速（由 `_applyTabActivity` 唯一一处
+只有 `activeTab`、持有 working 租约的页、以及正在播放媒体的页全速（由 `_applyTabActivity` 唯一一处
 `setBackgroundThrottling` 下发）；其余页交回 Chromium 后台策略，并把曾开启的 focus emulation
-收回。租约默认 60s（`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
+收回。媒体在播是 media-started-playing / media-paused / did-navigate 维护的 working 例外
+（Chromium 会暂停后台“始终静音”的视频）；它不改变声音归属，后台仍 muted。租约默认 60s
+（`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
 后台输入仍由上面的焦点伪造/租约路径保证。
 
 对称的另一半在**窗口可见**时：被兄弟视图整个盖住的那一张，CDP 截图同样永远等不到帧
@@ -873,7 +875,7 @@ active / working 节流的实现，因此可见性必须每次实测，不能拿
 > 正确换算 rusage 后单核口径合计 CPU 约 27–29%（10 核机；早期误把 Mach tick 当纳秒得到的
 > 650% 已作废）；即使给每页 `setBackgroundThrottling(true)`，曾拿过 focus
 > emulation 的页仍被钉在 visible。现已删除全局三开关，改由 PageManager 按
-> active / working / idle 单点下发节流，idle 时同时收回 focus emulation。当前后台空闲页
+> active / working / idle 单点下发节流（媒体在播是 working 例外），idle 时同时收回 focus emulation。当前后台空闲页
 > `visibilityState=hidden`、rAF=0、定时器回到 Chromium 的背景节奏；working 租约见 §4。
 > `Page.setWebLifecycleState` 冻结仍不做（现有测试不支持，且会引入后台任务中断风险）。
 > 内存侧“不共享进程、卸载/淘汰才还内存”的结论仍有效。

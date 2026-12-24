@@ -453,8 +453,11 @@ describe('标签活动节流（active / working / idle）', () => {
     const active = pm.newTab('https://a.example/');
     const bg = pm.newTab('https://b.example/', { show: false });
     expect(pm._tabWorkUntil.has(bg)).toBe(true);
+    pm.tabs.get(bg).webContents.emit('media-started-playing');
+    expect(pm._tabMediaPlaying.has(bg)).toBe(true);
     pm.closeTab(bg);
     expect(pm._tabWorkUntil.has(bg)).toBe(false);
+    expect(pm._tabMediaPlaying.has(bg)).toBe(false);
     expect(pm.tabs.has(active)).toBe(true);
   });
 
@@ -497,6 +500,49 @@ describe('标签活动节流（active / working / idle）', () => {
       expect(wc.getBackgroundThrottling()).toBe(false);
       vi.advanceTimersByTime(60_002);
       expect(wc.getBackgroundThrottling()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-7 媒体播放中的页离开前台仍可运行；暂停后才按租约节流', () => {
+    vi.useFakeTimers();
+    try {
+      const video = pm.newTab('https://video.example/');
+      const other = pm.newTab('https://other.example/', { show: false });
+      const videoWc = pm.tabs.get(video).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(videoWc.getBackgroundThrottling()).toBe(false); // 仍是 active
+      videoWc.emit('media-started-playing');
+      pm.setActive(other);
+      expect(videoWc.getBackgroundThrottling()).toBe(false); // 不能走 hidden→暂停
+      vi.advanceTimersByTime(60_002);
+      expect(videoWc.getBackgroundThrottling()).toBe(false);
+      videoWc.emit('media-paused');
+      expect(videoWc.getBackgroundThrottling()).toBe(true); // 暂停后普通空闲页仍节流
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-8 hidden 中开始的媒体也不被节流；暂停/换文档后才重新 idle', () => {
+    vi.useFakeTimers();
+    try {
+      pm.newTab('https://active.example/');
+      const bg = pm.newTab('https://bg.example/', { show: false });
+      const wc = pm.tabs.get(bg).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      wc.emit('media-started-playing');
+      expect(wc.getBackgroundThrottling()).toBe(false); // 有媒体播放就不是 idle
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      wc.emit('did-navigate', {}, 'https://bg.example/next');
+      expect(wc.getBackgroundThrottling()).toBe(true); // 换文档后清掉旧媒体状态
+      wc.emit('media-started-playing');
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      wc.emit('media-paused');
+      expect(wc.getBackgroundThrottling()).toBe(true); // 暂停后重新 idle
     } finally {
       vi.useRealTimers();
     }

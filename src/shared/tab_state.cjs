@@ -34,6 +34,7 @@ const PER_TAB = [
   { field: '_tabGroup' },
   { field: '_tabUsedAt' },
   { field: '_tabWorkUntil' },       // tabId -> 最近被 agent 操作的租约截止时刻（活动节流）
+  { field: '_tabMediaPlaying' },    // Set：正在播放媒体的页；活动节流用，不决定声音
   // ---- window.open 垫片记账 ----
   { field: '_openedTabs' },          // 键 = 发起 window.open 的那个 tab
   { field: '_popupRects' },          // 这一页是浮层时它请求的矩形；漏清 = 新 tab 继承弹窗尺寸

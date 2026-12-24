@@ -133,7 +133,8 @@ CDP 的 trusted `mousedown/up/click` + `rawKeyDown→char→keyUp` 是"任何富
 `disable-renderer-backgrounding` / `disable-background-timer-throttling`）必须存在；真实重页实测
 证明那会让所有后台标签 rAF/定时器满速（隐藏的 11 个标签也全部 `visibilityState=visible`，
 正确换算 rusage 后单核口径合计 CPU 约 27–29%，10 核机）。现行不变量是：**不得在进程级关闭后台节流**，只允许
-`PageManager._applyTabActivity` 按 active / working / idle 逐页下发；后台输入由 working 租约 +
+`PageManager._applyTabActivity` 按 active / working / idle 逐页下发；媒体在播是 working 例外
+（Chromium 会暂停后台静音视频；页仍 muted，暂停即回 idle）。后台输入由 working 租约 +
 focus emulation 保证。`index.js` 的 `disableHardwareAcceleration()` 仍不得删除。
 
 **守护（自动化）**：`tests/test_invariants.js` 断言 `disableHardwareAcceleration()` 存在、三个进程级
