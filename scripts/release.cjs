@@ -211,7 +211,12 @@ const t = spawnSync('npx', ['vitest', 'run', ...testFiles, '--no-file-parallelis
 if (t.status !== 0) {
   fail('测试未通过，发版中止。版本号改动已写在工作区，可用 git checkout 撤销。');
   if (t.error) console.log(`    启动失败：${t.error.message}`);
-  console.log((t.stdout || t.stderr || '').split('\n').slice(-25).join('\n'));
+  const testOutput = `${t.stdout || ''}${t.stderr || ''}`;
+  // 失败时至少保留可复查的完整输出；只打印末尾 25 行会丢掉具体失败用例。
+  const testLog = path.join(os.tmpdir(), `bface-release-tests-${to}.log`);
+  try { fs.writeFileSync(testLog, testOutput); } catch (_) {}
+  console.log(testOutput.split('\n').slice(-80).join('\n'));
+  console.log(`    完整测试输出：${testLog}`);
   process.exit(1);
 }
 ok('测试通过');
