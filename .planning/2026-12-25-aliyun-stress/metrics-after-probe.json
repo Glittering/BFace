@@ -1,0 +1,756 @@
+{
+  "at": "2026-12-24T16:50:08.924Z",
+  "tabs": [
+    {
+      "id": 1,
+      "active": true,
+      "group": "human",
+      "url": "about:blank"
+    },
+    {
+      "id": 2,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public",
+      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual"
+    },
+    {
+      "id": 3,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public",
+      "url": "https://platform.qianwenai.com/home"
+    },
+    {
+      "id": 4,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public",
+      "url": "https://www.aliyun.com/"
+    },
+    {
+      "id": 5,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public",
+      "url": "https://home.console.aliyun.com/home/dashboard/ProductAndService"
+    },
+    {
+      "id": 6,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public",
+      "url": "https://ecs.console.aliyun.com/home"
+    },
+    {
+      "id": 7,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public",
+      "url": "https://bailian.console.aliyun.com/"
+    },
+    {
+      "id": 8,
+      "active": false,
+      "muted": true,
+      "profile": "aliyun-tx8",
+      "group": "agent:1798130867419-y351fn@aliyun-tx8",
+      "url": "https://account.aliyun.com/login/login.htm"
+    },
+    {
+      "id": 9,
+      "active": false,
+      "muted": true,
+      "profile": "aliyun-tx8",
+      "group": "agent:1798130867419-y351fn@aliyun-tx8",
+      "url": "https://account.aliyun.com/login/login.htm"
+    }
+  ],
+  "appMetrics": [
+    {
+      "pid": 75803,
+      "type": "Browser",
+      "workingSetMB": 256,
+      "peakWorkingSetMB": 683,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75808,
+      "type": "GPU",
+      "serviceName": "GPU",
+      "workingSetMB": 128,
+      "peakWorkingSetMB": 160,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75809,
+      "type": "Utility",
+      "name": "Network Service",
+      "serviceName": "network.mojom.NetworkService",
+      "workingSetMB": 172,
+      "peakWorkingSetMB": 217,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75811,
+      "type": "Tab",
+      "workingSetMB": 62,
+      "peakWorkingSetMB": 75,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75813,
+      "type": "Tab",
+      "workingSetMB": 102,
+      "peakWorkingSetMB": 118,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75814,
+      "type": "Tab",
+      "workingSetMB": 62,
+      "peakWorkingSetMB": 76,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75815,
+      "type": "Tab",
+      "workingSetMB": 91,
+      "peakWorkingSetMB": 113,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75910,
+      "type": "Tab",
+      "workingSetMB": 388,
+      "peakWorkingSetMB": 659,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75912,
+      "type": "Tab",
+      "workingSetMB": 73,
+      "peakWorkingSetMB": 81,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75916,
+      "type": "Tab",
+      "workingSetMB": 387,
+      "peakWorkingSetMB": 650,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75926,
+      "type": "Tab",
+      "workingSetMB": 258,
+      "peakWorkingSetMB": 397,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75949,
+      "type": "Tab",
+      "workingSetMB": 300,
+      "peakWorkingSetMB": 585,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75950,
+      "type": "Utility",
+      "name": "Audio Service",
+      "serviceName": "audio.mojom.AudioService",
+      "workingSetMB": 44,
+      "peakWorkingSetMB": 48,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75951,
+      "type": "Utility",
+      "name": "Video Capture",
+      "serviceName": "video_capture.mojom.VideoCaptureService",
+      "workingSetMB": 44,
+      "peakWorkingSetMB": 49,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75971,
+      "type": "Tab",
+      "workingSetMB": 471,
+      "peakWorkingSetMB": 906,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 75998,
+      "type": "Tab",
+      "workingSetMB": 463,
+      "peakWorkingSetMB": 465,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 76029,
+      "type": "Tab",
+      "workingSetMB": 483,
+      "peakWorkingSetMB": 483,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    },
+    {
+      "pid": 76044,
+      "type": "Tab",
+      "workingSetMB": 496,
+      "peakWorkingSetMB": 496,
+      "privateMB": null,
+      "cpu": 0,
+      "sandboxed": true
+    }
+  ],
+  "state": {
+    "appMetrics": [
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 17.640346,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75803,
+        "type": "Browser",
+        "creationTime": 1798130836792.671,
+        "memory": {
+          "workingSetSize": 262416,
+          "peakWorkingSetSize": 699648
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 5.421306,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75808,
+        "type": "GPU",
+        "creationTime": 1798130837009.268,
+        "serviceName": "GPU",
+        "memory": {
+          "workingSetSize": 131424,
+          "peakWorkingSetSize": 163776
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 12.427015,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75809,
+        "type": "Utility",
+        "creationTime": 1798130837012.104,
+        "serviceName": "network.mojom.NetworkService",
+        "name": "Network Service",
+        "memory": {
+          "workingSetSize": 175664,
+          "peakWorkingSetSize": 221760
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.084412,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75811,
+        "type": "Tab",
+        "creationTime": 1798130837163.541,
+        "memory": {
+          "workingSetSize": 63600,
+          "peakWorkingSetSize": 77040
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.305457,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75813,
+        "type": "Tab",
+        "creationTime": 1798130837181.039,
+        "memory": {
+          "workingSetSize": 104224,
+          "peakWorkingSetSize": 120704
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.084498,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75814,
+        "type": "Tab",
+        "creationTime": 1798130837185.117,
+        "memory": {
+          "workingSetSize": 63824,
+          "peakWorkingSetSize": 77328
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.143564,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75815,
+        "type": "Tab",
+        "creationTime": 1798130837189.97,
+        "memory": {
+          "workingSetSize": 93168,
+          "peakWorkingSetSize": 115968
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 11.791162,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75910,
+        "type": "Tab",
+        "creationTime": 1798130867424.348,
+        "memory": {
+          "workingSetSize": 397760,
+          "peakWorkingSetSize": 674608
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.06687,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75912,
+        "type": "Tab",
+        "creationTime": 1798130868331.638,
+        "memory": {
+          "workingSetSize": 75184,
+          "peakWorkingSetSize": 82784
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 12.209036,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75916,
+        "type": "Tab",
+        "creationTime": 1798130873443.432,
+        "memory": {
+          "workingSetSize": 395824,
+          "peakWorkingSetSize": 665232
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 2.96955,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75926,
+        "type": "Tab",
+        "creationTime": 1798130877480.883,
+        "memory": {
+          "workingSetSize": 264496,
+          "peakWorkingSetSize": 406064
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 3.24881,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75949,
+        "type": "Tab",
+        "creationTime": 1798130882536.019,
+        "memory": {
+          "workingSetSize": 307472,
+          "peakWorkingSetSize": 598976
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.447306,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75950,
+        "type": "Utility",
+        "creationTime": 1798130883138.498,
+        "serviceName": "audio.mojom.AudioService",
+        "name": "Audio Service",
+        "memory": {
+          "workingSetSize": 44880,
+          "peakWorkingSetSize": 49232
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 0.107378,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75951,
+        "type": "Utility",
+        "creationTime": 1798130883138.945,
+        "serviceName": "video_capture.mojom.VideoCaptureService",
+        "name": "Video Capture",
+        "memory": {
+          "workingSetSize": 45184,
+          "peakWorkingSetSize": 50160
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 5.330201,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75971,
+        "type": "Tab",
+        "creationTime": 1798130887549.09,
+        "memory": {
+          "workingSetSize": 482608,
+          "peakWorkingSetSize": 927792
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 10.826785,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 75998,
+        "type": "Tab",
+        "creationTime": 1798130894587.279,
+        "memory": {
+          "workingSetSize": 474544,
+          "peakWorkingSetSize": 476592
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 10.652087,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 76029,
+        "type": "Tab",
+        "creationTime": 1798130898623.877,
+        "memory": {
+          "workingSetSize": 494432,
+          "peakWorkingSetSize": 494432
+        },
+        "sandboxed": true
+      },
+      {
+        "cpu": {
+          "cumulativeCPUUsage": 9.891858,
+          "percentCPUUsage": 0,
+          "idleWakeupsPerSecond": 0
+        },
+        "pid": 76044,
+        "type": "Tab",
+        "creationTime": 1798130903639.232,
+        "memory": {
+          "workingSetSize": 508128,
+          "peakWorkingSetSize": 508128
+        },
+        "sandboxed": true
+      }
+    ],
+    "tabs": 9,
+    "cdpTabs": 9,
+    "requestMap": 8,
+    "snapshots": 0,
+    "netRecords": 1000,
+    "netEpochs": {
+      "2": 13,
+      "3": 11,
+      "4": 1,
+      "5": 2,
+      "6": 3,
+      "7": 3,
+      "8": 1,
+      "9": 1
+    },
+    "rendererByTab": {
+      "1": {
+        "pid": 75815,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 0,
+          "bytes": 0,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "2": {
+        "pid": 75910,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 263,
+          "bytes": 2273720,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "3": {
+        "pid": 75916,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 240,
+          "bytes": 2153192,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "4": {
+        "pid": 75926,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 172,
+          "bytes": 4930402,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "5": {
+        "pid": 75949,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 70,
+          "bytes": 3376437,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "6": {
+        "pid": 75971,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 177,
+          "bytes": 6725248,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "7": {
+        "pid": 75998,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 11,
+          "bytes": 13160736,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "8": {
+        "pid": 76029,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 173,
+          "bytes": 5298485,
+          "resetting": false,
+          "hasParams": true
+        }
+      },
+      "9": {
+        "pid": 76044,
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "network": {
+          "requests": 148,
+          "bytes": 4412395,
+          "resetting": false,
+          "hasParams": true
+        }
+      }
+    },
+    "netByTab": {
+      "1": {
+        "requests": 0,
+        "bytes": 0,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "2": {
+        "requests": 263,
+        "bytes": 2273720,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "3": {
+        "requests": 240,
+        "bytes": 2153192,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "4": {
+        "requests": 172,
+        "bytes": 4930402,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "5": {
+        "requests": 70,
+        "bytes": 3376437,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "6": {
+        "requests": 177,
+        "bytes": 6725248,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "7": {
+        "requests": 11,
+        "bytes": 13160736,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "8": {
+        "requests": 173,
+        "bytes": 5298485,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      },
+      "9": {
+        "requests": 148,
+        "bytes": 4412395,
+        "resetting": false,
+        "params": {
+          "maxPostDataSize": 1048576,
+          "maxTotalBufferSize": 33554432,
+          "maxResourceBufferSize": 8388608,
+          "enableDurableMessages": true
+        }
+      }
+    }
+  }
+}

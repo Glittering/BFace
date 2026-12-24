@@ -1,0 +1,9 @@
+PASS only active tab unmuted after activation {"label":"before-audio","activeTab":2,"activeTabReportsActive":true,"activeTabMuted":false,"activeWcMuted":false,"otherTabReportsMuted":true,"otherWcMuted":true,"activeAudible":false,"otherAudible":false,"allOthersMuted":true,"unmutedIds":[2]}
+PASS webContents audio-muted flags agree with tab policy {"active":{"muted":false,"audible":false,"destroyed":false},"other":{"muted":true,"audible":false,"destroyed":false}}
+oscillators started {"active":{"state":"running","sampleRate":44100},"other":{"state":"running","sampleRate":44100}}
+PASS active tab has a running audio stream and is unmuted {"muted":false,"audible":true,"destroyed":false}
+PASS background tab has a running but audio-muted stream {"muted":true,"audible":true,"destroyed":false}
+PASS after switch: new active unmuted, old active muted {"old":{"muted":true,"audible":true,"destroyed":false},"new":{"muted":false,"audible":true,"destroyed":false}}
+PASS after switch: audio streams stay live, mute gate follows active tab {"old":{"muted":true,"audible":true,"destroyed":false},"new":{"muted":false,"audible":true,"destroyed":false}}
+PASS after stopping: both probe streams are gone and active-only mute stays on {"active":{"muted":false,"audible":false,"destroyed":false},"other":{"muted":true,"audible":false,"destroyed":false}}
+AUDIO_PROBE_OK

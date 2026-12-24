@@ -7073,6 +7073,9 @@ class PageManager {
   _disposeDeadEntry(wc) {
     const entry = this._cdpEntriesByWc.get(wc);
     if (!entry) return 'no-entry';
+    // WebContents 已销毁，任何还挂在 Network.disable 上的调用方都不可能再拿到
+    // “域仍开着”的确认；先如实释放等待方，再处理监听器/登记表。
+    this._settleNetworkStop(entry, false);
     // 已销毁的 wc 也要先做监听器处置 —— 这个返回值是权威：失败意味着回调可能还在派发。
     if (!this._disposeListener(entry)) return 'retained-listener';
     for (const [domain, attempt] of Array.from(entry.pending)) {
@@ -7110,6 +7113,10 @@ class PageManager {
     try {
       if (this._cdpTabs.get(tabId) === entry) this._cdpTabs.delete(tabId);
       entry.retired = true;
+      // A stop request may be waiting on a Network.disable that can no longer
+      // settle (or whose tab is going away). Release the waiter; a destroyed or
+      // retired entry can never confirm a live capture domain.
+      this._settleNetworkStop(entry, false);
 
       // 1. 先关派发并摘掉本 entry 自己的监听器，才允许 detach。
       const listenerGone = this._disposeListener(entry);
@@ -7795,7 +7802,21 @@ class PageManager {
       entry = this._cdpTabs.get(tabId);
       if (!entry || entry.wc !== wc) return;
       // 已经在启用或已生效（entry.network 是 Network 域的唯一状态账本）。
-      if (entry.network) { this._releaseCaptureGate(wc); return; }
+      if (entry.network) {
+        const prev = entry.network;
+        if (prev.stopPromise) {
+          // 关闭在途时又被启用：必须等 disable 落定后再重新 enable，不能在这里
+          // 提前发 Network.enable —— 迟到的 disable 会把它关掉，账本却说还开着。
+          prev.stopPromise.then((stopped) => {
+            if (!stopped || !this.networkMonitor.tabConfig(tabId).enabled) return;
+            if (this._cdpTabs.get(tabId) !== entry) return;
+            const cur = this.tabs.get(tabId);
+            if (cur && cur.webContents === wc) this._ensureNetworkCapture(tabId, cur);
+          }).catch(() => {});
+        }
+        this._releaseCaptureGate(wc);
+        return;
+      }
       const attempts = [
         {
           maxPostDataSize: MAX_POST_DATA_SIZE,
@@ -7806,7 +7827,12 @@ class PageManager {
         { maxPostDataSize: MAX_POST_DATA_SIZE },
         {},
       ];
-      state = { params: null, requests: 0, bytes: 0, resetting: false, nextRotateAt: 0, rotateBackoff: 0 };
+      state = {
+        params: null, requests: 0, bytes: 0, resetting: false, nextRotateAt: 0, rotateBackoff: 0,
+        // 关抓包的状态：disableRequested 让轮换停在 disable 之后；stopPromise
+        // 让 networkConfigure 能等到物理域真的关闭（或确认 retry 仍在途）。
+        disableRequested: false, stopPromise: null, stopResolve: null, stopRetryTimer: null,
+      };
       entry.network = state;
       this.networkMonitor.setBodyFetcher(tabId, async (requestId, kind) => {
         if (!wc.debugger || typeof wc.debugger.isAttached !== 'function' || !wc.debugger.isAttached()) return null;
@@ -7823,6 +7849,7 @@ class PageManager {
       const tryEnable = (i) => {
         if (i >= attempts.length) {
           if (entry.network === state) entry.network = null;
+          this._resolveNetworkStop(state, true);
           this._releaseCaptureGate(wc);
           return;
         }
@@ -7834,13 +7861,95 @@ class PageManager {
             entry.domains.add('Network');
             // 抓包域确认生效：放行该 tab 在首个文档解析期被 gate 暂扣的子资源。
             this._releaseCaptureGate(wc);
+            if (state.disableRequested || !this.networkMonitor.tabConfig(tabId).enabled) {
+              this._stopNetworkCapture(tabId).catch(() => {});
+            }
           })
           .catch(() => tryEnable(i + 1));
       };
       tryEnable(0);
     } catch (e) {
       if (entry && state && entry.network === state) entry.network = null;
+      this._resolveNetworkStop(state, true);
       /* mid-navigation / already attached; skip */
+    }
+  }
+
+  _resolveNetworkStop(state, ok) {
+    const resolve = state && state.stopResolve;
+    if (typeof resolve !== 'function') return;
+    state.stopResolve = null;
+    resolve(ok);
+  }
+
+  // entry 被销毁/退休时统一清偿等待方并摘掉重试定时器；调用方不能再依赖这个
+  // entry 证明 Network 域还开着。
+  _settleNetworkStop(entry, ok) {
+    const state = entry && entry.network;
+    if (!state) return;
+    if (state.stopRetryTimer) {
+      clearTimeout(state.stopRetryTimer);
+      state.stopRetryTimer = null;
+    }
+    this._resolveNetworkStop(state, ok);
+  }
+
+  // ui.network_configure{enabled:false} 不只是清 monitor 的记录：Network 域的
+  // 资源表由 CDP 拥有，只有 Network.disable 才能释放，否则域还开着、内部缓冲
+  // 继续增长。复用轮换的 disable 事务，并用 disableRequested 让它停在 disable
+  // 之后。resolve true 只代表物理域已确认关闭（或 entry 已不在了）。
+  _stopNetworkCapture(tabId) {
+    const entry = this._cdpTabs.get(tabId);
+    const state = entry && entry.network;
+    if (!entry || !state) return Promise.resolve(true);
+    state.disableRequested = true;
+    if (!state.stopPromise) {
+      state.stopPromise = new Promise((resolve) => { state.stopResolve = resolve; });
+    }
+    if (state.resetting) return state.stopPromise;
+    if (!state.params) return state.stopPromise; // enable 在途；tryEnable 成功后走轮换
+    this._rotateNetworkCapture(tabId, entry, state).catch(() => {});
+    return state.stopPromise;
+  }
+
+  // 用户在关闭重试退避期间又打开了抓包：撤销关闭意图，停止后台计时器，让
+  // 仍开着的域继续按原状态工作；若恰有 disable 在途，轮换会正常再 enable。
+  _cancelNetworkStop(tabId) {
+    const entry = this._cdpTabs.get(tabId);
+    const state = entry && entry.network;
+    if (!state || !state.disableRequested) return;
+    if (state.stopRetryTimer) {
+      clearTimeout(state.stopRetryTimer);
+      state.stopRetryTimer = null;
+    }
+    state.disableRequested = false;
+    state.rotateBackoff = 0;
+    state.nextRotateAt = 0;
+    this._resolveNetworkStop(state, false);
+  }
+
+  // Network.disable 失败时域还开着。配置已经关了，不会再有新事件来触发热重试，
+  // 所以用一个有界退避定时器重试；重试前若用户已重新打开抓包，就取消这次关闭。
+  _scheduleNetworkStopRetry(tabId, entry, state, delay) {
+    if (!state || state.stopRetryTimer || !state.disableRequested) return;
+    state.stopRetryTimer = setTimeout(() => {
+      state.stopRetryTimer = null;
+      if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing
+          || entry.network !== state) {
+        this._resolveNetworkStop(state, false);
+        return;
+      }
+      if (this.networkMonitor.tabConfig(tabId).enabled) {
+        state.disableRequested = false;
+        state.rotateBackoff = 0;
+        state.nextRotateAt = 0;
+        this._resolveNetworkStop(state, false);
+        return;
+      }
+      this._rotateNetworkCapture(tabId, entry, state).catch(() => {});
+    }, delay);
+    if (state.stopRetryTimer && typeof state.stopRetryTimer.unref === 'function') {
+      state.stopRetryTimer.unref();
     }
   }
 
@@ -7854,14 +7963,23 @@ class PageManager {
     if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing) return;
     state.resetting = true;
     let disabled = false;
+    let disableFailed = false;
     try {
       await entry.wc.debugger.sendCommand('Network.disable');
       disabled = true;
       if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing || entry.network !== state) return;
-      this.networkMonitor.onCdpReset(tabId, NETWORK_CAPTURE_RESET_REASON);
+      const stopping = state.disableRequested || !this.networkMonitor.tabConfig(tabId).enabled;
+      this.networkMonitor.onCdpReset(tabId, stopping ? 'capture disabled by ui.network_configure' : NETWORK_CAPTURE_RESET_REASON);
       // 旧代次的 requestId 不会再收到 loadingFinished；若留在回退索引里，
       // 这些“永远在途”的条目会让按 finished 淘汰的 500 上限失效。
       this._networkRequestMap.delete(tabId);
+      if (stopping) {
+        // 关闭抓包：disable 之后不再 enable。entry 仍是其它 CDP 域（Page / DOM /
+        // Runtime）的唯一账本，只摘掉 Network 这一项。
+        entry.network = null;
+        entry.domains.delete('Network');
+        return;
+      }
       await entry.wc.debugger.sendCommand('Network.enable', state.params);
       if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing || entry.network !== state) return;
       state.requests = 0;
@@ -7875,12 +7993,19 @@ class PageManager {
         message: String((e && e.message) || e).replace(/\n/g, ' ').slice(0, 200),
       });
       if (!disabled) {
+        disableFailed = true;
         // disable 失败 = Network 域连同资源表还在 renderer 里。此时不能把
         // entry.network 撤掉假装不再抓包：事件仍会来、资源仍会涨。保留状态，
         // 退避后在下一次请求到来时重试，既不放任无界增长也不逐请求热循环。
         const backoff = Math.min((state.rotateBackoff || 500) * 2, 30000);
         state.rotateBackoff = backoff;
         state.nextRotateAt = Date.now() + backoff;
+        if (state.disableRequested) {
+          // 调用方不能为一个注定迟到的 disable 无限等待；如实返回 pending，
+          // 后台按退避重试，成功后才真正把 status 变成 disabled。
+          this._resolveNetworkStop(state, false);
+          this._scheduleNetworkStopRetry(tabId, entry, state, backoff);
+        }
       } else if (entry.network === state) {
         // disable 已成功：域已关、旧资源表已释放。enable 失败只会让抓包停下，
         // 不会继续积内存，因此清掉状态，等下一次显式 ensure 再重建。
@@ -7889,6 +8014,20 @@ class PageManager {
       }
     } finally {
       state.resetting = false;
+      if (state.disableRequested) {
+        const live = this._cdpTabs.get(tabId) === entry && !entry.retired && !entry.disposing
+          && entry.network === state;
+        if (!live) {
+          // disable 成功并已摘掉 Network（或 entry 已退役）：域确实关了。
+          this._resolveNetworkStop(state, true);
+        } else if (!disableFailed && !state.stopRetryTimer) {
+          // 关闭请求是在本轮 enable 在途时来的：enable 刚落地，立刻补一轮
+          // disable。不能让这轮 enable 把刚关上的域留在打开状态。
+          Promise.resolve().then(() => this._rotateNetworkCapture(tabId, entry, state)).catch(() => {});
+        }
+      } else if (state.stopResolve) {
+        this._resolveNetworkStop(state, false);
+      }
     }
   }
 
@@ -7988,6 +8127,9 @@ class PageManager {
   _onNetworkCdpMessage(tabId, method, params, entry) {
     // F-4：陈旧 entry 的网络事件绝不写入当前 tab 的抓包索引/广播。
     if (entry && this._cdpTabs.get(tabId) !== entry) return;
+    // 配置关闭后，Network.disable 可能还在途（失败还会退避重试）。这期间的
+    // 事件只允许驱动关闭事务，绝不能再写日志、广播或计费。
+    if (!this.networkMonitor.tabConfig(tabId).enabled) return;
     const state = entry && entry.network;
     const charged = state && !state.resetting ? this._networkCaptureEventBytes(method, params) : 0;
     this._dispatchNetworkCdpMessage(tabId, method, params);

@@ -1,0 +1,156 @@
+{
+  "at": "2026-12-24T16:51:54.257Z",
+  "ok": true,
+  "activeTab": 2,
+  "otherTab": 3,
+  "results": [
+    {
+      "label": "before-audio",
+      "activeTab": 2,
+      "activeTabReportsActive": true,
+      "activeTabMuted": false,
+      "activeWcMuted": false,
+      "otherTabReportsMuted": true,
+      "otherWcMuted": true,
+      "activeAudible": false,
+      "otherAudible": false,
+      "allOthersMuted": true,
+      "unmutedIds": [
+        2
+      ]
+    },
+    {
+      "label": "active-has-audio",
+      "activeTab": 2,
+      "activeTabReportsActive": true,
+      "activeTabMuted": false,
+      "activeWcMuted": false,
+      "otherTabReportsMuted": true,
+      "otherWcMuted": true,
+      "activeAudible": true,
+      "otherAudible": true,
+      "allOthersMuted": true,
+      "unmutedIds": [
+        2
+      ]
+    },
+    {
+      "label": "after-switch",
+      "activeTab": 2,
+      "activeTabReportsActive": false,
+      "activeTabMuted": true,
+      "activeWcMuted": true,
+      "otherTabReportsMuted": false,
+      "otherWcMuted": false,
+      "activeAudible": true,
+      "otherAudible": true,
+      "allOthersMuted": false,
+      "unmutedIds": [
+        3
+      ]
+    }
+  ],
+  "tabs": [
+    {
+      "id": 1,
+      "active": false,
+      "muted": true,
+      "group": "human"
+    },
+    {
+      "id": 2,
+      "active": true,
+      "muted": false,
+      "group": "agent:1798130867419-y351fn@public"
+    },
+    {
+      "id": 3,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public"
+    },
+    {
+      "id": 4,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public"
+    },
+    {
+      "id": 5,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public"
+    },
+    {
+      "id": 6,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public"
+    },
+    {
+      "id": 7,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@public"
+    },
+    {
+      "id": 8,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@aliyun-tx8"
+    },
+    {
+      "id": 9,
+      "active": false,
+      "muted": true,
+      "group": "agent:1798130867419-y351fn@aliyun-tx8"
+    }
+  ],
+  "wc": {
+    "1": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "2": {
+      "muted": false,
+      "audible": false,
+      "destroyed": false
+    },
+    "3": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "4": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "5": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "6": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "7": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "8": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    },
+    "9": {
+      "muted": true,
+      "audible": false,
+      "destroyed": false
+    }
+  }
+}

@@ -1,0 +1,493 @@
+{
+  "at": "2026-12-24T16:57:55.526Z",
+  "ok": false,
+  "userBFace": {
+    "pid": 18005,
+    "aliveAtEnd": true
+  },
+  "runtime": {
+    "mainPid": 75803,
+    "port": 9371,
+    "inspectPort": 9372,
+    "userData": "/tmp/bface-aliyun-stress.O1neow/userdata",
+    "tempRoot": "/tmp/bface-aliyun-stress.O1neow",
+    "startedAt": "2026-12-24T16:47:16.793Z",
+    "sourceHead": "4954cac9b560ad0ee75425e6d7dab0da546dbd8d",
+    "serverInfo": {
+      "pid": 75803,
+      "version": "3.5.3",
+      "ws_port": 9371,
+      "started_at": 1798130836
+    }
+  },
+  "script": "aliyun_stress.cjs",
+  "testWaitScale": 1,
+  "tokenUrl": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
+  "pages": [
+    {
+      "key": "oss",
+      "tab": 10,
+      "url": "https://oss.console.aliyun.com/overview",
+      "title": "OSS管理控制台",
+      "ready": "complete",
+      "bodyLen": 1897,
+      "passwordInputs": 0,
+      "frames": 2
+    },
+    {
+      "key": "rds",
+      "tab": 11,
+      "url": "https://rdsnext.console.aliyun.com/dashboard/cn-hangzhou",
+      "title": "云数据库 RDS 控制台",
+      "ready": "complete",
+      "bodyLen": 2016,
+      "passwordInputs": 0,
+      "frames": 3
+    },
+    {
+      "key": "vpc",
+      "tab": 12,
+      "url": "https://vpc.console.aliyun.com/overview",
+      "title": "专有网络VPC控制台",
+      "ready": "complete",
+      "bodyLen": 1017,
+      "passwordInputs": 0,
+      "frames": 4
+    },
+    {
+      "key": "ram",
+      "tab": 13,
+      "url": "https://ram.console.aliyun.com/users",
+      "title": "访问控制控制台",
+      "ready": "complete",
+      "bodyLen": 797,
+      "passwordInputs": 0,
+      "frames": 2
+    },
+    {
+      "key": "fc",
+      "tab": 14,
+      "url": "https://fcnext.console.aliyun.com/cn-beijing/functions",
+      "title": "函数计算 FC 控制台",
+      "ready": "complete",
+      "bodyLen": 983,
+      "passwordInputs": 0,
+      "frames": 4
+    },
+    {
+      "key": "token-duplicate-1",
+      "tab": 15,
+      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
+      "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
+      "ready": "complete",
+      "bodyLen": 890,
+      "passwordInputs": 0,
+      "frames": 1
+    },
+    {
+      "key": "token-duplicate-2",
+      "tab": 16,
+      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
+      "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
+      "ready": "complete",
+      "bodyLen": 890,
+      "passwordInputs": 0,
+      "frames": 1
+    }
+  ],
+  "initialLoginTabs": [
+    {
+      "id": 8,
+      "url": "https://account.aliyun.com/login/login.htm",
+      "profile": "aliyun-tx8"
+    },
+    {
+      "id": 9,
+      "url": "https://account.aliyun.com/login/login.htm",
+      "profile": "aliyun-tx8"
+    }
+  ],
+  "closedIds": [
+    8,
+    9
+  ],
+  "dupIds": [
+    15,
+    16
+  ],
+  "baseline": {
+    "at": "2026-12-24T16:54:42.156Z",
+    "totals": {
+      "totalMB": 5706,
+      "tabSumMB": 4904,
+      "maxRendererMB": 971,
+      "mainMB": 336,
+      "gpuMB": 137,
+      "networkMB": 238,
+      "epochMin": 1,
+      "epochMax": 131,
+      "unmuted": [
+        2
+      ],
+      "crashed": [],
+      "osFreeGB": 0.17
+    },
+    "state": {
+      "tabs": 9,
+      "cdpTabs": 9,
+      "requestMap": 8,
+      "snapshots": 0,
+      "netRecords": 1000,
+      "netEpochs": {
+        "2": 131,
+        "3": 116,
+        "4": 1,
+        "5": 2,
+        "6": 3,
+        "7": 8,
+        "8": 2,
+        "9": 2
+      },
+      "canvasTabs": 0,
+      "netConfig": 0,
+      "netFetchers": 9,
+      "window": {
+        "visible": true,
+        "focused": false
+      }
+    }
+  },
+  "peak": {
+    "at": "2026-12-24T16:55:15.292Z",
+    "label": "opened-fc",
+    "totals": {
+      "totalMB": 7305,
+      "tabSumMB": 6461,
+      "maxRendererMB": 994,
+      "mainMB": 360,
+      "gpuMB": 132,
+      "networkMB": 262,
+      "epochMin": 1,
+      "epochMax": 139,
+      "unmuted": [
+        2
+      ],
+      "crashed": [],
+      "osFreeGB": 0.1
+    },
+    "state": {
+      "tabs": 12,
+      "cdpTabs": 12,
+      "requestMap": 11,
+      "snapshots": 0,
+      "netRecords": 1000,
+      "netEpochs": {
+        "2": 139,
+        "3": 124,
+        "4": 1,
+        "5": 2,
+        "6": 3,
+        "7": 8,
+        "10": 3,
+        "11": 4,
+        "12": 2,
+        "13": 1,
+        "14": 2
+      },
+      "canvasTabs": 0,
+      "netConfig": 0,
+      "netFetchers": 12,
+      "window": {
+        "visible": true,
+        "focused": false
+      }
+    }
+  },
+  "final": {
+    "at": "2026-12-24T16:57:55.520Z",
+    "totals": {
+      "totalMB": 5168,
+      "tabSumMB": 4434,
+      "maxRendererMB": 1089,
+      "mainMB": 367,
+      "gpuMB": 113,
+      "networkMB": 167,
+      "epochMin": 1,
+      "epochMax": 199,
+      "unmuted": [
+        2
+      ],
+      "crashed": [],
+      "osFreeGB": 0.43
+    },
+    "state": {
+      "tabs": 12,
+      "cdpTabs": 12,
+      "requestMap": 11,
+      "snapshots": 0,
+      "netRecords": 1000,
+      "netEpochs": {
+        "2": 199,
+        "3": 179,
+        "4": 1,
+        "5": 2,
+        "6": 3,
+        "7": 11,
+        "10": 3,
+        "11": 4,
+        "12": 2,
+        "13": 1,
+        "14": 2
+      },
+      "canvasTabs": 0,
+      "netConfig": 0,
+      "netFetchers": 12,
+      "window": {
+        "visible": true,
+        "focused": false
+      }
+    }
+  },
+  "finalState": [
+    {
+      "id": 1,
+      "active": false,
+      "muted": true,
+      "url": "nullblank"
+    },
+    {
+      "id": 2,
+      "active": true,
+      "muted": false,
+      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual"
+    },
+    {
+      "id": 3,
+      "active": false,
+      "muted": true,
+      "url": "https://platform.qianwenai.com/home"
+    },
+    {
+      "id": 4,
+      "active": false,
+      "muted": true,
+      "url": "https://www.aliyun.com/"
+    },
+    {
+      "id": 5,
+      "active": false,
+      "muted": true,
+      "url": "https://home.console.aliyun.com/home/dashboard/ProductAndService"
+    },
+    {
+      "id": 6,
+      "active": false,
+      "muted": true,
+      "url": "https://ecs.console.aliyun.com/home"
+    },
+    {
+      "id": 7,
+      "active": false,
+      "muted": true,
+      "url": "https://bailian.console.aliyun.com/"
+    },
+    {
+      "id": 10,
+      "active": false,
+      "muted": true,
+      "url": "https://oss.console.aliyun.com/overview"
+    },
+    {
+      "id": 11,
+      "active": false,
+      "muted": true,
+      "url": "https://rdsnext.console.aliyun.com/dashboard/cn-hangzhou"
+    },
+    {
+      "id": 12,
+      "active": false,
+      "muted": true,
+      "url": "https://vpc.console.aliyun.com/overview"
+    },
+    {
+      "id": 13,
+      "active": false,
+      "muted": true,
+      "url": "https://ram.console.aliyun.com/users"
+    },
+    {
+      "id": 14,
+      "active": false,
+      "muted": true,
+      "url": "https://fcnext.console.aliyun.com/cn-beijing/functions"
+    }
+  ],
+  "checks": {
+    "isolated test instance identity": {
+      "pass": true
+    },
+    "user BFace alive at start": {
+      "pass": true
+    },
+    "token-plan page is loaded under cloned public login": {
+      "pass": true,
+      "detail": [
+        {
+          "id": 2,
+          "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual"
+        }
+      ]
+    },
+    "token-plan is not a login page": {
+      "pass": true
+    },
+    "baseline active-only audio gate": {
+      "pass": true,
+      "detail": {
+        "unmuted": [
+          2
+        ]
+      }
+    },
+    "network capture list works after live rotations": {
+      "pass": true,
+      "detail": {
+        "records": 1000,
+        "dropped": 342158
+      }
+    },
+    "network body bytes stay bounded by configured budget": {
+      "pass": true,
+      "detail": {
+        "body_bytes": 4356438,
+        "max_body_bytes": 33554432
+      }
+    },
+    "closed duplicate token tabs leave no per-tab registry/record": {
+      "pass": true,
+      "detail": {
+        "ids": [
+          15,
+          16
+        ],
+        "leaks": []
+      }
+    },
+    "network capture still answers after soak and rotations": {
+      "pass": true,
+      "detail": {
+        "records": 1000,
+        "dropped": 504860,
+        "body_bytes": 7484674
+      }
+    },
+    "user BFace alive at end": {
+      "pass": true
+    },
+    "only the active tab is unmuted at end": {
+      "pass": false,
+      "detail": [
+        {
+          "id": 2,
+          "active": true,
+          "muted": false
+        }
+      ]
+    },
+    "no tab renderer crashed during stress": {
+      "pass": true,
+      "detail": {
+        "crashedSeen": []
+      }
+    },
+    "expected stress page coverage": {
+      "pass": true,
+      "detail": {
+        "count": 12,
+        "pages": [
+          "oss",
+          "rds",
+          "vpc",
+          "ram",
+          "fc",
+          "token-duplicate-1",
+          "token-duplicate-2"
+        ]
+      }
+    }
+  },
+  "netBeforeReload": {
+    "label": "pages-loaded",
+    "tab": 2,
+    "requestCount": 2,
+    "firstUrl": "https://aplus.qianwenai.com/aes.1.1",
+    "firstState": "pending",
+    "pagination": {
+      "returned": 2,
+      "next_before_seq": 343156,
+      "has_more": true
+    },
+    "retention": {
+      "first_seq": 339954,
+      "last_seq": 343158,
+      "dropped_records": 342158,
+      "records": 1000,
+      "max_records": 1000,
+      "body_bytes": 4356438,
+      "max_body_bytes": 33554432,
+      "active_tab": 2
+    },
+    "capture": {
+      "enabled": true,
+      "capture_bodies": "api",
+      "body_bytes": 4356438,
+      "max_body_bytes": 33554432,
+      "active_tab": 2,
+      "limits": {
+        "max_records": 1000,
+        "max_body_bytes": 33554432,
+        "max_single_body_bytes": 2097152,
+        "body_limit_default": 65536,
+        "body_limit_max": 262144,
+        "list_limit_max": 200
+      }
+    }
+  },
+  "netAfter": {
+    "label": "final",
+    "tab": 2,
+    "requestCount": 2,
+    "firstUrl": "https://aplus.qianwenai.com/eg.js",
+    "firstState": "failed",
+    "pagination": {
+      "returned": 2,
+      "next_before_seq": 505847,
+      "has_more": true
+    },
+    "retention": {
+      "first_seq": 503452,
+      "last_seq": 505860,
+      "dropped_records": 504860,
+      "records": 1000,
+      "max_records": 1000,
+      "body_bytes": 7484674,
+      "max_body_bytes": 33554432,
+      "active_tab": 2
+    },
+    "capture": {
+      "enabled": true,
+      "capture_bodies": "api",
+      "body_bytes": 7484674,
+      "max_body_bytes": 33554432,
+      "active_tab": 2,
+      "limits": {
+        "max_records": 1000,
+        "max_body_bytes": 33554432,
+        "max_single_body_bytes": 2097152,
+        "body_limit_default": 65536,
+        "body_limit_max": 262144,
+        "list_limit_max": 200
+      }
+    }
+  }
+}
