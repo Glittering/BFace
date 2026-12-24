@@ -79,6 +79,11 @@ export const MAX_POST_DATA_SIZE = envInt('AI_BROWSER_NETWORK_MAX_POST_DATA', 102
 // 不去发注定失败的 getResponseBody 往返。
 export const MISSED_REQUEST_REASON = 'request phase missed: Network.enable became active after this request started (first-screen request of a new tab); CDP has no request record or response body for it';
 
+// CDP Network 域被回收重建（page_manager 防 InspectorNetworkAgent 资源表无界增长）
+// 后，旧请求的 body 已经不在 renderer 里，不能再用 getResponseBody 取，也不能
+// 把旧请求的 request_id 交给新 capture 代次去猜。直接标 unavailable 并写清原因。
+export const NETWORK_CAPTURE_RESET_REASON = 'CDP Network storage was cleared to bound renderer memory; this body was not captured before the reset';
+
 function nowIso(ms) {
   try { return new Date(ms).toISOString(); } catch (e) { return new Date().toISOString(); }
 }
@@ -169,6 +174,10 @@ export class NetworkMonitor {
     this._startedAt = new Date().toISOString();
     this._fetchers = new Map();  // tabId -> async (requestId, kind) => {data, base64Encoded, complete}
     this._tabConfig = new Map(); // tabId -> { enabled, capture_bodies }
+    // CDP Network 域的“代次”：每 disable → enable 一次 +1。每条 record 记住自己
+    // 是在哪一代看到的请求；旧代次的 body 不能再向当前 CDP 会话索取（资源已清空），
+    // 否则会拿到错误的对象或注定失败的往返。这是抓包源的生命周期，不是 body 缓存策略。
+    this._captureEpochs = new Map(); // tabId -> integer
     this.captureEnabled = opts.captureEnabled !== undefined ? opts.captureEnabled : envFlag('AI_BROWSER_NETWORK_CAPTURE', true);
     this.sensitiveAllowed = opts.sensitiveAllowed !== undefined ? opts.sensitiveAllowed : envFlag('AI_BROWSER_NETWORK_SENSITIVE', false);
     this.globalCaptureBodies = 'api';
@@ -190,6 +199,34 @@ export class NetworkMonitor {
 
   setBodyFetcher(tabId, fn) { this._fetchers.set(tabId, fn); }
   clearBodyFetcher(tabId) { this._fetchers.delete(tabId); }
+
+  captureEpoch(tabId) { return this._captureEpochs.get(tabId) || 0; }
+
+  /**
+   * CDP Network 域已清空旧资源（Network.disable 成功）。推进该 tab 的代次并立刻
+   * 结清旧代次里“还没拷贝到本进程”的 body：它们已不可能再从 CDP 取到，必须如实
+   * 说 unavailable，而不是等查询时再发一次注定失败的 getResponseBody，更不能让
+   * 旧代次的 record 误用新代次的同 id 资源。已经拷贝的 body 不受影响。
+   */
+  onCdpReset(tabId, reason = NETWORK_CAPTURE_RESET_REASON) {
+    const epoch = this.captureEpoch(tabId) + 1;
+    this._captureEpochs.set(tabId, epoch);
+    for (const rec of this._records.values()) {
+      if (!rec || rec.tab_id !== tabId || rec._capture_epoch === epoch) continue;
+      // 取完的 body 是主进程自己的有界拷贝，留着；正在取的那一条由 fetch 自己在
+      // await 后按代次丢弃/收尾，不能在这里抢它的状态。
+      if (!rec._respBody && !rec._respFetching && rec.response_body_state !== 'evicted') {
+        rec.response_body_state = 'unavailable';
+        rec._respError = reason;
+      }
+      if (!rec._reqBody && rec.has_request_body && !rec._reqFetchPromise && rec.request_body_state !== 'evicted') {
+        rec.request_body_state = 'unavailable';
+        rec._reqFetchTried = true;
+        rec._reqError = reason;
+      }
+    }
+    return epoch;
+  }
 
   tabConfig(tabId) {
     const c = this._tabConfig.get(tabId);
@@ -215,6 +252,7 @@ export class NetworkMonitor {
   }
 
   _insert(rec) {
+    rec._capture_epoch = this.captureEpoch(rec.tab_id);
     this._records.set(rec.network_id, rec);
     this._order.push(rec.network_id);
     this._enforceRecordLimit(rec.network_id);
@@ -494,12 +532,24 @@ export class NetworkMonitor {
   async _fetchRequestBody(tabId, rec) {
     if (rec._reqFetchPromise) return rec._reqFetchPromise;
     if (rec._reqFetchTried || rec._reqEvicted) return null;
+    if (rec._capture_epoch !== this.captureEpoch(tabId)) {
+      rec._reqFetchTried = true;
+      rec.request_body_state = 'unavailable';
+      rec._reqError = NETWORK_CAPTURE_RESET_REASON;
+      return null;
+    }
     rec._reqFetchTried = true;
     rec._reqFetchPromise = (async () => {
+      const epoch = rec._capture_epoch;
       const fn = this._fetchers.get(tabId);
       if (!fn) { rec.request_body_state = 'unavailable'; return null; }
       try {
         const r = await fn(rec.request_id, 'request');
+        if (epoch !== this.captureEpoch(tabId)) {
+          rec.request_body_state = 'unavailable';
+          rec._reqError = NETWORK_CAPTURE_RESET_REASON;
+          return null;
+        }
         if (r && r.data != null) {
           this._storeBody(rec, 'request', r.data, { complete: r.complete !== false, omissions: r.omissions || [] });
         } else {
@@ -507,6 +557,9 @@ export class NetworkMonitor {
         }
       } catch (e) {
         rec.request_body_state = 'unavailable';
+        rec._reqError = epoch !== this.captureEpoch(tabId)
+          ? NETWORK_CAPTURE_RESET_REASON
+          : String((e && e.message) || e).replace(/\n/g, ' ').slice(0, 200);
       }
       return rec._reqBody || null;
     })();
@@ -601,6 +654,14 @@ export class NetworkMonitor {
       rec._respError = MISSED_REQUEST_REASON;
       return;
     }
+    const epoch = rec._capture_epoch;
+    if (epoch !== this.captureEpoch(tabId)) {
+      // 这条 record 属于已经被回收的 CDP 代次：旧 body 不在当前会话里，且
+      // request_id 以后可能被新代次复用 —— 绝不再向 CDP 发请求。
+      rec.response_body_state = 'unavailable';
+      rec._respError = NETWORK_CAPTURE_RESET_REASON;
+      return;
+    }
     rec._respFetching = true;
     rec._respFetchTried = true;
     const fn = this._fetchers.get(tabId);
@@ -611,6 +672,11 @@ export class NetworkMonitor {
     }
     try {
       const r = await fn(rec.request_id, 'response');
+      if (epoch !== this.captureEpoch(tabId)) {
+        rec.response_body_state = 'unavailable';
+        rec._respError = NETWORK_CAPTURE_RESET_REASON;
+        return;
+      }
       if (r && r.data != null) {
         this._storeBody(rec, 'response', r.data, { base64Encoded: !!r.base64Encoded, complete: r.complete !== false });
       } else {
@@ -619,9 +685,10 @@ export class NetworkMonitor {
     } catch (e) {
       // Chromium 可能已淘汰该 body（导航/CDP buffer/流未结束）—— 明确标出来。
       rec.response_body_state = 'unavailable';
-      rec._respError = String((e && e.message) || e).slice(0, 200);
+      rec._respError = String((e && e.message) || e).replace(/\n/g, ' ').slice(0, 200);
+    } finally {
+      rec._respFetching = false;
     }
-    rec._respFetching = false;
   }
 
   onLoadingFailed(tabId, params) {
@@ -855,7 +922,7 @@ export class NetworkMonitor {
       }
       throw new NetworkError(
         NETWORK_ERROR_CODES.NETWORK_BODY_UNAVAILABLE,
-        'NETWORK_BODY_UNAVAILABLE: ' + (rec._respError || (rec.state === 'pending' ? 'request has not finished' : 'CDP did not provide this body')),
+        'NETWORK_BODY_UNAVAILABLE: ' + ((isReq ? rec._reqError : rec._respError) || (rec.state === 'pending' ? 'request has not finished' : 'CDP did not provide this body')),
         { network_id: rec.network_id, side: which, state }
       );
     }

@@ -17,7 +17,7 @@ import axExtractor from './axExtractor.js';
 // 纯树变换：合并帧门、AX Map diff。唯一 source of truth 在 shared 模块；
 // 此文件直接 import，不再经由 axExtractor 转发。
 import { mergeFrameTrees, diffLite, pruneInteractiveTree } from '../shared/tree_observation_ops.js';
-import { NetworkMonitor, MAX_POST_DATA_SIZE } from './network_monitor.js';
+import { NetworkMonitor, MAX_POST_DATA_SIZE, NETWORK_CAPTURE_RESET_REASON } from './network_monitor.js';
 import { CanvasMonitor } from './canvas_monitor.js';
 // S3a：内聚职责拆成协作者，方法挂在同一原型上（this 仍是 PageManager 实例）。
 import { canvasMethods } from './pm_canvas.js';
@@ -201,6 +201,12 @@ const FAST_PATH_ACTIONS = new Set(['click', 'hover', 'type', 'setContent', 'clea
 // 网络抓包默认开：只在有订阅时才启用会导致首屏/导航阶段的请求全丢（POST body、
 // 请求头都拿不到）。关闭开关：AI_BROWSER_NETWORK_CAPTURE=0。
 const NETWORK_CAPTURE_DEFAULT = !(process.env.AI_BROWSER_NETWORK_CAPTURE === '0' || process.env.AI_BROWSER_NETWORK_CAPTURE === 'false');
+
+// CDP 的 Network 域在 renderer 里为每条请求存一份 InspectorNetworkAgent resource，
+// 单条约 3–5KB；Network.enable 的 maxTotalBufferSize 只管 body，条目数没有上限。
+// 所以每抓这么多条就 disable→enable 一次（清空并重建资源表），保证单 tab 的
+// CDP 抓包占用有界。预算按请求事件计，不依赖 network_monitor 的保留条数。
+const NETWORK_CAPTURE_ROTATE_REQUESTS = 1000;
 
 // 旧 getNetworkBody 回退索引的每标签上限（2026-12-17）：原来是一张全进程表、只增不删，
 // 长生命周期标签（轮询/SPA）会无界累积，关页还要 O(全表) 扫描。现在按 tab 分表并设上限：
@@ -433,6 +439,7 @@ class PageManager {
     // 只为"一个地址只降一次"，不加这个就会在 http 也失败时反复来回。
     this._httpFallbackTried = new Map();
     this.networkMonitor = new NetworkMonitor({}, { captureEnabled: NETWORK_CAPTURE_DEFAULT });
+    this._networkCaptureBudget = NETWORK_CAPTURE_ROTATE_REQUESTS;
     this.canvasMonitor = new CanvasMonitor();
     this._canvasBindings = new Map(); // bindingName -> tabId（hook 回传时据此归 tab）
     // 下载：此前 src/ 里没有任何 will-download 处理器，Electron 默认**取消**下载 ——
@@ -1577,8 +1584,8 @@ class PageManager {
   moveToGroup(tabId, groupId) {
     if (!this.tabs.has(tabId)) return false;
     this._tabGroup.set(tabId, groupId || tabGroup.HUMAN_GROUP);
-    // 归属一换，"这页的声音该不该出喇叭"的答案就可能跟着换：人接手 agent 的页
-    // 之后切走，它变成"人自己开的后台页"，按 Chrome 的行为应该继续响。
+    // 归属不影响声音：后台一律静音，只有当前前台页出声。仍重算一次，
+    // 让手选 override 与自动判据在任何归属变更后都落到正确状态。
     this._applyMute(tabId);
     return true;
   }
@@ -6296,11 +6303,7 @@ class PageManager {
     const override = this._muteOverrides.get(tabId);
     const mute = typeof override === 'boolean'
       ? override
-      : tabAudio.shouldMute({
-        tabId,
-        activeTab: this.activeTab,
-        group: this.groupOfTab(tabId),
-      });
+      : tabAudio.shouldMute({ tabId, activeTab: this.activeTab });
     if (this._mutedTabs.has(tabId) === mute) return;
     try { view.webContents.setAudioMuted(mute); } catch (_) { /* 视图正在销毁 */ }
     if (mute) this._mutedTabs.add(tabId);
@@ -7770,6 +7773,8 @@ class PageManager {
   _ensureNetworkCapture(tabId, view) {
     const cfg = this.networkMonitor.tabConfig(tabId);
     if (!cfg.enabled) { this._releaseCaptureGate(view && view.webContents); return; }
+    let entry = null;
+    let state = null;
     try {
       const wc = view.webContents;
       // ER-010B §3A.4(a)：创建统一走 entry 工厂，且**必须 arm:false** ——
@@ -7781,9 +7786,10 @@ class PageManager {
         const created = this._newCdpEntry(tabId, wc, { arm: false });
         if (!created) return;
       }
-      const entry = this._cdpTabs.get(tabId);
+      entry = this._cdpTabs.get(tabId);
       if (!entry || entry.wc !== wc) return;
-      if (entry.domains.has('Network')) { this._releaseCaptureGate(wc); return; }
+      // 已经在启用或已生效（entry.network 是 Network 域的唯一状态账本）。
+      if (entry.network) { this._releaseCaptureGate(wc); return; }
       const attempts = [
         {
           maxPostDataSize: MAX_POST_DATA_SIZE,
@@ -7794,6 +7800,8 @@ class PageManager {
         { maxPostDataSize: MAX_POST_DATA_SIZE },
         {},
       ];
+      state = { params: null, requests: 0, resetting: false, nextRotateAt: 0, rotateBackoff: 0 };
+      entry.network = state;
       this.networkMonitor.setBodyFetcher(tabId, async (requestId, kind) => {
         if (!wc.debugger || typeof wc.debugger.isAttached !== 'function' || !wc.debugger.isAttached()) return null;
         if (kind === 'request') {
@@ -7807,9 +7815,16 @@ class PageManager {
         return { data: r.body || '', base64Encoded: !!r.base64Encoded, complete: true };
       });
       const tryEnable = (i) => {
-        if (i >= attempts.length) { this._releaseCaptureGate(wc); return; }
+        if (i >= attempts.length) {
+          if (entry.network === state) entry.network = null;
+          this._releaseCaptureGate(wc);
+          return;
+        }
         Promise.resolve(wc.debugger.sendCommand('Network.enable', attempts[i]))
           .then(() => {
+            // enable 在途期间 entry 可能已退役/替换：迟到结果不许写入任何账本。
+            if (entry.network !== state || entry.retired || entry.disposing) return;
+            state.params = attempts[i];
             entry.domains.add('Network');
             // 抓包域确认生效：放行该 tab 在首个文档解析期被 gate 暂扣的子资源。
             this._releaseCaptureGate(wc);
@@ -7817,7 +7832,57 @@ class PageManager {
           .catch(() => tryEnable(i + 1));
       };
       tryEnable(0);
-    } catch (e) { /* mid-navigation / already attached; skip */ }
+    } catch (e) {
+      if (entry && state && entry.network === state) entry.network = null;
+      /* mid-navigation / already attached; skip */
+    }
+  }
+
+  // CDP Network 资源表的体积只由"启用以来见过多少请求"决定，无法靠
+  // Network.enable 的 buffer 参数封顶。周期性地 disable→enable：旧资源表
+  // 在 disable 后销毁，monitor 里旧代次的 body 同时失效，随后用原成功参数
+  // 重建。全程不 detach（不影响页面的其它调试域）。disable 失败时域还开着，
+  // 必须保留状态并退避重试；enable 失败时域已关，清掉状态、停抓并留痕。
+  async _rotateNetworkCapture(tabId, entry, state) {
+    if (!state || entry.network !== state || state.resetting || !state.params) return;
+    if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing) return;
+    state.resetting = true;
+    let disabled = false;
+    try {
+      await entry.wc.debugger.sendCommand('Network.disable');
+      disabled = true;
+      if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing || entry.network !== state) return;
+      this.networkMonitor.onCdpReset(tabId, NETWORK_CAPTURE_RESET_REASON);
+      // 旧代次的 requestId 不会再收到 loadingFinished；若留在回退索引里，
+      // 这些“永远在途”的条目会让按 finished 淘汰的 500 上限失效。
+      this._networkRequestMap.delete(tabId);
+      await entry.wc.debugger.sendCommand('Network.enable', state.params);
+      if (this._cdpTabs.get(tabId) !== entry || entry.retired || entry.disposing || entry.network !== state) return;
+      state.requests = 0;
+      state.nextRotateAt = 0;
+      state.rotateBackoff = 0;
+    } catch (e) {
+      recordError('network_capture_rotate_failed', {
+        tab: tabId,
+        disabled,
+        message: String((e && e.message) || e).replace(/\n/g, ' ').slice(0, 200),
+      });
+      if (!disabled) {
+        // disable 失败 = Network 域连同资源表还在 renderer 里。此时不能把
+        // entry.network 撤掉假装不再抓包：事件仍会来、资源仍会涨。保留状态，
+        // 退避后在下一次请求到来时重试，既不放任无界增长也不逐请求热循环。
+        const backoff = Math.min((state.rotateBackoff || 500) * 2, 30000);
+        state.rotateBackoff = backoff;
+        state.nextRotateAt = Date.now() + backoff;
+      } else if (entry.network === state) {
+        // disable 已成功：域已关、旧资源表已释放。enable 失败只会让抓包停下，
+        // 不会继续积内存，因此清掉状态，等下一次显式 ensure 再重建。
+        entry.network = null;
+        entry.domains.delete('Network');
+      }
+    } finally {
+      state.resetting = false;
+    }
   }
 
   _teardownCdpIfIdle() {
@@ -7900,6 +7965,18 @@ class PageManager {
         const rec = m.onRequestWillBeSent(tabId, params);
         // 旧 getNetworkBody 的回退索引（按 tab 分表、有上限，见 _indexNetworkRequest）。
         this._indexNetworkRequest(tabId, params.requestId, rec ? rec.url : (params.request && params.request.url) || '');
+        const state = entry && entry.network;
+        if (state && !state.resetting && this._networkCaptureBudget > 0) {
+          // 预算统计的是“本代次 Network 域见过的请求”，包括 enable 结果回来前
+          // 已到达的事件；触发条件另外要求 params（域确认生效）与退避时间已到。
+          if (state.requests < this._networkCaptureBudget) state.requests += 1;
+          if (state.params && state.requests >= this._networkCaptureBudget
+              && Date.now() >= (state.nextRotateAt || 0)) {
+            this._rotateNetworkCapture(tabId, entry, state).catch(() => {
+              // 辅助函数已经记录失败并处理状态；这里只防未处理拒绝。
+            });
+          }
+        }
         return;
       }
       case 'Network.requestWillBeSentExtraInfo':
