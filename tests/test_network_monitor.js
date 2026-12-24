@@ -588,3 +588,82 @@ describe('首屏 request 侧丢失：responseReceived 冷启动记录', () => {
     expect(m.list({ tab: TAB, state: ['failed'] }).requests).toHaveLength(1);
   });
 });
+
+describe('CDP Network 资源表清理后的代次隔离（onCdpReset）', () => {
+  it('NM-32 reset 让未拷贝的旧代次 body 立刻 unavailable，查询不再打 fetcher', async () => {
+    const m = mkMonitor();
+    let calls = 0;
+    m.setBodyFetcher(TAB, async () => { calls += 1; return { data: 'late' }; });
+    m.onRequestWillBeSent(TAB, {
+      requestId: 'r-font', type: 'Font',
+      request: { url: 'https://x.test/font.woff2', method: 'GET', headers: {} },
+      timestamp: 1000, wallTime: 1700000000,
+    });
+    await finish(m, 'r-font', { url: 'https://x.test/font.woff2', type: 'Font', mimeType: 'font/woff2' });
+    let rec = m.list({ tab: TAB }).requests[0];
+    expect(rec.response_body_state).toBe('lazy');
+    expect(calls).toBe(0);
+
+    m.onCdpReset(TAB);
+    rec = m.list({ tab: TAB }).requests[0];
+    expect(rec.response_body_state).toBe('unavailable');
+    await expect(m.get(rec.network_id, { include_response_body: true }))
+      .rejects.toMatchObject({ rpcCode: NETWORK_ERROR_CODES.NETWORK_BODY_UNAVAILABLE });
+    expect(calls, '旧代次的 requestId 不再向新代次 CDP 发 getResponseBody').toBe(0);
+  });
+
+  it('NM-33 reset 与在途取响应体交错：迟到结果丢弃，绝不落库', async () => {
+    const m = mkMonitor();
+    let resolveBody;
+    m.setBodyFetcher(TAB, () => new Promise((resolve) => { resolveBody = resolve; }));
+    const id = fireGet(m, 'https://x.test/api/late');
+    m.onResponseReceived(TAB, {
+      requestId: id, type: 'Fetch',
+      response: { url: 'https://x.test/api/late', status: 200, mimeType: 'application/json', headers: { 'content-type': 'application/json' } },
+    });
+    m.onLoadingFinished(TAB, { requestId: id, timestamp: 1000.5, encodedDataLength: 20 });
+    expect(typeof resolveBody).toBe('function');
+
+    m.onCdpReset(TAB);
+    resolveBody({ data: '{"secret":"late"}' });
+    await new Promise((r) => setImmediate(r));
+    const rec = m.list({ tab: TAB }).requests[0];
+    expect(rec.response_body_state).toBe('unavailable');
+    await expect(m.get(rec.network_id, { include_response_body: true }))
+      .rejects.toMatchObject({ rpcCode: NETWORK_ERROR_CODES.NETWORK_BODY_UNAVAILABLE });
+  });
+
+  it('NM-34 reset 后请求体的迟到结果同样丢弃', async () => {
+    const m = mkMonitor();
+    let resolveBody;
+    m.setBodyFetcher(TAB, (requestId, kind) => kind === 'request'
+      ? new Promise((resolve) => { resolveBody = resolve; })
+      : Promise.resolve(null));
+    const rec = m.onRequestWillBeSent(TAB, {
+      requestId: 'p-late', type: 'XHR',
+      request: { url: 'https://x.test/api/post', method: 'POST', headers: { 'content-type': 'application/json' }, hasPostData: true },
+      timestamp: 1000, wallTime: 1700000000,
+    });
+    expect(typeof resolveBody).toBe('function');
+
+    m.onCdpReset(TAB);
+    resolveBody({ data: '{"late":true}' });
+    await rec._reqFetchPromise;
+    expect(m.list({ tab: TAB }).requests[0].request_body_state).toBe('unavailable');
+    await expect(m.get(rec.network_id, { include_request_body: true }))
+      .rejects.toMatchObject({ rpcCode: NETWORK_ERROR_CODES.NETWORK_BODY_UNAVAILABLE });
+  });
+
+  it('NM-35 reset 不影响已经拷贝到主进程的 body', async () => {
+    const m = mkMonitor();
+    m.setBodyFetcher(TAB, async () => ({ data: '{"kept":true}' }));
+    const id = fireGet(m, 'https://x.test/api/kept');
+    await finish(m, id, { url: 'https://x.test/api/kept' });
+    const rec = m.list({ tab: TAB }).requests[0];
+    expect(rec.response_body_state).toBe('captured');
+    m.onCdpReset(TAB);
+    const d = await m.get(rec.network_id, { include_response_body: true });
+    expect(d.response.body.raw.data).toBe('{"kept":true}');
+    expect(d.response.body.state).toBe('captured');
+  });
+});

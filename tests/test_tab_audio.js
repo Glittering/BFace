@@ -1,10 +1,8 @@
 // tests/test_tab_audio.js — 谁的声音能出喇叭（shared/tab_audio.cjs）
 //
-// 这一条判据影响的是**人的听觉**，写反了有两种相反的坏结果：
-//   全部静音 → 人在看的视频页没有声音（等于把产品弄坏）
-//   全部放开 → agent 在后台开的五页同时响，而标签条上没有逐个静音的按钮（等于吵到人）
-// 所以两条排除各钉一条，且都钉"人的页切走了不许静音" —— 那是 Chrome 的行为，
-// 我们吸收的是 agent 那一半，不是去改人自己开的那一半。
+// 规则：只有当前前台激活的标签页可以出声，其余全部静音（与 tab 归属无关）。
+// 写反了有两种相反的坏结果：全静音 → 人在看的视频没声音；全放开 → 后台页一起响。
+// 所以既钉"前台有声""后台必静音"，也钉"是否主动静音不看 human/agent 归属"。
 import { describe, it, expect } from 'vitest';
 import tabAudio from '../src/shared/tab_audio.cjs';
 import tabGroup from '../src/shared/tab_group.cjs';
@@ -28,18 +26,18 @@ describe('AU 静音判据', () => {
     expect(shouldMute({ tabId: 3, activeTab: 3, group: 'agent:s1', enabled: true })).toBe(false);
   });
 
-  it('AU-3 agent 的后台页静音 —— 这条存在的全部理由', () => {
+  it('AU-3 非前台的 agent 页静音', () => {
     expect(shouldMute({ tabId: 4, activeTab: 3, group: 'agent:s1', enabled: true })).toBe(true);
   });
 
-  it('AU-4 人自己开的后台页照旧响：切走就静音是 Chrome 没有的行为', () => {
-    expect(shouldMute({ tabId: 2, activeTab: 3, group: HUMAN, enabled: true })).toBe(false);
-    expect(shouldMute({ tabId: 2, activeTab: 3, group: undefined, enabled: true })).toBe(false);
+  it('AU-4 非前台的人自己开的页也必须静音：判据只认前台激活，不认归属', () => {
+    expect(shouldMute({ tabId: 2, activeTab: 3, group: HUMAN, enabled: true })).toBe(true);
+    expect(shouldMute({ tabId: 2, activeTab: 3, group: undefined, enabled: true })).toBe(true);
   });
 
-  it('AU-5 activeTab 还没定（空窗口）时按归属判，不能把两页都当成"眼前那一页"', () => {
+  it('AU-5 activeTab 还没定（空窗口）时没有任何页在前台，全部静音', () => {
     expect(shouldMute({ tabId: 1, activeTab: null, group: 'agent:s1', enabled: true })).toBe(true);
-    expect(shouldMute({ tabId: 1, activeTab: null, group: HUMAN, enabled: true })).toBe(false);
+    expect(shouldMute({ tabId: 1, activeTab: null, group: HUMAN, enabled: true })).toBe(true);
     expect(shouldMute({ tabId: null, activeTab: null, group: 'agent:s1', enabled: true })).toBe(false);
   });
 

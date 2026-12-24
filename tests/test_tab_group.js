@@ -104,8 +104,8 @@ describe('TG 满额时牺牲哪一页', () => {
   // 2026-11-03 对照 Chromium 的吸收第 2 项。我们的淘汰是**整页关掉**，比 Chrome 的
   // discard 狠（discard 之后表单还在，我们一关全没），所以"不许丢弃"清单里凡是
   // 本项目真实存在的状态都要落到这里。"正在放声音"没落：架构已经把它消化掉了
-  // —— agent 的后台页从出生就被按住（shared/tab_audio.cjs），能出声的只有
-  // activeTab（TG-10 已排除）和人自己开的页（不归 agent 组管）。
+  // —— 只有 activeTab 能出声（TG-10 已排除），其余页从出生就被按住声音
+  // （shared/tab_audio.cjs）。
   it('TG-13 有没提交的输入的页不许牺牲（写了一半的私信被关掉 = 把几分钟工作删了）', () => {
     const withDraft = [
       { id: 1, usedAt: 100, draft: true },

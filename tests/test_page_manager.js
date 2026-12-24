@@ -1262,7 +1262,7 @@ describe('跨进程 iframe 的可信点击', () => {
 // 视频页会一路响，而人找不到那个喇叭图标去关它。判据在 shared/tab_audio.cjs，
 // 这里钉的是"接线"：什么时候算、什么时候重算、回执说不说实话。
 // ---------------------------------------------------------------------------
-describe('后台标签页静音：agent 的后台页不出声，人的页照旧', () => {
+describe('后台标签页静音：只有前台激活的标签页出声，其余默认静音', () => {
   const agentGroup = (sessionId, limit) => {
     const g = pm.ensureGroup(sessionId, null, { capped: true });
     if (limit) g.limit = limit;
@@ -1276,13 +1276,14 @@ describe('后台标签页静音：agent 的后台页不出声，人的页照旧'
     expect(pm.tabs.get(human).webContents.isMuted()).toBe(false);
   });
 
-  it('PM-38 人点开那一页 → 放开；被顶下去的 agent 页 → 按住；人的页切走了也照旧响', () => {
+  it('PM-38 人点开那一页 → 放开；被顶下去的页 → 按住（人的页切走了也静音）', () => {
     const before = pm.newTab('https://human.example/');
     const bg = pm.newTab('https://a.example/', { show: false, group: agentGroup('s1') });
     pm.setActive(bg);
     expect(pm.tabs.get(bg).webContents.isMuted(), '人点开就该听见').toBe(false);
-    expect(pm.tabs.get(before).webContents.isMuted(), '人自己的页切走了也不许静音（Chrome 不这么做）').toBe(false);
+    expect(pm.tabs.get(before).webContents.isMuted(), '被顶下去就静音，不认它是不是人开的').toBe(true);
     pm.setActive(before);
+    expect(pm.tabs.get(before).webContents.isMuted()).toBe(false);
     expect(pm.tabs.get(bg).webContents.isMuted(), '回到后台就重新按住').toBe(true);
   });
 
@@ -1328,12 +1329,14 @@ describe('后台标签页静音：agent 的后台页不出声，人的页照旧'
     expect(pm.tabs.get(a).webContents.isMuted(), '它现在是新的"人眼前那一页"').toBe(false);
   });
 
-  it('PM-42 人接手 agent 的页之后切走 → 放开（归属换了，判据就得跟着换）', () => {
+  it('PM-42 人接手 agent 的页之后它仍在后台 → 继续静音（归属不改变声音规则）', () => {
     pm.newTab('https://human.example/');
     const bg = pm.newTab('https://a.example/', { show: false, group: agentGroup('s1') });
     expect(pm.tabs.get(bg).webContents.isMuted()).toBe(true);
     pm.moveToGroup(bg, 'human');
-    expect(pm.tabs.get(bg).webContents.isMuted(), '现在它是人自己开的后台页 = Chrome 行为，继续响').toBe(false);
+    expect(pm.tabs.get(bg).webContents.isMuted(), '后台页一律静音').toBe(true);
+    pm.setActive(bg);
+    expect(pm.tabs.get(bg).webContents.isMuted(), '切到前台才放开').toBe(false);
   });
 
   it('PM-43 AI_BROWSER_BG_MUTE=0 一律不静音，而且连账都不留', () => {
@@ -1375,7 +1378,7 @@ describe('后台标签页静音：agent 的后台页不出声，人的页照旧'
     expect(pm.toggleTabMute(999)).toMatchObject({ ok: false });
   });
 
-  it('PM-46 后台被自动静音的 agent 页，人点一下也能取消静音（手选压过自动判据）', () => {
+  it('PM-46 后台被自动静音的页，人点一下也能取消静音（手选压过自动判据）', () => {
     pm.newTab('https://human.example/');
     const bg = pm.newTab('https://a.example/', { show: false, group: agentGroup('s1') });
     expect(pm.tabs.get(bg).webContents.isMuted()).toBe(true);
@@ -1402,6 +1405,105 @@ describe('后台标签页静音：agent 的后台页不出声，人的页照旧'
     wc.isCurrentlyAudible = () => true;
     expect(pm.listTabs().find((t) => t.id === tid).audible).toBe(true);
   });
+
+
+
+describe('CDP Network 抓包资源表有界（disable→enable 轮换）', () => {
+  const flush = () => new Promise((r) => setImmediate(r));
+  const fire = (tid, id, entry) => pm._onNetworkCdpMessage(tid, 'Network.requestWillBeSent', {
+    requestId: id,
+    type: 'Fetch',
+    request: { url: 'https://x.test/api/' + id, method: 'GET', headers: {} },
+    timestamp: 1000,
+    wallTime: 1700000000,
+  }, entry);
+
+  it('PM-NET-1 达到预算后 Network.disable→enable，清旧代次并归零计数', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    expect(entry.network && entry.network.params).toBeTruthy();
+    const originalParams = entry.network.params;
+    pm._networkCaptureBudget = 3;
+    const router = installRouter(view, {});
+
+    fire(tid, 'r1', entry);
+    fire(tid, 'r2', entry);
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual([]);
+
+    const beforeEpoch = pm.networkMonitor.captureEpoch(tid);
+    fire(tid, 'r3', entry);
+    await flush();
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable', 'Network.enable']);
+    expect(router.calls[1].params).toEqual(originalParams);
+    expect(pm.networkMonitor.captureEpoch(tid)).toBe(beforeEpoch + 1);
+    expect(entry.network.requests).toBe(0);
+    expect(entry.network.params).toEqual(originalParams);
+    expect(pm._networkRequestMap.get(tid), '旧代次的回退索引随轮换清空').toBeUndefined();
+  });
+
+  it('PM-NET-2 disable 失败：保留状态、退避后重试，不逐请求热循环', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    pm._networkCaptureBudget = 1;
+    let fail = true;
+    const router = installRouter(view, {
+      'Network.disable': () => (fail ? Promise.reject(new Error('disable failed')) : Promise.resolve()),
+    });
+
+    fire(tid, 'r1', entry);
+    await flush();
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable']);
+    // Network 域仍启用时资源表还在长：绝不能撤掉状态假装不抓包。
+    expect(entry.network).toBeTruthy();
+    expect(entry.network.requests).toBe(1);
+    expect(entry.network.nextRotateAt).toBeGreaterThan(Date.now() - 1);
+    expect(entry.domains.has('Network')).toBe(true);
+
+    fire(tid, 'r2', entry);
+    await flush();
+    expect(router.calls.map((c) => c.method), '退避期内不逐个请求重试 disable').toEqual(['Network.disable']);
+
+    // 退避时间到后的下一请求恢复轮换，成功后计数/退避清零。
+    entry.network.nextRotateAt = Date.now() - 1;
+    fail = false;
+    fire(tid, 'r3', entry);
+    await flush();
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable', 'Network.disable', 'Network.enable']);
+    expect(entry.network.requests).toBe(0);
+    expect(entry.network.nextRotateAt).toBe(0);
+    expect(entry.network.rotateBackoff).toBe(0);
+  });
+
+  it('PM-NET-3 disable 成功但 enable 失败：域已关，清掉抓包状态、不再热重试', async () => {
+    const tid = pm.newTab('https://x.test/');
+    const view = pm.tabs.get(tid);
+    const entry = pm._cdpTabs.get(tid);
+    await flush();
+    pm._networkCaptureBudget = 1;
+    const router = installRouter(view, {
+      'Network.enable': () => Promise.reject(new Error('enable failed')),
+    });
+
+    fire(tid, 'r1', entry);
+    await flush();
+    await flush();
+    expect(router.calls.map((c) => c.method)).toEqual(['Network.disable', 'Network.enable']);
+    expect(entry.network).toBe(null);
+    expect(entry.domains.has('Network')).toBe(false);
+
+    fire(tid, 'r2', entry);
+    await flush();
+    expect(router.calls.map((c) => c.method), '域已关时不再空转轮换').toEqual(['Network.disable', 'Network.enable']);
+  });
+});
 });
 
 // ---------------------------------------------------------------------------
