@@ -308,6 +308,12 @@ is not a conversation switch; the session keeps listening when it returns to the
 The panel's **发送间隔** fields set a minimum and maximum delay in seconds (at most two
 decimal places): before each send BFace waits a value sampled from that range in 0.01s steps.
 0 means no wait; edits apply on blur and persist across restarts.
+Normally one assistant reply runs one tool call. When several browser operations are already
+known and do not depend on intermediate results, the Web AI can submit them together with
+`batch` (2–5 steps, browser tools such as `read_page`, `get_tree`, `act`, `fill` only): BFace
+runs them in order, stops at the first failure, and returns every step's result in one message.
+Steps that depend on previous output stay in separate turns; in-page logic still uses
+`js`/`evaluate`.
 
 ### Computer use (in-page Web AI)
 
