@@ -59,6 +59,8 @@ vi.mock('electron', async () => {
       this.loadCalls = [];
       this.title = '';
       this.destroyed = false;
+      this.backgroundThrottling = true;
+      this.backgroundThrottlingCalls = [];
       this.userAgent = '';
       this.zoom = 1;
       // ER-010B §14.7：可切换的 attach/on/remove 闸（默认 'ok' —— 既有用例行为不变）。
@@ -182,7 +184,11 @@ vi.mock('electron', async () => {
     inspectElement() {}
     // 一批 PageManager 会碰到的 no-op（列出来是为了**显式**：漏哪个会立刻炸，
     // 而不是被 Proxy 兜住后悄悄走到错的分支）。
-    setBackgroundThrottling() {}
+    setBackgroundThrottling(allowed) {
+      this.backgroundThrottling = allowed !== false;
+      this.backgroundThrottlingCalls.push(allowed !== false);
+    }
+    getBackgroundThrottling() { return this.backgroundThrottling; }
     setVisualZoomLevelLimits() { return Promise.resolve(); }
     setZoomLevel() {}
     getZoomLevel() { return 0; }
@@ -381,6 +387,119 @@ describe('screenshot 附属元数据探测', () => {
     expect(shot.ok).toBe(true);
     expect(shot.password_probe).toBe('skipped');
     expect(shot.warning).toContain('may contain typed secrets');
+  });
+});
+
+describe('标签活动节流（active / working / idle）', () => {
+  it('PM-ACT-1 新页在 working 租约内全速，到期后非 active 页才被节流', () => {
+    vi.useFakeTimers();
+    try {
+      const active = pm.newTab('https://active.example/');
+      const bg = pm.newTab('https://bg.example/', { show: false });
+      const activeWc = pm.tabs.get(active).webContents;
+      const bgWc = pm.tabs.get(bg).webContents;
+      expect(pm.activeTab).toBe(active);
+      expect(activeWc.getBackgroundThrottling()).toBe(false);
+      expect(bgWc.getBackgroundThrottling()).toBe(false); // 刚出生，允许初始加载
+      vi.advanceTimersByTime(60_000);
+      expect(bgWc.getBackgroundThrottling()).toBe(false);
+      vi.advanceTimersByTime(2);
+      expect(bgWc.getBackgroundThrottling()).toBe(true);
+      expect(activeWc.getBackgroundThrottling()).toBe(false); // active 永远全速
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-2 setActive 立即让新 active 全速、旧 active 回落节流', () => {
+    vi.useFakeTimers();
+    try {
+      const first = pm.newTab('https://a.example/');
+      const second = pm.newTab('https://b.example/', { show: false });
+      const a = pm.tabs.get(first).webContents;
+      const b = pm.tabs.get(second).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(b.getBackgroundThrottling()).toBe(true);
+      expect(a.getBackgroundThrottling()).toBe(false);
+      pm.setActive(second);
+      expect(a.getBackgroundThrottling()).toBe(true);
+      expect(b.getBackgroundThrottling()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-3 markTabWorking 续租；到期后重新交给 Chromium 节流', () => {
+    vi.useFakeTimers();
+    try {
+      const active = pm.newTab('https://a.example/');
+      const bg = pm.newTab('https://b.example/', { show: false });
+      const wc = pm.tabs.get(bg).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      expect(pm.markTabWorking(bg)).toBe(true);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      vi.advanceTimersByTime(59_000);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      vi.advanceTimersByTime(1_100);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      expect(pm.tabs.get(active).webContents.getBackgroundThrottling()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-4 closeTab 清掉 working 租约，不再对已关闭页下发节流', () => {
+    const active = pm.newTab('https://a.example/');
+    const bg = pm.newTab('https://b.example/', { show: false });
+    expect(pm._tabWorkUntil.has(bg)).toBe(true);
+    pm.closeTab(bg);
+    expect(pm._tabWorkUntil.has(bg)).toBe(false);
+    expect(pm.tabs.has(active)).toBe(true);
+  });
+
+  it('PM-ACT-5 真正节流时收回 CDP 焦点伪造，否则背景页仍保持 visible', () => {
+    vi.useFakeTimers();
+    try {
+      const first = pm.newTab('https://a.example/');
+      const second = pm.newTab('https://b.example/', { show: false });
+      const a = pm.tabs.get(first).webContents;
+      const b = pm.tabs.get(second).webContents;
+      const calls = [];
+      for (const [tab, wc] of [[first, a], [second, b]]) {
+        wc.debugger.sendCommand = async (method, params) => {
+          calls.push([tab, method, params]);
+          return {};
+        };
+      }
+      vi.advanceTimersByTime(60_002);
+      pm.setActive(second);
+      expect(calls).toContainEqual([first, 'Emulation.setFocusEmulationEnabled', { enabled: false }]);
+      expect(calls).toContainEqual([second, 'Emulation.setFocusEmulationEnabled', { enabled: true }]);
+      calls.length = 0;
+      pm.setActive(first);
+      expect(calls).toContainEqual([second, 'Emulation.setFocusEmulationEnabled', { enabled: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-6 _emulatePageFocus 授予 working 租约，到期后仍收回焦点伪造', () => {
+    vi.useFakeTimers();
+    try {
+      const active = pm.newTab('https://a.example/');
+      const bg = pm.newTab('https://b.example/', { show: false });
+      const wc = pm.tabs.get(bg).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      expect(pm._emulatePageFocus(bg)).toBe(true);
+      expect(pm.activeTab).toBe(active);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -1763,11 +1882,12 @@ describe('淘汰保护：草稿页与下载中的页不被牺牲', () => {
 // ---------------------------------------------------------------------------
 // 受信输入前的可见性闸门（shared/input_routing.cjs 的执行侧）
 //
-// 钉的是 2026-11-03 逐杠杆实测换来的那条事实：窗口从未显示过时，页面自报
-// document.visibilityState:'visible' 的**唯一条件**是它拿到过 CDP 的
-// Emulation.setFocusEmulationEnabled；没拿到的页一律 hidden，而 Chromium 对 hidden
-// 文档**丢弃**模拟输入 —— 发出去不报错、不排队、也不改投给别人，而旧回执照样写
-// success:true。判据本身在纯函数里钉（tests/test_input_routing.js），这里只钉执行：
+// 钉的是 2026-11-03 逐杠杆实测、2026-12-25 复测修正后的那条事实：窗口从未显示过时，
+// 页面可能因为拿到过 CDP 的 Emulation.setFocusEmulationEnabled，或因为按 tab 的
+// setBackgroundThrottling(false)，而自报 document.visibilityState:'visible'；没拿到的页
+// 一律 hidden，而 Chromium 对 hidden 文档**丢弃**模拟输入 —— 发出去不报错、不排队、
+// 也不改投给别人，而旧回执照样写 success:true。判据本身在纯函数里钉
+// （tests/test_input_routing.js），这里只钉执行：
 // 命令发没发、发了几发、失败回执长什么样、以及有没有顺手把 z 序 / activeTab 改了。
 // ---------------------------------------------------------------------------
 describe('动作之前先确认这一页收得到输入（hidden 文档会吞掉 CDP 输入）', () => {

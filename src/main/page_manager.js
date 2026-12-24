@@ -93,6 +93,9 @@ import screenshotOpts from '../shared/screenshot_opts.cjs';
 import popupGeometry from '../shared/popup_geometry.cjs';
 // 谁的声音能出喇叭（纯函数）：音频没有 z 序，agent 在后台开的页会一路响到人看不见它。
 import tabAudio from '../shared/tab_audio.cjs';
+// 谁该被后台节流（纯函数）：只有人眼前这一页和刚被 agent 操作过的页全速，
+// 其余页交给 Chromium 默认节流；执行权只属于 PageManager._applyTabActivity。
+import tabActivity from '../shared/tab_activity.cjs';
 // 这一页收不收得到 CDP 受信输入（纯函数）：hidden 文档会被 Chromium 直接丢弃模拟输入，
 // 而回执过去照样写 success:true。判据见文件顶部那段实测。
 import inputRouting from '../shared/input_routing.cjs';
@@ -342,6 +345,15 @@ class PageManager {
     // 否则过一会儿再看，同一个 agent 会变成 "Agent 37" → "Agent 41"，人以为多了两个组。
     this._groupIdent = new Map();
     this._tabUsedAt = new Map();    // tabId -> 最后一次被导航/动作的时间（LRU 淘汰用）
+    // tabId -> 最近被 agent 操作的租约截止时刻。与 _tabUsedAt 不同：只读树也算
+    // "正在被操作"，而 LRU 仍只由主动导航/动作更新。清理见 tab_state.cjs。
+    this._tabWorkUntil = new Map();
+    this._tabWorkTtlMs = tabActivity.readWorkTtlMs();
+    this._tabThrottlePolicy = tabActivity.readPolicy();
+    this._tabActivityTimer = null;
+    // auto 焦点伪造会让页面保持“可见”。这种状态必须跟着活动策略一起收回：
+    // 只对 active/working 页保留，否则 Chromium 永远看不到 idle 页面进入后台。
+    this._focusEmulated = new WeakSet();
     this._groupSeq = 0;             // 组编号（Agent 1 / Agent 2 …）
     this.evictions = [];            // 被上限挤掉的标签页（最多 20 条，ui.list_tabs 回采后清空）
     this._openedTabs = new Map();   // sourceTabId -> { id, url } (new tab opened by window.open)
@@ -1390,6 +1402,69 @@ class PageManager {
   touchTab(tabId) {
     if (tabId === undefined || tabId === null) return;
     this._tabUsedAt.set(tabId, Date.now());
+    this.markTabWorking(tabId);
+  }
+
+  /**
+   * 记下"这一页刚被 agent 碰过"：在租约期内保持全速，超时后交回 Chromium 节流。
+   * 每一条页面 RPC 入口、以及 get_tree/evaluate 的轮询（ui.wait）都会刷新它。
+   */
+  markTabWorking(tabId) {
+    if (tabId === undefined || tabId === null || !this.tabs.has(tabId)) return false;
+    if (this._tabThrottlePolicy === tabActivity.POLICY_LEGACY) return false;
+    this._tabWorkUntil.set(tabId, Date.now() + this._tabWorkTtlMs);
+    this._applyTabActivity(tabId);
+    this._scheduleTabActivitySweep();
+    return true;
+  }
+
+  /** 唯一的活动状态下发点。只看三件事：人眼前、agent 租约、旧策略回退。 */
+  _applyTabActivity(tabId) {
+    const view = this._getView(tabId);
+    const wc = view && view.webContents;
+    if (!wc || typeof wc.setBackgroundThrottling !== 'function') return;
+    const throttle = tabActivity.shouldThrottle({
+      policy: this._tabThrottlePolicy,
+      isActive: tabId === this.activeTab,
+      workUntil: this._tabWorkUntil.get(tabId) || 0,
+      now: Date.now(),
+    });
+    try {
+      if (typeof wc.getBackgroundThrottling !== 'function' || wc.getBackgroundThrottling() !== throttle) {
+        wc.setBackgroundThrottling(throttle);
+      }
+    } catch (_) { /* 视图正在销毁或旧 Electron 没有这个方法 */ }
+    // 焦点伪造也必须随活动一起收回。只 setBackgroundThrottling(true) 不够：
+    // Emulation.setFocusEmulationEnabled 会把曾激活过的页钉在 visible，rAF 继续
+    // 满帧、定时器继续全速（2026-12-25 实测）。先改 throttling 再撤 emulation。
+    if (throttle) this._setFocusEmulation(view, false);
+  }
+
+  /** activeTab 改变或关页后，对所有页重算一次（这是 O(tabs) 的慢路径）。 */
+  _syncTabActivity() {
+    for (const tabId of this.tabs.keys()) this._applyTabActivity(tabId);
+    this._scheduleTabActivitySweep();
+  }
+
+  /** 只在不远的将来有租约到期时挂一个 timer；全部活跃时不需要空转。 */
+  _scheduleTabActivitySweep() {
+    if (this._tabActivityTimer) {
+      clearTimeout(this._tabActivityTimer);
+      this._tabActivityTimer = null;
+    }
+    if (this._tabThrottlePolicy === tabActivity.POLICY_LEGACY) return;
+    const now = Date.now();
+    let next = Infinity;
+    for (const [tabId, until] of this._tabWorkUntil) {
+      if (!this.tabs.has(tabId) || tabId === this.activeTab) continue;
+      if (until > now && until < next) next = until;
+    }
+    if (!Number.isFinite(next)) return;
+    this._tabActivityTimer = setTimeout(() => {
+      this._tabActivityTimer = null;
+      this._syncTabActivity();
+    }, Math.max(1, next - now + 1));
+    if (this._tabActivityTimer.unref) this._tabActivityTimer.unref();
   }
 
   /**
@@ -2451,6 +2526,7 @@ class PageManager {
     const tid = tabId !== undefined ? tabId : this.activeTab;
     const view = this._getView(tid);
     if (!view) return { tree: null, context: null };
+    this.markTabWorking(tid); // ui.wait 每 500ms 读一次树，长轮询期间必须续租
     const observationState = this._observationState(tid, view, true);
     // Preserve the legacy synchronous IPC-send point for pages whose watcher
     // is not ready yet. Once ready, flush queued MutationObserver records first.
@@ -4228,13 +4304,15 @@ class PageManager {
    *     / invalidate / Page.setWebLifecycleState{active} → 全部无效
    *   Emulation.setFocusEmulationEnabled{enabled:true} → 一次就翻转，点击与键入都落到位
    *
-   * **不做恢复**：这一招是粘的（关掉会让页面在每次动作里经历 visible→hidden→visible 的
-   * 抖动，而站点正拿它决定"要不要暂停视频 / 要不要发曝光"），并且活动页本来就是这状态。
+   * 这一招同时会让页面保持 visible，所以不能像以前那样永久留着：页面从 active 退下去
+   * 后由 _applyTabActivity 在真正节流时一起收回（否则 rAF/定时器永远不停）。调用这里
+   * 表示马上要操作这一页，因此同时授予 working 租约；租约到期仍由同一个状态机收回。
    * 拿不到视图 → false，调用方按"没修好"处理（然后如实失败）。
    */
   _emulatePageFocus(tid) {
     const view = this._getView(tid);
     if (!view || !isAlive(view)) return false;
+    this.markTabWorking(tid);
     this._focusWebContents(view);
     return true;
   }
@@ -4291,10 +4369,11 @@ class PageManager {
    * 受信输入之前的那道闸：问一句 → 收不到就补一招 → 再问一句 → 还不行就给出失败回执。
    *
    * 存在的理由（2026-11-03 逐杠杆实测，全部记录在 shared/input_routing.cjs 顶部）：
-   * 窗口从未显示过时，页面自报 visible 的唯一条件是它拿到过 CDP 焦点伪造；没拿到的页
-   * 一律 hidden，而 Chromium 对 hidden 文档**丢弃**模拟输入 —— 发出去不报错、不排队、
-   * 也不改投给别人（另一页的计数器一次都没涨，所以不是串台）。旧形态最坏的地方不是丢，
-   * 是丢完还回 `{success:true, clicked_via:'cdp-click'}`。
+   * 窗口从未显示过时，页面自报 visible 可能来自 CDP 焦点伪造，也可能来自按 tab 节流的
+   * `setBackgroundThrottling(false)`（active / working 页）；没拿到的页一律 hidden，而
+   * Chromium 对 hidden 文档**丢弃**模拟输入 —— 发出去不报错、不排队、也不改投给别人
+   * （另一页的计数器一次都没涨，所以不是串台）。旧形态最坏的地方不是丢，是丢完还回
+   * `{success:true, clicked_via:'cdp-click'}`。
    *
    * 补的那一招不是新机制：`_focusWebContents` 就是 AI_BROWSER_FOCUS=auto 的本体，
    * 产品对每个活动页每天都在用。这里把它给到"要操作但收不到输入"的那一页 ——
@@ -5165,6 +5244,7 @@ class PageManager {
     const tid = tabId !== undefined ? tabId : this.activeTab;
     const view = this._getView(tid);
     if (!view) throw new Error('Tab not found');
+    this.markTabWorking(tid);
 
     // OOPIF routing. Two ways in, explicit beats implicit:
     //   opts.frameRef  — caller passes the axf-... ref directly. Reliable:
@@ -5393,10 +5473,9 @@ class PageManager {
       const g = opts.group ? this._groups.get(opts.group) : null;
       if (g) g.lastUsedAt = Date.now();
     }
-    // 每个标签页、从出生起就关掉后台节流。以前只在 setActive 里设，于是"从没
-    // 被显示过"的标签页永远带着节流：定时器被拉长到 1s、rAF 停摆，站点的轮询/
-    // 动画/自动保存全部变慢，而 agent 看起来只是"这一页有点慢"。
-    try { view.webContents.setBackgroundThrottling(false); } catch (_) { /* 老版本没有这个方法 */ }
+    // 新页从出生起进入 working 租约：初始加载（尤其是 show:false 的 agent 页）
+    // 必须全速；租约到期仍没人碰它，就和其他后台页一样交回 Chromium 节流。
+    this.markTabWorking(tabId);
     // 声音在**出生的这一刻**就定下来。放在这里而不是等 setActive：agent 在后台开一页
     // 视频，从 newTab 到"人点开它"之间可能隔几分钟，晚设一步就是先响几分钟。
     // 如果这一页马上要顶到人眼前，下面的 setActive 会把它放开。
@@ -5664,11 +5743,11 @@ class PageManager {
       this.setActive(tabId);
     } else {
       this._layoutView(view);
-      try { view.webContents.setBackgroundThrottling(false); } catch (_) { /* 老版本 */ }
       // 新挂的视图默认在最上层 —— 马上把"人该看的那一页"顶回去，否则后台新建
       // 的标签页会盖住用户正在看的页面（那就是"抢视野"的另一种形态）。
       const vis = this._getView(this.activeTab);
       if (vis) this._raiseView(vis);
+      this._syncTabActivity();
     }
 
     // canvas 绘制记录必须在**首个真实导航之前**装好，否则页面早画完了什么都录不到。
@@ -6109,13 +6188,13 @@ class PageManager {
         // 有背板后露出来的是背板本身 —— 关页后上一页变白屏（2026-12-05 用户报）。
         this._raiseView(nextView);
         this._layoutView(nextView);
-        // Force repaint
-        nextView.webContents.setBackgroundThrottling(false);
       } else if (this._batchClosing === 0) {
         // 人这边一页都没有了（别的组还有页也不进组）：补一页人的标签。
         this._ensureHumanTab();
       }
     }
+    // 活动页换了人：旧活动页按租约/空闲决定是否节流，新活动页永远全速。
+    this._syncTabActivity();
     // 关掉的如果是"人眼前那一页"，activeTab 已经换人，声音的归属要跟着重算。
     this._syncMute();
     return true;
@@ -6358,8 +6437,8 @@ class PageManager {
         try { this._forceRepaint(view, { hard: true }); } catch (_) { /* 视图正在销毁 */ }
       }
       this._focusWebContents(view);
-      view.webContents.setBackgroundThrottling(false);
     }
+    this._syncTabActivity();
     // "谁在人眼前"变了，声音的归属也就变了：新顶上来的一页放开，被顶下去的
     // agent 页按住（人的页照旧响）。放在 if (view) 外面是因为 view 拿不到时
     // activeTab 也已经改了，全表重算比"只动这一页"更诚实。
@@ -6400,11 +6479,36 @@ class PageManager {
       }
       // auto：只"伪造"页面内的焦点状态。CDP 尚未 attach（首次导航前的短暂窗口期）
       // 会 reject，静默忽略 —— 绝不因此影响标签页创建或导航。
-      const p = view.webContents.debugger.sendCommand(
-        'Emulation.setFocusEmulationEnabled', { enabled: true }
-      );
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      this._setFocusEmulation(view, true);
     } catch (e) { /* debugger 未 attach / 页面已销毁 —— 忽略 */ }
+  }
+
+  /**
+   * Debugger 的 focus emulation 由本方法独占管理。它不只是 "hasFocus"：
+   * 开着时 Chromium 会把这页继续当成可见页（即使 setBackgroundThrottling(true)），
+   * 于是 rAF 和定时器满速跑。记录哪些 WebContents 被我们开过，节流时才能精确收回。
+   */
+  _setFocusEmulation(view, enabled) {
+    if (this._focusPolicy() !== 'auto') return;
+    const wc = view && view.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    if (enabled) {
+      if (this._focusEmulated.has(wc)) return;
+      this._focusEmulated.add(wc);
+    } else {
+      if (!this._focusEmulated.has(wc)) return;
+      this._focusEmulated.delete(wc);
+    }
+    const rollback = () => {
+      if (enabled) this._focusEmulated.delete(wc);
+      else this._focusEmulated.add(wc);
+    };
+    try {
+      const p = wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled });
+      if (p && typeof p.catch === 'function') p.catch(rollback);
+    } catch (_) {
+      rollback();
+    }
   }
 
   /**
@@ -6763,11 +6867,10 @@ class PageManager {
    *                  正是模拟输入，条件是那一份文档自报 hidden。不 show 窗口这件事
    *                  依然成立（而且是不变量），但"输入送得进去"靠的是下面那一招，
    *                  不是窗口状态。判据与补救见 _inputGate / shared/input_routing.cjs。
-   *                  降频那一半仍然是真的：disable-backgrounding-occluded-windows /
-   *                  disable-renderer-backgrounding / disable-background-timer-throttling
-   *                  让后台窗口不降频 —— 定时器与 rAF 照跑，被丢弃的只有模拟输入。
-   *                  这是"无头式运行"的前提：窗口隐藏必须是**稳定状态**，而不是
-   *                  "下一次操作就弹回来"。
+   *                  后台节流由本文件的 tab 活动策略决定：人眼前这一页与
+   *                  working 租约内的页全速，其余页交回 Chromium 默认节流。
+   *                  不再使用进程级 disable-* 开关（它会让所有 tab 全速）。
+   *                  窗口隐藏仍是稳定状态：下一次操作只唤醒目标页，不弹窗口。
    *   always        旧行为：每次都 show + moveTop + focus（需要抢焦点时用）。
    *   never         窗口照旧完全不碰（这一条与 auto 相同，保留名字是为兼容老配置）。
    *                 但页面侧那一招**一并关掉**。这不强制 renderer 报 hidden：

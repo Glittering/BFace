@@ -519,9 +519,13 @@ Notes that save round-trips:
 
 The agent works fine while the window is in the **background**, minimised, or **not shown at all**.
 CDP trusted input (`Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`) does not need the window to
-be frontmost, and the app runs with `disable-backgrounding-occluded-windows`,
-`disable-renderer-backgrounding` and `disable-background-timer-throttling`, so a hidden window is
-neither throttled nor losing events. Every tab also gets `setBackgroundThrottling(false)` from birth.
+be frontmost. The active tab and tabs the agent touched within a working lease (default 60s,
+`AI_BROWSER_TAB_WORK_MS`) run unthrottled; every other tab gets Chromium's normal background
+throttling (`setBackgroundThrottling(true)`), so an idle background tab no longer burns CPU with
+full-rate timers and rAF. There are no process-wide disable-backgrounding switches. A background tab
+still receives trusted input: the input gate uses the focus-emulation path below for that tab and
+refreshes its working lease; that emulation is retracted when the tab goes idle again.
+`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` restores the old always-unthrottled behaviour for bisecting.
 
 Three things used to make "run it in the background" impossible, and all three are fixed:
 
@@ -636,12 +640,13 @@ better a page too many than a page you were working on swallowed. Whatever got c
 (`tabs[].draft` / `tabs[].downloading`) because when it's *your* turn to decide what to close, that's
 the only evidence you have.
 
-**Sound follows the visible tab only.** Every tab lives in one window and z-order decides which one
-the human sees — audio has no z-order, so an agent's background video plays out loud and there is no
-speaker to find. Non-active tabs of an agent group are muted from birth; the tab in front and your own
-tabs are never muted (Chrome leaves those playing too). Muted tabs carry `muted: true` in
-`browse_tabs {"op":"list"}`. Muting is **output gain, not pause**: `currentTime` keeps advancing, so
-the page the agent reads is not secretly a stalled one. Turn the rule off with `AI_BROWSER_BG_MUTE=0`.
+**Sound follows the active tab only.** Every tab lives in one window and z-order decides which one
+the human sees — audio has no z-order, so any background tab playing sound is easy to lose. Every
+non-active tab is muted — agent tabs and your own tabs alike, whatever their group or which tab was
+shown last; only the active tab is allowed to output sound. An explicit per-tab mute toggle still
+overrides this automatic rule. Muted tabs carry `muted: true` in the tab list. Muting is **output
+gain, not pause**: `currentTime` keeps advancing, so the page the agent reads is not secretly a
+stalled one. Turn the rule off with `AI_BROWSER_BG_MUTE=0`.
 
 **Trusted input reaches the tab you aimed at, not just the visible one.** Chromium *drops* simulated
 input on any document that reports `visibilityState: hidden` — and in a window that was never shown,
@@ -651,8 +656,9 @@ nothing was clicked, and `ui.act` still answered `{success:true, clicked_via:'cd
 every trusted-input action (`click`/`hover`/`drag`/`wheel`/`type`/`setContent`/`clear`/`press`/`paste`)
 the browser asks that tab "are you visible?", and if it isn't, hands it the same focus emulation it
 already gives the front tab — no z-order change, no window shown, `activeTab` and mute state untouched,
-and nothing is restored afterwards (the emulation is sticky; toggling it would put every page through
-visible→hidden→visible on every action). If a tab still can't receive input, the action is **not
+and keeps it for that tab's working lease. It is retracted together with the throttle when the tab
+goes idle (the activity state machine does that in one place, not on every action, so a page is not
+pushed through visible→hidden→visible per click). If a tab still can't receive input, the action is **not
 dispatched** and the receipt says so: `success:false` + `input_blocked:true` + the page's visibility,
 with the escape hatches named (JS path via `ui.evaluate`, or show the window once). Measured 2026-11-03:
 raising the tab (re-adding it on top), `webContents.focus()`, detach+reattach, `setBounds`,
@@ -895,10 +901,10 @@ rectangle for those tabs, because clicking or screenshotting them on full-window
 
 **Where it is thin.** `extractor.cjs` is a heuristic over the DOM, not a clean-room specification: it
 handles ordinary pages well and will mislabel exotic ones. The window runs with hardware acceleration
-off plus three Chromium switches
-(`--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`,
-`--disable-background-timer-throttling`) so that an IDE window on top of the browser doesn't cause
-injected input to be silently dropped.
+off. Background tabs use the per-tab throttling policy described above (not the old process-wide
+`--disable-...` switches); input aimed at a background tab goes through the same working-lease +
+focus-emulation gate, so an IDE window on top of the browser doesn't cause injected input to be
+silently dropped.
 
 ---
 

@@ -56,6 +56,7 @@ export function makePageManager(overrides = {}) {
     closeTab() { return true; },
     setActive() { return true; },
     listTabs() { return []; },
+    markTabWorking() {},
 
     windowState() { return { ok: true }; },
     setWindowVisible() { return { ok: true }; },

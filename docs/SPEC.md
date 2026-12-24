@@ -710,16 +710,17 @@ agent 的打字全部经过 `executeAction` —— 所以账是全的。`type`/`
 这是它唯一能用的信息。
 
 **声音**。所有标签页挂在同一个窗口上，"谁在人眼前"是 z 序决定的，而**音频没有 z 序**：
-agent 在后台开的视频页会一路响，人找不到那个喇叭去关它。所以除两种情况之外一律按住
-（`webContents.setAudioMuted(true)`）：
+一个后台视频/音频页可能一路响，人找不到那个喇叭去关它。所以只有当前 `activeTab` 允许出声，
+**其它所有标签页一律静音**（`webContents.setAudioMuted(true)`）：
 
 ```
-① 人眼前那一页（activeTab）   ② 人的组（人开几页是他的事，Chrome 也只按住别人的后台）
-其余 = agent 的后台页 → 从出生就按住；上限、组、会话都无关
+只有 activeTab 出声；人的标签、agent 的标签、任何组里的非活动页一律静音
+上限、组、会话、是否曾经是前台都无关
 ```
 
 判据在 `shared/tab_audio.cjs`（纯函数，`tests/test_tab_audio.js` 钉住），`AI_BROWSER_BG_MUTE=0`
-整体关掉，`ui.list_tabs` 里被按住的页多带 `muted: true`（不带 = 没按住）。
+整体关掉；用户对某一页显式点过音频按钮的手动选择（`_muteOverrides`）优先于这条自动判据。
+`ui.list_tabs` 里被按住的页多带 `muted: true`（不带 = 没按住）。
 
 按住的是**输出，不是播放**：Chromium 只改增益，`currentTime` 照旧前进。写成 pause 就把
 "听不见"变成了"这一页没在播"，而后者是站点故障 —— agent 会照着它去判断页面坏了。这一条
@@ -727,9 +728,10 @@ agent 在后台开的视频页会一路响，人找不到那个喇叭去关它�
 且 `currentTime` 仍在走（顺带钉住"静音 ≠ 暂停"和"手势真的进了那一页"）。
 
 **受信输入的路由**。窗口从未显示过时，一份文档自报 `document.visibilityState:'visible'`
-的**唯一条件**是它拿到过 CDP 的 `Emulation.setFocusEmulationEnabled` —— 产品平时只给
-"人眼前那一页"（那就是 `AI_BROWSER_FOCUS=auto` 的本体）。其余页一律 hidden，而 Chromium
-对 hidden 文档**丢弃**模拟输入：不报错、不排队、也不改投给别的标签页，事件就是没了。
+有两条路径：CDP 的 `Emulation.setFocusEmulationEnabled`（活动页与受信输入为它补的焦点
+伪造），或按 tab 节流的 `setBackgroundThrottling(false)`（active / working 页）。两者都在
+PageManager 按活动等级单点下发，且都不能由窗口或 tab 状态推断。其余页一律 hidden，而
+Chromium 对 hidden 文档**丢弃**模拟输入：不报错、不排队、也不改投给别的标签页，事件就是没了。
 旧形态最坏的地方不是丢，是丢完 `ui.act` 还回 `{success:true, clicked_via:'cdp-click'}`
 —— 回执在说谎，agent 只能原地重试。
 
@@ -744,10 +746,10 @@ agent 在后台开的视频页会一路响，人找不到那个喇叭去关它�
 ```
 
 补的那一招**不是新机制**，是产品每天都在用的 `_focusWebContents`，这里给到"要操作但收不到"
-的那一页。它不动 z 序、不显示窗口、不改 `activeTab`、不改声音归属，也**不做恢复** —— 那一招
-是粘的，来回开关会让每个动作都把页面推一遍 visible→hidden→visible，而站点正拿它决定要不要
-暂停视频。`upload` 不在名单里（走 `DOM.setFileInputFiles`，JS 路径收得到），只读与控制类
-动作也不问。
+的那一页。它不动 z 序、不显示窗口、不改 `activeTab`、不改声音归属。焦点伪造和 working 租约
+一起保持；页面空闲后由 `_applyTabActivity` 在同一处打开节流并收回 emulation —— 不是每个动作
+来回切，页面不会被反复推过 visible→hidden→visible。`upload` 不在名单里（走
+`DOM.setFileInputFiles`，JS 路径收得到），只读与控制类动作也不问。
 
 判据在 `shared/input_routing.cjs`（纯函数，`tests/test_input_routing.js` 钉），执行侧是
 `page_manager._inputGate`（PM-51..59），真实 Chromium 上的正反两面各有套件：`npm run
@@ -823,8 +825,11 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 > `_withInputViewRevealed` 在动作期间临时 `setVisible(true)`、finally 恢复，
 > 不改变 active tab 或叠放顺序（2026-12-23）。
 
-另外每个标签页**从出生起** `setBackgroundThrottling(false)`（以前只在 `setActive`
-里设，于是"从没被显示过"的标签页永远带着节流：定时器拉长到 1s、rAF 停摆）。
+后台节流按 tab 管理（2026-12-25 起，取代“每个标签页从出生起 `setBackgroundThrottling(false)`”）：
+只有 `activeTab` 和持有 working 租约的页全速（由 `_applyTabActivity` 唯一一处
+`setBackgroundThrottling` 下发）；其余页交回 Chromium 后台策略，并把曾开启的 focus emulation
+收回。租约默认 60s（`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
+后台输入仍由上面的焦点伪造/租约路径保证。
 
 对称的另一半在**窗口可见**时：被兄弟视图整个盖住的那一张，CDP 截图同样永远等不到帧
 （不是 0 字节，是不返回），得走 `capturePage()` —— 判据与档位见上面「截图取帧的两种档位」。
@@ -840,22 +845,40 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 
 第四条和"表面"无关，是同一节里最隐蔽的一条：**Chromium 会丢弃发往
 `document.visibilityState = 'hidden'` 那份文档的 CDP 模拟输入**。窗口从未显示过时，一份文档
-自报 visible 的唯一条件是它拿到过 `Emulation.setFocusEmulationEnabled`，而产品平时只给活动页 ——
-于是"agent 在后台开的第二、第三页点不动"不是我们的实现坏了，是内核按规格办事。最坏的是旧形态
-下事件没了还回 `success:true`。
+自报 visible 可以来自 `Emulation.setFocusEmulationEnabled`，也可以来自按 tab 节流的
+`setBackgroundThrottling(false)`；两者都由 PageManager 单点下发。于是"agent 在后台开的
+第二、第三页点不动"不是我们的实现坏了，是内核按规格办事。最坏的是旧形态下事件没了还回
+`success:true`。
 
-那轮逐杠杆实测（结论记在 `shared/input_routing.cjs` 顶部）：置顶、
-`webContents.focus()`、摘了重挂、`setBounds`、`setBackgroundThrottling(false)`、`invalidate`、
+2026-11-03 的逐杠杆实测（结论记在 `shared/input_routing.cjs` 顶部）：置顶、
+`webContents.focus()`、摘了重挂、`setBounds`、`invalidate`、
 `Page.setWebLifecycleState{active}` 一律无效；`Emulation.setPageVisibilityOverride` 在
-Chromium 130 里不存在；`window.showInactive()` 有效但窗口真的出来。能用的只有产品本来就在用的
-那一招，所以修法是**把它给到要操作的那一页**，而不是发明新机制 —— 判据、补救与如实失败的完整
-说明在上面的"受信输入的路由"。
+Chromium 130 里不存在；`window.showInactive()` 有效但窗口真的出来。当时也把
+`setBackgroundThrottling(false)` 记成无效，但 2026-12-25 复测发现：对从未 visible 过的
+新后台页，它本身就会让页自报 visible（与 focus emulation 独立）——它同时是现行
+active / working 节流的实现，因此可见性必须每次实测，不能拿任何一个开关当判据。能保证隐藏
+后台页输入的仍是 `Emulation.setFocusEmulationEnabled`；修法是**把它给到要操作的那一页**，
+而不是发明新机制 —— 判据、补救与如实失败的完整说明在上面的"受信输入的路由"。
 
 顺带被证伪的还有"活动页一定 visible"：`AI_BROWSER_FOCUS=never` 下它自己也是 hidden。这一条
 是那条 env 的**已知边界** —— 那种组合里窗口隐藏时模拟输入做不到，`ui.act` 一律如实失败，
 而不是假装成功。
 
-### 5. 非活跃标签页要不要节流 / 冻结：三条路都实测过（2026-11-03）
+### 5. 非活跃标签页：从“不节流”改为按 tab 节流（2026-12-25 更替 2026-11-03 历史结论）
+
+> **2026-12-25 现行实现（取代下面 2026-11-03 的结论）**：下面从“Chrome 会给后台标签页降频”
+> 到“要复现按它打回去即可”的记录，是 2026-11-03 在小负载（每页 0.05 核）下做的历史实验。
+> 它错误地断言了“降频不吸收 / 三根 switch 是承重墙”。2026-12-25 在真实 10 个重页上实测：
+> 删除三根进程级开关前，11 个标签的隐藏页全部 `visibilityState=visible`、20Hz 定时器满速、
+> 正确换算 rusage 后单核口径合计 CPU 约 27–29%（10 核机；早期误把 Mach tick 当纳秒得到的
+> 650% 已作废）；即使给每页 `setBackgroundThrottling(true)`，曾拿过 focus
+> emulation 的页仍被钉在 visible。现已删除全局三开关，改由 PageManager 按
+> active / working / idle 单点下发节流，idle 时同时收回 focus emulation。当前后台空闲页
+> `visibilityState=hidden`、rAF=0、定时器回到 Chromium 的背景节奏；working 租约见 §4。
+> `Page.setWebLifecycleState` 冻结仍不做（现有测试不支持，且会引入后台任务中断风险）。
+> 内存侧“不共享进程、卸载/淘汰才还内存”的结论仍有效。
+>
+> **以下是 2026-11-03 历史实验记录（已被上面的 2026-12-25 实现取代，勿照此实现）。**
 
 Chrome 会给后台标签页降频、内存压力大了还会冻结（freeze）整页。要不要吸收这一套，
 用同一份 fixture 把三种做法各量了一遍，没有一种站得住。
@@ -1243,7 +1266,9 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 | `AI_BROWSER_START_HIDDEN` | 关 | `1` = 后台模式：进程起来但**不出窗口**（无人值守）。Dock 图标点击或 `ui.window{visible:true}` 随时把窗口叫回来；所有页面能力不受影响 |
 | `AI_BROWSER_DOWNLOAD_DIR` | 操作系统 Downloads | 显式覆盖下载根目录；默认使用 `app.getPath('downloads')`，用户选择的目录保存在 `download-history.json` |
 | `AI_BROWSER_TAB_LIMIT` | 8 | 每个 agent 组的标签页上限（人的组不限）。`ui.new_tab` 超了**拒绝**并给可关清单；页面自己弹窗超了则牺牲一页，没有可牺牲的就允许超限 |
-| `AI_BROWSER_BG_MUTE` | 开 | `0`/`off` 关掉"agent 的后台页不出声"。开着时除"人眼前那一页"和"人的组"一律 `setAudioMuted(true)` —— 按住的是**输出增益**，不是播放，`currentTime` 照旧前进，所以这条规则不会把 agent 眼里的页面变成"卡住" |
+| `AI_BROWSER_BG_MUTE` | 开 | `0`/`off` 关掉“只有 activeTab 出声”。开着时除当前 `activeTab` 外一律 `setAudioMuted(true)`（不分人的/agent 的组）；用户对某页的显式静音选择优先。按住的是**输出增益**，不是播放，`currentTime` 照旧前进 |
+| `AI_BROWSER_TAB_WORK_MS` | 60000 | agent 最近一次点到某页后，该页保持全速的 working 租约（毫秒）；到期后交回 Chromium 后台节流并收回 focus emulation |
+| `AI_BROWSER_TAB_THROTTLE_POLICY` | `full` | `legacy` 回退到旧的“每个标签页永不节流”（排查用）；默认 `full` 按 active / working / idle 逐页决定 |
 | `AI_BROWSER_INPUT_FOCUS` | 开 | `0`/`off` 只关掉"给收不到输入的那一页补一发焦点伪造"，**不**关掉"别说谎"：量到 hidden 而没补救时照样回 `success:false` + `input_blocked:true`，而不是旧的 `success:true`。留着它的唯一用途是二分定位（怀疑焦点伪造本身把某一站点的前后台逻辑带偏时）。判据、实测过的杠杆清单与失败形状见"受信输入的路由"一节 |
 
 **窗口必须显示**（人可随时介入），但 agent 操作不得夺走键盘焦点 —— 这是产品不变量，

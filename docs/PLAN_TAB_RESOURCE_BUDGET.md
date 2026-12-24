@@ -1,8 +1,31 @@
-# 标签资源预算：后台标签的节流与挂载策略（规划 / 待评审）
+# 标签资源预算：后台标签的节流与挂载策略
 
-状态：PLANNED（仅设计，不改代码）
+状态：**Phase 1 已实现（2026-12-25）**；Phase 2（不常驻挂载）与 Phase 3（休眠/丢弃）仍为 PLANNED。
 日期：2026-12-17
 关联：内存评估实测见本文件 §1；已单独修复的网络服务泄漏见 §6。
+
+## 2026-12-25 落地记录（Phase 1）
+
+- 删除 `index.js` 的三根进程级后台开关；`PageManager._applyTabActivity` 成为唯一
+  `setBackgroundThrottling` 执行点。活动页与 working 租约内的页全速，其余页按
+  Chromium 后台策略节流。策略在 `src/shared/tab_activity.cjs`；`working` 默认 60s
+  （`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
+- 收回节流时同步关闭此前为输入模拟打开的 focus emulation（`_setFocusEmulation`）；
+  否则页面即使 `setBackgroundThrottling(true)` 仍被钉在 `visibilityState=visible`。
+  隐藏窗口下的普通输入仍由 `_inputGate` 按操作续租 + focus emulation 保证，语义不变。
+- 实测（10 个真实阿里云重页 + blank；默认 60s TTL）：稳定后隐藏页全部
+  `visibilityState=hidden`、`rAF=0`，后台空闲合计 CPU 约 1–4%（单核百分比口径，
+  即 0.01–0.04 个核；`appMetrics` 3.36% 与按 tab rusage 3.38% 对齐）。
+  加载/working 阶段仍是页面密集执行，不能当作 idle。
+- 内存口径：旧报的“11/12 tabs 7.84GB”是各进程 `workingSet` 相加（共享页会重复计）；
+  同矩阵的物理 footprint 实测约 **3.37GB**，其中 tab 内容 2.83GB、Browser 168MB、
+  GPU 110MB、Utility 255MB。本轮没有新增内存修复，也没有把页面内容说成泄漏。
+- 回归：Phase 1 相关单测 453 通过（最新定向复跑）；`e2e/background_ws.cjs` 40/0、
+  `e2e/input_routing_ws.cjs` 16/0。`tests/test_system_shell.js` 的 S-6/S-7 为原有环境
+  失败（单独复跑仍失败），与本次改动无关。
+- **仍然不做** Phase 2/3。`Page.setWebLifecycleState(frozen)` 会打断页面后台任务，
+  且本轮证据显示残留尖峰来自页面自身脚本/GC（例如 OSS hidden reload 的 `et_f.js`），
+  不是 watcher 或 CDP；不把冻结当成本轮修复。
 
 ## 1. 问题与实测基线
 
@@ -23,7 +46,7 @@
 - 隐藏标签实测 `visibilityState: "visible"`，rAF 2s 跑 70 帧（~35fps），16ms `setInterval` 2s 跑 129 次 —— **完全未节流**。
 - 关闭标签后内存回落（24 个全关回到 ~257 MB）；无 per-tab 泄漏。
 
-## 2. 根因（两个叠加机制 + 一个缺失层）
+## 2. 根因（两个叠加机制 + 一个缺失层；节流两项已于 2026-12-25 修复）
 
 1. **所有标签视图常驻挂载**（`newTab` 里 `_attachView`；z 序决定可见）。理由：没挂载没有合成表面，`ui.screenshot` 的 surface 档取不到帧。代价：每个标签一份全窗表面，DPR 2 下约 16 MB/份，双缓冲/动画层后 30–40 MB/份。
 2. **后台节流被关了两遍**：
@@ -81,7 +104,7 @@
 - 输出一张矩阵表 + 明确结论：**后台截图能否脱离挂载**。这是 Phase 2 的 go/no-go 门。
 - 退出标准：矩阵覆盖 `e2e/shot_ws.cjs` 的 S1–S6 场景 + `background`/`input_routing`/`focus` 场景；任何一格失败都要有替代方案（例如后台截图前临时挂载→抓图→摘除）。
 
-### Phase 1 — 收敛节流（低风险，先拿收益）
+### Phase 1 — 收敛节流（已于 2026-12-25 实现）
 - 新增 `shared/tab_activity.cjs` 纯策略 + 单测（等级判定、LRU、超时回落、显式提升）。
 - PageManager 统一 `_applyTabActivity`；去掉散落的 `setBackgroundThrottling(false)`。
 - 实验决定全局三开关去留：先做 A/B（保留全局开关 vs 去掉），跑 `background` / `input_routing` / `focus` / `shot` / `paint` / `multiagent` e2e。若去掉后后台输入仍靠 focus emulation 工作，则删除全局开关（少一层重复机制）。

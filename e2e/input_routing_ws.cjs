@@ -23,9 +23,9 @@
 //   [B] AI_BROWSER_FOCUS=never —— 禁止页面焦点伪造。用同一受控 hidden 状态验证：
 //       该策略不能偷偷把 hidden 页变成可接收输入的状态，点击/键入必须如实失败。
 //
-// 注意：隐藏 BrowserWindow 不保证 document.visibilityState=hidden。产品启动参数会
-// 禁止 Chromium 对遮挡窗口降频，所以真实 renderer 可能仍报 visible；本套件显式
-// 覆盖页面可见性属性，单独验证 input gate 的 hidden 分支，不把平台窗口状态当代理。
+// 注意：隐藏 BrowserWindow 不保证 document.visibilityState=hidden。产品按 tab 节流后，
+// 隐藏窗口里的 active/working 页可以是 visible，idle 页则是 hidden；本套件显式覆盖
+// 页面可见性属性，单独验证 input gate 的 hidden 分支，不把平台窗口状态当代理。
 
 const { windowEnv } = require('./_window_mode.cjs');
 const harness = require('./_harness.cjs');

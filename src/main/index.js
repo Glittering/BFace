@@ -1363,16 +1363,13 @@ if (gpuDisabled) app.disableHardwareAcceleration();
 const wantOsSandbox = process.env.AI_BROWSER_SANDBOX === '1';
 if (!wantOsSandbox) app.commandLine.appendSwitch('no-sandbox');
 
-// Keep renderers fully active even when the window is occluded (e.g. an IDE
-// fullscreen window sits on top of the browser). By default Chromium
-// backgroundses occluded windows: the page goes visibilityState=hidden and
-// the renderer drops CDP-injected mouse/keyboard events — clicks report
-// success (elementFromPoint check passes) yet never reach the page, and
-// typing inserts nothing. These switches stop that backgrounding so the
-// agent's input pipeline works regardless of window stacking.
-app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
-app.commandLine.appendSwitch('disable-background-timer-throttling');
+// Do NOT add process-wide "disable backgrounding/throttling" switches here.
+// They look harmless, but they force every renderer — including every idle tab —
+// to run timers and rAF at full speed. PageManager owns throttling per tab
+// instead: the active tab stays unthrottled, an agent-touched tab holds a short
+// working lease, and all other tabs use Chromium's normal background policy.
+// Hidden-window input and visibility are handled by the input gate / focus
+// emulation at the tab level.
 
 const PORT = config.wsPort;
 const TAB_BAR_HEIGHT = config.tabBarHeight;

@@ -13,7 +13,7 @@ export const PAGE_MANAGER_METHODS = Object.freeze([
   'bindSessionTab', 'sessionTabOf', 'resolveTargetTab', 'ensureGroup',
   'groupMeta', 'groupOfSession', 'groupOfTab', 'listGroups', 'canOpenInGroup', 'tabsInGroup',
   // 标签页生命周期
-  'newTab', 'newPrivateTab', 'newTabInGroup', 'closeTab', 'setActive', 'listTabs',
+  'newTab', 'newPrivateTab', 'newTabInGroup', 'closeTab', 'setActive', 'listTabs', 'markTabWorking',
   'windowState', 'setWindowVisible', 'setWindowMinimized', 'setWindowFullScreen', 'windowBounds',
   // 读 / 动作 / 观察
   'getTree', 'getTreeViaAx', 'getChanges', 'executeAction', 'fill', 'navigate',

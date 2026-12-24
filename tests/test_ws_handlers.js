@@ -369,6 +369,37 @@ describe('ws_server ui.set_active_tab 回执', () => {
   });
 });
 
+describe('ws_server 页面 RPC 的活动租约', () => {
+  it('W-ACT-1 页面 RPC 标 working；tab 自身清单类 RPC 不标', async () => {
+    const marked = [];
+    const local = makeStubPM({
+      markTabWorking: (tabId) => { marked.push(tabId); },
+      listTabs: () => [],
+    });
+    local.tabs = new Map([[1, {}], [7, {}]]);
+    local.activeTab = 1;
+    local.resolveTargetTab = ({ explicit } = {}) => ({ tab: explicit ?? local.activeTab, source: explicit ? 'explicit' : 'active' });
+    const localServer = startWSServer(local, 0);
+    await localServer.ready;
+    const localClient = await openClient(localServer.port);
+    try {
+      await rpc(localClient, 'ui.get_tree', { tab: 7 }, 9101);
+      expect(marked).toEqual([7]);
+
+      marked.length = 0;
+      await rpc(localClient, 'ui.list_tabs', {}, 9102);
+      expect(marked).toEqual([]);
+
+      marked.length = 0;
+      await rpc(localClient, 'ui.set_active_tab', { tab: 7 }, 9103);
+      expect(marked).toEqual([]);
+    } finally {
+      localClient.close();
+      localServer.close();
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // ui.wait 抗导航抖动（AUDIT-2026-10-30 P1-3）
 //

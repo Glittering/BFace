@@ -4,7 +4,7 @@
 // （登录、扫码、过验证码、纠正 agent 的操作）。它不是 headless 浏览器。
 //
 // 这些不变量无法在单元测试里靠"跑一遍 Electron"来验证（要起窗口、要 GUI 环境），
-// 所以改成直接扫源码文本。任何人把它改成 headless、隐藏窗口、或者拆掉防遮挡开关，
+// 所以改成直接扫源码文本。任何人把它改成 headless、隐藏窗口、或者把进程级禁节流开关加回来，
 // 这里的测试立刻红，并且错误信息里写明"为什么不能改、怎么恢复"。
 //
 // 不依赖 Electron，不启动浏览器，纯 fs.readFileSync + 断言。
@@ -80,27 +80,39 @@ describe('不变量 1：窗口必须真实显示（不能隐藏起步）', () =>
   });
 });
 
-describe('不变量 2：防遮挡开关必须齐全（否则 agent 的输入会静默丢失）', () => {
-  const REQUIRED_SWITCHES = [
+describe('不变量 2：后台节流必须按 tab 管理，不得进程级全关', () => {
+  // 2026-12-25 实测：三个进程级开关让 11 个标签页的 visibilityState 全为
+  // visible —— 连人没在看的页也在 20Hz setInterval、rAF 满速。
+  // 隐藏窗口下的输入不能靠"所有页永不节流"来换，那是拿每个后台页的 CPU
+  // 垫付一页的可用性。正确形态：PageManager 按 active/working/idle 逐页
+  // 调 setBackgroundThrottling；输入路由在需要时只为被操作页短暂续租。
+  const FORBIDDEN_SWITCHES = [
     'disable-backgrounding-occluded-windows',
     'disable-renderer-backgrounding',
     'disable-background-timer-throttling',
   ];
+  const pageManagerSrc = readSrc('src/main/page_manager.js');
 
-  it.each(REQUIRED_SWITCHES)('%s 必须存在于 %s', (sw) => {
+  it.each(FORBIDDEN_SWITCHES)('%s 不得在 %s 进程级关闭', (sw) => {
     const present = new RegExp(
       `app\\.commandLine\\.appendSwitch\\(\\s*['"\`]${sw}['"\`]`
     ).test(indexSrc);
     expect(
       present,
       [
-        `${INDEX_JS} 缺少 app.commandLine.appendSwitch('${sw}')。`,
-        '这三个开关是配套的一整套：窗口被 IDE / 其他全屏窗口遮挡时，Chromium 默认会把页面降到',
-        'visibilityState=hidden 并节流定时器，结果是 CDP 注入的鼠标键盘事件被渲染进程丢弃 ——',
-        '点击上报成功（elementFromPoint 通过）但页面没反应，打字什么也输不进去。人手动介入时同样会踩到。',
-        `恢复方式：在 app.whenReady 之前加回 app.commandLine.appendSwitch('${sw}');`,
+        `${INDEX_JS} 又出现了 app.commandLine.appendSwitch('${sw}')。`,
+        '它是进程级设置，会把所有后台标签页的定时器/rAF 一并放开；即使每页单独设节流，',
+        '也无法让它们重新变慢。真实浏览器只在人眼前那页全速，其余页交给 Chromium。',
+        '恢复方式：删除该进程级开关，改由 PageManager._applyTabActivity 逐页决定。',
       ].join('\n')
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it('setBackgroundThrottling 只有一个执行点，且读取共享策略', () => {
+    const calls = pageManagerSrc.match(/\.setBackgroundThrottling\s*\(/g) || [];
+    expect(calls, 'setBackgroundThrottling 必须只由 PageManager._applyTabActivity 下发').toHaveLength(1);
+    expect(pageManagerSrc).toMatch(/wc\.setBackgroundThrottling\(throttle\)/);
+    expect(pageManagerSrc).toMatch(/tabActivity\.shouldThrottle\(/);
   });
 });
 
@@ -170,7 +182,7 @@ describe('不变量 5：措辞必须与"人可见可操作"的定位一致', () 
       [
         `${INDEX_JS} 里出现了 "not a visual browser"。`,
         'AI Browser 是"人可见、人可随时手动介入"的浏览器，这句话和定位直接矛盾，而且它会误导',
-        '后来的贡献者照着它继续往 headless 方向改（隐藏窗口、去掉 tab 条、关掉防遮挡开关）。',
+        '后来的贡献者照着它继续往 headless 方向改（隐藏窗口、去掉 tab 条、加回进程级禁节流开关）。',
         '恢复方式：删掉这句措辞，改成描述事实的说法，例如"关闭硬件加速以避免 GPU 驱动崩溃，',
         '窗口仍然是真实可见的窗口"。',
       ].join('\n')
