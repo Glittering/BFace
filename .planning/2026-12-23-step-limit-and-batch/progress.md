@@ -31,3 +31,5 @@
 - 在 README.md / README-CN.md 的 Web AI 监听段补 batch 用法（2–5 步浏览器工具、按序、遇错即停、一次回填；依赖中间结果仍分轮，页面内逻辑用 js/evaluate）。
 - 全量 e2e（`npm run e2e:all`，base 9410）：31 套件 / 1059 断言 / 0 失败，EXIT=0（`/tmp/bface-e2e-3.5.3.log`）。
 - 发版至 v3.5.3：`node scripts/release.cjs patch --full-test --notes /tmp/bface-release-3.5.3-notes.md --platforms=darwin-arm64,darwin-x64,win32-x64,linux-x64`。
+- 12:32 首次发版尝试：版本号写入 3.5.3 后被 release.cjs 的全量串行测试拦下（1 failed / 2761 passed；脚本只保留末尾 25 行，看不到失败用例，未见具体断言）。已 `git checkout -- package.json package-lock.json server.json src/shared/version.js` 回退版本号。单独跑 `npx vitest run --no-file-parallelism --reporter=dot` → 163 files / 2762 passed（`/tmp/bface-release-fulltest-rerun.log`），判断为偶发、未能定位。
+- 改 scripts/release.cjs：全量测试失败时把 `stdout+stderr` 完整写入 `os.tmpdir()/bface-release-tests-<to>.log`，并打印末尾 80 行与日志路径（原来只打印 25 行且不留存）。重新发版。
