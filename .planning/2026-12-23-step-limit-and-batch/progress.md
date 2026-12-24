@@ -29,3 +29,5 @@
 - 专项 tests/test_ai_agent.js：60/60 通过；全量 npm test 163 files / 2762 passed（`/tmp/bface-batch-review-tests.log`）。
 - 下一步：全量 e2e、提交、3.5.3 全平台发版/安装/推送。
 - 在 README.md / README-CN.md 的 Web AI 监听段补 batch 用法（2–5 步浏览器工具、按序、遇错即停、一次回填；依赖中间结果仍分轮，页面内逻辑用 js/evaluate）。
+- 全量 e2e（`npm run e2e:all`，base 9410）：31 套件 / 1059 断言 / 0 失败，EXIT=0（`/tmp/bface-e2e-3.5.3.log`）。
+- 发版至 v3.5.3：`node scripts/release.cjs patch --full-test --notes /tmp/bface-release-3.5.3-notes.md --platforms=darwin-arm64,darwin-x64,win32-x64,linux-x64`。
