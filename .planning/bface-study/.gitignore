@@ -1,0 +1,22 @@
+# Downloaded site scripts and pages (third-party references, not our work)
+AliyunCaptcha.js
+BokeCc.js
+ComStudy.js
+FacePhoto.js
+Index.js
+ProofLayer.js
+WxScan.js
+activity-comment.js
+dynamic_cx.js
+feilin.js
+h5player.js
+wjx_captch.js
+wjx_exam.html
+*.pdf
+
+# Raw browser captures (large, reproducible, not needed for the outcome)
+errors.json
+net10*.json
+tree10*.json
+tree10*.err
+tabs.json

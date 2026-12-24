@@ -1,0 +1,29 @@
+{
+  "startedAt": "2026-12-24T07:34:38.941Z",
+  "status": "finished",
+  "targets": [
+    1,
+    13,
+    15,
+    17,
+    21,
+    26,
+    28
+  ],
+  "done": [
+    1,
+    13,
+    15,
+    17,
+    21,
+    26,
+    28
+  ],
+  "current": 28,
+  "lastEvent": {
+    "at": "2026-12-24T17:48:22.019Z",
+    "msg": "all target courses marked done"
+  },
+  "updatedAt": "2026-12-24T17:48:22.019Z",
+  "finishedAt": "2026-12-24T17:48:22.019Z"
+}

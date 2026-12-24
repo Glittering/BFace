@@ -1,0 +1,262 @@
+{
+  "bodySnippet": "我的主页 项目首页 当前项目 我的工作坊 课程资源库 杨悦 0 沧州市2026年中小学幼儿园教师继续教育职务培训（沧州运河区） 起止时间：2026-12-03~2026-12-30 沧州市运河区 考核成绩 研修图谱 查看详情 92.4 总分:100 线上研修成绩 92.4/100 学习中 校本研修成绩 0/0 不计考核 成绩说明： 1. 总分为 100 分，及格分为 80 分； 2. 成绩数据最后",
+  "courseId": "",
+  "courseName": "",
+  "hasPlayer": false,
+  "hide": null,
+  "isCompleted": false,
+  "layers": [],
+  "nextRid": "",
+  "nextUrl": "",
+  "progressLinks": [],
+  "proofVisible": false,
+  "ready": "complete",
+  "replayVisible": false,
+  "resName": "",
+  "rid": "",
+  "rows": [
+    {
+      "duration": "55分45秒",
+      "hours": "1.5",
+      "idx": 1,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','a92b83780b764570bcd8b3b700f4ee58','9144757b2af04947be2922570f53a58e','1','20.0','0','20','0');",
+      "studied": "55分45秒"
+    },
+    {
+      "duration": "71分18秒",
+      "hours": "2.0",
+      "idx": 2,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','e2a2e921600d4586a175b38a0113459a','1edd8a2392634baf922100605f3248c9','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "130分59秒",
+      "hours": "4.3",
+      "idx": 3,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','80c0f63fe0194fdb9c11b253011b391e','1a6f4853b9974192b5e9ab62882401e0','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "90分13秒",
+      "hours": "2.0",
+      "idx": 4,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','c70b649ee14048d49d32b3e000a9abc8','a5daa0006e9641af846d178e96e69bb2','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "80分5秒",
+      "hours": "2.0",
+      "idx": 5,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','087e4859b044493fbb52b2530123bf8e','2e3ab89e8b4c4544922a987601475675','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "121分9秒",
+      "hours": "3.0",
+      "idx": 6,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','be363352badd4621bdc2b28b00e85c49','bc2383a0a17242f48e4bca1873366929','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "106分27秒",
+      "hours": "3.0",
+      "idx": 7,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','8cb4724c8bdb425bafbcb2520137036e','3aca1cbfbbb14cd8889a5eaa3f399fa2','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "104分19秒",
+      "hours": "2.5",
+      "idx": 8,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','c385c0f996ae4a26a4c2b25200e098cc','fd54e4a6a9fd40e28f1016383a28350a','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "121分0秒",
+      "hours": "3.0",
+      "idx": 9,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','727db4eeccae4c589ecdb46400eb0fb1','5b77957e8e484e8988d6627e4125ddc0','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "90分49秒",
+      "hours": "2.0",
+      "idx": 10,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','f8289018524b4e2c8e58b3b700f2842f','e68859de16eb4f6d8cb90b5d77de32fa','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "108分16秒",
+      "hours": "2.5",
+      "idx": 11,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','42466691f5e84630b3b3b26000f5b525','bb123836b29a476b9957c85c9e6fe8bd','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "73分54秒",
+      "hours": "2.0",
+      "idx": 12,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','244cbc25dae3478b8481b3b80114235d','facaec473c314fe69f995096193ce07a','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "60分16秒",
+      "hours": "2.0",
+      "idx": 13,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','7bd4e89a082d42178ea2b26000f5b432','7d630f95c2e64f549e6f089dbfb9adc1','1','20.0','0','20','0');",
+      "studied": "60分16秒"
+    },
+    {
+      "duration": "118分59秒",
+      "hours": "3.9",
+      "idx": 14,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','9f9bbbe65f3a4e728ef2b3b801143f87','4394424d805a4209be83a7169da1206c','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "120分47秒",
+      "hours": "4.0",
+      "idx": 15,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','58871079e59c4b799ea5b3b8011441b1','2057a75d1f5b443798c69877d4ea8650','1','20.0','0','20','0');",
+      "studied": "120分47秒"
+    },
+    {
+      "duration": "113分32秒",
+      "hours": "3.7",
+      "idx": 16,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','c77cd9f7b61d4cecb384b3b80114438b','54fe8b89b0b748a6baddd2502a21d52b','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "111分2秒",
+      "hours": "3.7",
+      "idx": 17,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','ece960bae6664abd8143b3b8011444f2','c518c6c6b87645b7ad65da6f9ca9c4fc','1','20.0','0','20','0');",
+      "studied": "111分2秒"
+    },
+    {
+      "duration": "124分34秒",
+      "hours": "4.1",
+      "idx": 18,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','5805430f67eb4055891db3bc00f0d659','fb35af8e7181433b9eb353380417ca2c','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "62分36秒",
+      "hours": "2.0",
+      "idx": 19,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','f1f03982e8604d14b129b364009c6a9e','54de58ebfbab46488542bf62bf3c8d42','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "45分45秒",
+      "hours": "1.5",
+      "idx": 20,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','b9683cd160754c6fb0adb364009c7416','9aa5eca9c8924883958b125330276db7','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "66分25秒",
+      "hours": "2.2",
+      "idx": 21,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','d45891f146a64d2db960b364009c6b45','85c56948072d4d038898c61625a353ed','1','20.0','0','20','0');",
+      "studied": "66分25秒"
+    },
+    {
+      "duration": "92分42秒",
+      "hours": "3.0",
+      "idx": 22,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','d4d82caab16a45269f01b364009c71e7','d9e5d2a6bf3445ad82ebed9438ae8f2c','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "47分23秒",
+      "hours": "1.5",
+      "idx": 23,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','498ba6552a684fc7aff6b26000f5b74b','692e9aeccbb04566810c99b65afdfb4f','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "296分17秒",
+      "hours": "7.5",
+      "idx": 24,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','2421a59ac88340ee82c0b3e000a9e818','7cf0512d56324125ba95dae047f1f66a','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "74分56秒",
+      "hours": "2.0",
+      "idx": 25,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','d70cd1b2e3f94030bd7fb24f0121c62e','f857b5af74304ddaa87d6ce15042defe','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "84分48秒",
+      "hours": "2.8",
+      "idx": 26,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','4f1a29f7182d483199b1b2530123c04d','dd6fc4fe5ebe4374ba7176f426e676a9','1','20.0','0','20','0');",
+      "studied": "84分48秒"
+    },
+    {
+      "duration": "109分44秒",
+      "hours": "3.0",
+      "idx": 27,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','d6aa818d236e4ec4a6adb3b700f285f2','1caa56ecb9bf4885a9b8969b4d35edb8','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "115分17秒",
+      "hours": "3.8",
+      "idx": 28,
+      "link": "已完成",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','acad51e9d7e344278cf8b3b7008b0d82','3410cb3e456741d980f03f48d4e3f00b','1','20.0','0','20','0');",
+      "studied": "115分17秒"
+    },
+    {
+      "duration": "123分18秒",
+      "hours": "4.1",
+      "idx": 29,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','520ae288617044869d74b2a500fbdccc','718b4b5acc03493a89059265b320e782','1','20.0','0','20','0');",
+      "studied": "--"
+    },
+    {
+      "duration": "116分27秒",
+      "hours": "3.8",
+      "idx": 30,
+      "link": "开始学习",
+      "onclick": "gpuiBeginCourse('f826659f8b6b4fd3aac5b515010fe144','26f6301946ae45be84f5d8923d05ca15','e325b627f13e49d6a0fdb25500c345c9','d81eebd0194142948ee971da71704752','1','20.0','0','20','0');",
+      "studied": "--"
+    }
+  ],
+  "title": "沧州市2026年中小学幼儿园教师继续教育职务培训（沧州运河区） - 基础教育教师培训网",
+  "url": "https://px.chinabett.com/PrjStudent?prjId=f826659f8b6b4fd3aac5b515010fe144&memberType=0&wgId=285fea59fec2437899eab515013d8b3b",
+  "video": null
+}
