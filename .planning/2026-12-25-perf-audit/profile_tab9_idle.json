@@ -1,0 +1,92 @@
+{
+  "at": "2026-12-24T17:42:04.228Z",
+  "head": "111bd43dcc97c129d462787a35d9f8c57fae86f5",
+  "tab": 9,
+  "url": "https://rdsnext.console.aliyun.com/dashboard/cn-hangzhou",
+  "mode": "idle",
+  "seconds": 8,
+  "navError": null,
+  "totalMs": 7998.7,
+  "top": [
+    {
+      "key": "(idle) @ (native):-1",
+      "ms": 7687.2,
+      "pct": 96.11
+    },
+    {
+      "key": "(program) @ (native):-1",
+      "ms": 283.9,
+      "pct": 3.55
+    },
+    {
+      "key": "querySelectorAll @ (native):-1",
+      "ms": 6.3,
+      "pct": 0.08
+    },
+    {
+      "key": "(garbage collector) @ (native):-1",
+      "ms": 3.5,
+      "pct": 0.04
+    },
+    {
+      "key": "getBoundingClientRect @ (native):-1",
+      "ms": 2.5,
+      "pct": 0.03
+    },
+    {
+      "key": "t.exports @ (native):1",
+      "ms": 2.5,
+      "pct": 0.03
+    },
+    {
+      "key": "(anonymous) @ /AWSC/uab/1.140.0/collina.js:3",
+      "ms": 1.4,
+      "pct": 0.02
+    },
+    {
+      "key": "n @ (native):3",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "m @ /aliyun/console-base/4.30.34/index.js:1",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "l @ (native):3",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "Request @ (native):-1",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "(anonymous) @ (native):3",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "p @ (native):1",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "(anonymous) @ /AWSC/uab/1.140.0/collina.js:5",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "slideHandler @ @ali/widget-wind-runtime@3.4.56:281",
+      "ms": 1.3,
+      "pct": 0.02
+    },
+    {
+      "key": "s.trim @ /aliyun/rds-console-next/0.21.28/index.js:0",
+      "ms": 1.3,
+      "pct": 0.02
+    }
+  ]
+}

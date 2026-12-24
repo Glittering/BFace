@@ -327,9 +327,8 @@ async function runGroup({ label, port, extraEnv, expectStealOnBoot, expectStealO
     // 动画不会被卡住（这正是 emulation 存在的理由）。
     const hf = await ev("document.hasFocus()", tab);
     check(`${label} 后台时页面仍认为自己有焦点（focus emulation 生效）`, hf === true, JSON.stringify(hf));
-    // 三个防后台开关（disable-backgrounding-occluded-windows /
-    // disable-renderer-backgrounding / disable-background-timer-throttling）的作用就是
-    // 让窗口在后台时**不**被降频。这是"不必须前台"的底层依据。
+    // 这一页刚被 agent 操作过，处于 working 租约 + focus emulation，因此后台也必须
+    // 自报 visible、保持全速；租约到期后的 idle 页才回到 Chromium 的后台节流。
     const vis = await ev("document.visibilityState", tab);
     check(`${label} 后台确认 · 页面未被降频（visibilityState=visible）`, vis === "visible", JSON.stringify(vis));
 

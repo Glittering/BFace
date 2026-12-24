@@ -439,6 +439,11 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
       }
       try {
         if (!TABLESS_METHODS.has(method) && routingError()) return;
+        // 这一条 RPC 正在操作页面：把 tab 从 idle 拉回 working 租约（读树也算，
+        // 否则 agent 在后台读一页会把它交给 1Hz 定时器节流，ui.wait 越等越慢）。
+        if (!TABLESS_METHODS.has(method) && !TAB_OWN_METHODS.has(method)) {
+          pageManager.markTabWorking(tabId);
+        }
         switch (method) {
           case 'ui.shell': {
             // Host, not tab: no target resolution and no page-manager state.

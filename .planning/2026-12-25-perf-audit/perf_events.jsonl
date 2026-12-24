@@ -1,0 +1,24 @@
+{"at":1798133994739,"elapsedMs":1202,"phase":"load:token-plan","name":"token-plan"}
+{"at":1798133997763,"elapsedMs":4226,"phase":"load:token-plan","name":"token-plan","tab":2,"elapsed":3023,"page":{"aplus":0,"bodyLen":892,"heap":72853395,"nodes":864,"ready":"complete","scripts":29,"title":"Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台","url":"https://platform.qianwenai.com/home/analytics/token-plan/individual"}}
+{"at":1798133997763,"elapsedMs":4226,"phase":"load:qwen-home","name":"qwen-home"}
+{"at":1798134000778,"elapsedMs":7241,"phase":"load:qwen-home","name":"qwen-home","tab":3,"elapsed":3015,"page":{"aplus":0,"bodyLen":1249,"heap":77485394,"nodes":1153,"ready":"complete","scripts":29,"title":"首页-开发者工作台-API管理与控制台-千问AI平台","url":"https://platform.qianwenai.com/home"}}
+{"at":1798134000778,"elapsedMs":7241,"phase":"load:aliyun-home","name":"aliyun-home"}
+{"at":1798134003810,"elapsedMs":10273,"phase":"load:aliyun-home","name":"aliyun-home","tab":4,"elapsed":3032,"page":{"aplus":0,"bodyLen":10612,"heap":71504129,"nodes":3212,"ready":"complete","scripts":36,"title":"阿里云-计算，为了无法计算的价值","url":"https://www.aliyun.com/"}}
+{"at":1798134003810,"elapsedMs":10273,"phase":"load:console-home","name":"console-home"}
+{"at":1798134006830,"elapsedMs":13293,"phase":"load:console-home","name":"console-home","tab":5,"elapsed":3020,"page":{"aplus":0,"bodyLen":1073,"heap":153920813,"nodes":3283,"ready":"complete","scripts":50,"title":"控制台首页","url":"https://home.console.aliyun.com/home/dashboard/ProductAndService"}}
+{"at":1798134006831,"elapsedMs":13294,"phase":"load:ecs","name":"ecs"}
+{"at":1798134010943,"elapsedMs":17406,"phase":"load:ecs","name":"ecs","tab":6,"elapsed":4112,"page":{"aplus":0,"bodyLen":1900,"heap":250745225,"nodes":3004,"ready":"complete","scripts":39,"title":"云服务器管理控制台","url":"https://ecs.console.aliyun.com/home"}}
+{"at":1798134010943,"elapsedMs":17406,"phase":"load:bailian","name":"bailian"}
+{"at":1798134013964,"elapsedMs":20427,"phase":"load:bailian","name":"bailian","tab":7,"elapsed":3021,"page":{"aplus":0,"bodyLen":476,"heap":50631452,"nodes":2973,"ready":"complete","scripts":29,"title":"大模型服务平台百炼控制台","url":"https://bailian.console.aliyun.com/"}}
+{"at":1798134013964,"elapsedMs":20427,"phase":"idle-6","name":"idle-start","count":6}
+{"at":1798134028965,"elapsedMs":35428,"phase":"idle-6","name":"idle-end","count":6}
+{"at":1798134028966,"elapsedMs":35429,"phase":"load:oss","name":"oss"}
+{"at":1798134033475,"elapsedMs":39938,"phase":"load:oss","name":"oss","tab":8,"elapsed":4509,"page":{"aplus":0,"bodyLen":2008,"heap":252839330,"nodes":4287,"ready":"complete","scripts":175,"title":"OSS管理控制台","url":"https://oss.console.aliyun.com/overview"}}
+{"at":1798134033475,"elapsedMs":39938,"phase":"load:rds","name":"rds"}
+{"at":1798134037986,"elapsedMs":44449,"phase":"load:rds","name":"rds","tab":9,"elapsed":4511,"page":{"aplus":0,"bodyLen":2149,"heap":305441485,"nodes":3378,"ready":"complete","scripts":101,"title":"云数据库 RDS 控制台","url":"https://rdsnext.console.aliyun.com/dashboard/cn-hangzhou"}}
+{"at":1798134037986,"elapsedMs":44449,"phase":"load:vpc","name":"vpc"}
+{"at":1798134042040,"elapsedMs":48503,"phase":"load:vpc","name":"vpc","tab":10,"elapsed":4054,"page":{"aplus":0,"bodyLen":1029,"heap":158089156,"nodes":2951,"ready":"complete","scripts":47,"title":"专有网络VPC控制台","url":"https://vpc.console.aliyun.com/overview"}}
+{"at":1798134042040,"elapsedMs":48503,"phase":"load:ram","name":"ram"}
+{"at":1798134045049,"elapsedMs":51512,"phase":"load:ram","name":"ram","tab":11,"elapsed":3009,"page":{"aplus":0,"bodyLen":1124,"heap":105241394,"nodes":2764,"ready":"complete","scripts":41,"title":"访问控制控制台","url":"https://ram.console.aliyun.com/users"}}
+{"at":1798134045049,"elapsedMs":51512,"phase":"idle-10","name":"idle-start","count":10}
+{"at":1798134060050,"elapsedMs":66513,"phase":"idle-10","name":"idle-end","count":10}

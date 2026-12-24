@@ -1,0 +1,240 @@
+[
+  {
+    "id": 2,
+    "totalMs": 45969,
+    "activeMs": 50,
+    "top": [
+      {
+        "us": 45919473,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 47839,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 1908,
+        "fn": "querySelectorAll",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "totalMs": 45938,
+    "activeMs": 40,
+    "top": [
+      {
+        "us": 45897197,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 40387,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "totalMs": 45897,
+    "activeMs": 79,
+    "top": [
+      {
+        "us": 45817663,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 56515,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 22526,
+        "fn": "flushObservationMutations",
+        "url": "/Users/Zhuanz/Documents/trae_projects/ai-browser/src/preload/watcher.cjs",
+        "line": 221
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "totalMs": 45857,
+    "activeMs": 134,
+    "top": [
+      {
+        "us": 45722608,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 134215,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "totalMs": 45729,
+    "activeMs": 135,
+    "top": [
+      {
+        "us": 45593671,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 135080,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "totalMs": 45576,
+    "activeMs": 89,
+    "top": [
+      {
+        "us": 45486212,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 48931,
+        "fn": "getBoundingClientRect",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 40565,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "totalMs": 45532,
+    "activeMs": 145,
+    "top": [
+      {
+        "us": 45387354,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 118597,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 17532,
+        "fn": "w",
+        "url": "https://g.alicdn.com/alilog/s/8.15.25/plugin/aplus_ae.js",
+        "line": 2
+      },
+      {
+        "us": 4931,
+        "fn": "se.cloneElement",
+        "url": "https://g.alicdn.com/aliyun/oss2/10.69.2/vendor.js",
+        "line": 2
+      },
+      {
+        "us": 2353,
+        "fn": "querySelector",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 1289,
+        "fn": "isVolatileRegion",
+        "url": "/Users/Zhuanz/Documents/trae_projects/ai-browser/src/preload/watcher.cjs",
+        "line": 124
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "totalMs": 45431,
+    "activeMs": 211,
+    "top": [
+      {
+        "us": 45220612,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 203752,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 6790,
+        "fn": "(garbage collector)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "totalMs": 45267,
+    "activeMs": 118,
+    "top": [
+      {
+        "us": 45149724,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 117508,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "totalMs": 45183,
+    "activeMs": 116,
+    "top": [
+      {
+        "us": 45066360,
+        "fn": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "us": 116168,
+        "fn": "(program)",
+        "url": "",
+        "line": 0
+      }
+    ]
+  }
+]

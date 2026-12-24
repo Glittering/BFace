@@ -1,0 +1,125 @@
+{
+  "at": "2026-12-24T18:20:04.090Z",
+  "sourceHead": "0ac0caa968badb414bf20c389c4fade97a78a680",
+  "workTtlMs": 3000,
+  "tabs": {
+    "a": 12,
+    "b": 13
+  },
+  "results": [
+    {
+      "name": "test instance identity",
+      "ok": true,
+      "detail": 5785
+    },
+    {
+      "name": "working lease is shortened to 3s for this probe",
+      "ok": true,
+      "detail": "AI_BROWSER_TAB_WORK_MS=3000"
+    },
+    {
+      "name": "new background tab has an initial working lease (no rAF before first on-screen)",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": false,
+        "visibility": "visible",
+        "hidden": false,
+        "ticks": 7,
+        "raf": 0,
+        "elapsed": 813
+      }
+    },
+    {
+      "name": "active tab is unthrottled while the other tab loads",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": false,
+        "visibility": "visible",
+        "hidden": false,
+        "ticks": 40,
+        "raf": 48,
+        "elapsed": 801
+      }
+    },
+    {
+      "name": "idle background tab is handed back to Chromium",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": true,
+        "visibility": "hidden",
+        "hidden": true,
+        "ticks": 2,
+        "raf": 0,
+        "elapsed": 1624
+      }
+    },
+    {
+      "name": "active tab keeps full rAF/timer speed while background tab is idle",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": false,
+        "visibility": "visible",
+        "hidden": false,
+        "ticks": 40,
+        "raf": 48,
+        "elapsed": 801
+      }
+    },
+    {
+      "name": "a page RPC immediately re-promotes that tab to working",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": false,
+        "visibility": "visible",
+        "hidden": false,
+        "ticks": 41,
+        "raf": 48,
+        "elapsed": 805
+      }
+    },
+    {
+      "name": "after the lease expires the background tab is throttled again",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": true,
+        "visibility": "hidden",
+        "hidden": true,
+        "ticks": 2,
+        "raf": 0,
+        "elapsed": 1814
+      }
+    },
+    {
+      "name": "set_active_tab gives the newly active tab full speed immediately",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": false,
+        "visibility": "visible",
+        "hidden": false,
+        "ticks": 40,
+        "raf": 48,
+        "elapsed": 802
+      }
+    },
+    {
+      "name": "the previously active tab is throttled once it is no longer active",
+      "ok": true,
+      "detail": {
+        "alive": true,
+        "bt": true,
+        "visibility": "hidden",
+        "hidden": true,
+        "ticks": 2,
+        "raf": 0,
+        "elapsed": 1543
+      }
+    }
+  ]
+}

@@ -11,7 +11,7 @@
 
 ## 0. 前提更正与本次架构工作的范围
 
-v1 的错误在于把「人要能看见、能操作」当成了需要新建协作协议的需求。它不是——它已经是现状（真实可见的窗口 + 防遮挡开关 + 受信输入 + tab 条 + 登录态持久化）。人机协作发生在 **agent 的对话里**：agent 说一句人话，人去那个看得见的窗口里操作，做完了回一句。浏览器这侧不需要新增任何东西。
+v1 的错误在于把「人要能看见、能操作」当成了需要新建协作协议的需求。它不是——它已经是现状（真实可见的窗口 + 按 tab 节流 + 受信输入 + tab 条 + 登录态持久化）。人机协作发生在 **agent 的对话里**：agent 说一句人话，人去那个看得见的窗口里操作，做完了回一句。浏览器这侧不需要新增任何东西。
 
 所以架构工作重定义为两件事：
 
@@ -32,7 +32,7 @@ v1 的错误在于把「人要能看见、能操作」当成了需要新建协�
 |---|---|---|---|
 | I1 | **headless 化 / 隐藏窗口** | `src/main/index.js:73` 创建的 BrowserWindow 无隐藏参数 | **禁止**引入任何 headless 模式、`show:false`、后台运行的"优化"。这是产品定义，不是配置项 |
 | I2 | **网络看门狗 `app.relaunch()`** | `src/main/index.js:180-198`：每 30s 探测 `https://example.com/`，连续 3 次失败即 `app.relaunch() + app.exit(0)`，最快 **~65 秒**重启（`spin()` 在创建窗口时立即跑一次，三次失败落在 t≈5/35/65s） | **唯一真正要改代码的止血项**，要求见 §1.2 |
-| I3 | **窗口被遮挡导致输入丢失** | `src/main/index.js:37-39` 三个开关：`disable-backgrounding-occluded-windows` / `disable-renderer-backgrounding` / `disable-background-timer-throttling` | **不得退化**。它们不是性能优化，是"人能看到、agent 能输入"的前提。任何"省电/提性能"删掉它们的 PR 都应被拒绝 |
+| I3 | **后台节流与输入可用性** | `src/main/page_manager.js` `_applyTabActivity` / `src/shared/tab_activity.cjs` / `ws_server.js` working 租约 / `_inputGate` | 按 tab 节流：active 与 working 租约页全速，其余 idle 页交回 Chromium；**禁止**进程级 `disable-background*` 开关（2026-12-25 起）。后台输入由 working 租约 + focus emulation 保证，idle 时收回。旧“三开关不得退化”的结论已被真实重页 CPU 实测推翻 |
 | I4 | **单实例锁抢焦点** | `src/main/index.js:63-71`：`second-instance` 时 `restore() + focus()` | 保留。人想手动操作时把窗口调到前台符合预期 |
 | I5 | **GPU 加速关闭** | `src/main/index.js:20` `disableHardwareAcceleration()` | 保留。防崩溃的稳定性措施，别为渲染性能开回来 |
 | I6 | **tab 条** | `src/renderer/tab_bar.html`，36px，人可切标签/新建/关闭 | 保留。**不新增**给人用的 UI（地址栏、设置面板、聊天框、状态灯、横幅、接管按钮一律不做）。人用的就是页面本身和这个 tab 条 |
@@ -81,11 +81,12 @@ v1 的错误在于把「人要能看见、能操作」当成了需要新建协�
 // tests/test_invariants.js —— 不变量的回归网
 // I1 无 headless / 无隐藏窗口
 expect(src('src/main/index.js')).not.toMatch(/show:\s*false|headless/i);
-// I3 三个防遮挡开关必须都在
+// I3 后台节流只能按 tab 下发；三根进程级开关不得回来
 for (const sw of ['disable-backgrounding-occluded-windows',
                   'disable-renderer-backgrounding',
                   'disable-background-timer-throttling'])
-  expect(src('src/main/index.js')).toContain(sw);
+  expect(src('src/main/index.js')).not.toContain(sw);
+expect(src('src/main/page_manager.js')).toMatch(/setBackgroundThrottling\(throttle\)/);
 // I5 GPU 加速保持关闭
 expect(src('src/main/index.js')).toContain('disableHardwareAcceleration()');
 // I2 看门狗阈值不得被调回敏感值
@@ -380,7 +381,7 @@ jobs:
 
 > 文档事实修正顺带覆盖 `docs/WHITEPAPER.md`：它的 `ui.*` 方法清单里 `ui.screenshot`（:93）是死契约（P1 随三处同步删除），示例中的 id 形如 `e:btn-42` 也与现状的 `ax-{backendDOMNodeId}` 不符。
 
-**验收**：`npm test` 全绿（含新增守护测试）；故意删掉一个防遮挡开关 → 守护测试**失败**；`example.com` 不可达时浏览器不再于 65 秒内重启（改为 ~2 分钟）；`AI_BROWSER_WATCHDOG=0` 时看门狗完全不启动。
+**验收**：`npm test` 全绿（含新增守护测试）；把任意一个进程级 `disable-background*` 开关加回 → 守护测试**失败**；`example.com` 不可达时浏览器不再于 65 秒内重启（改为 ~2 分钟）；`AI_BROWSER_WATCHDOG=0` 时看门狗完全不启动。
 
 **依赖**：无。**回滚**：三项改动各自独立 revert。
 

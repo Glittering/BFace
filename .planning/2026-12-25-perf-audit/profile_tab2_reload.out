@@ -1,0 +1,168 @@
+profile {
+  tab: 2,
+  url: 'https://platform.qianwenai.com/home/analytics/token-plan/individual?region=cn-beijing',
+  mode: 'reload',
+  seconds: 12
+}
+navigate: {"ok":true,"waited_for":"domcontentloaded","url":"https://platform.qianwenai.com/home/analytics/token-plan/individual?region=cn-beijing","load_pending":true,"hint":"returned at domcontentloaded — the load event has not fired (normal for SPAs); the page is usable now. Wait for specific content with u
+{
+  "at": "2026-12-24T17:42:38.987Z",
+  "head": "111bd43dcc97c129d462787a35d9f8c57fae86f5",
+  "tab": 2,
+  "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual?region=cn-beijing",
+  "mode": "reload",
+  "seconds": 12,
+  "totalMs": 11612,
+  "top": [
+    {
+      "key": "(idle) @ (native):-1",
+      "ms": 10907.7,
+      "pct": 93.94
+    },
+    {
+      "key": "(program) @ (native):-1",
+      "ms": 222.9,
+      "pct": 1.92
+    },
+    {
+      "key": "(anonymous) @ /AWSC/et/1.83.41/et_f.js:1",
+      "ms": 59.8,
+      "pct": 0.51
+    },
+    {
+      "key": "createObjectURL @ (native):-1",
+      "ms": 54.6,
+      "pct": 0.47
+    },
+    {
+      "key": "getBoundingClientRect @ (native):-1",
+      "ms": 31,
+      "pct": 0.27
+    },
+    {
+      "key": "(anonymous) @ /npm/@ali/mass-ai-support-chat/0.0.22/bundle/ai-support-chat.js:0",
+      "ms": 21.1,
+      "pct": 0.18
+    },
+    {
+      "key": "(garbage collector) @ (native):-1",
+      "ms": 20.9,
+      "pct": 0.18
+    },
+    {
+      "key": "getContext @ (native):-1",
+      "ms": 14.4,
+      "pct": 0.12
+    },
+    {
+      "key": "toDataURL @ (native):-1",
+      "ms": 11.6,
+      "pct": 0.1
+    },
+    {
+      "key": "j @ /AWSC/et/1.83.41/et_f.js:1",
+      "ms": 7.5,
+      "pct": 0.06
+    },
+    {
+      "key": "sendBeacon @ (native):-1",
+      "ms": 7.5,
+      "pct": 0.06
+    },
+    {
+      "key": "va @ /code/qwen-cloud/console-home/1.1.94/assets/shared.js:0",
+      "ms": 6.4,
+      "pct": 0.05
+    },
+    {
+      "key": "querySelectorAll @ (native):-1",
+      "ms": 6.3,
+      "pct": 0.05
+    },
+    {
+      "key": "Nt @ /npm/@ali/mass-ai-support-chat/0.0.22/bundle/ai-support-chat.js:295",
+      "ms": 6.3,
+      "pct": 0.05
+    },
+    {
+      "key": "appendChild @ (native):-1",
+      "ms": 6.1,
+      "pct": 0.05
+    },
+    {
+      "key": "setAttribute @ (native):-1",
+      "ms": 6.1,
+      "pct": 0.05
+    },
+    {
+      "key": "(anonymous) @ /code.combo/aliyun/react/19.2.4/~~react.js,react.global.js,react-dom.js,react-dom.global.js,react-dom-client.js,react-dom-client.global.js,jsx-runtime.js,jsx-runtime.global.js:17",
+      "ms": 5.4,
+      "pct": 0.05
+    },
+    {
+      "key": "send @ (native):-1",
+      "ms": 5.2,
+      "pct": 0.05
+    },
+    {
+      "key": "(anonymous) @ /:0",
+      "ms": 5,
+      "pct": 0.04
+    },
+    {
+      "key": "hf @ /code.combo/aliyun/react/19.2.4/~~react.js,react.global.js,react-dom.js,react-dom.global.js,react-dom-client.js,react-dom-client.global.js,jsx-runtime.js,jsx-runtime.global.js:17",
+      "ms": 3.3,
+      "pct": 0.03
+    },
+    {
+      "key": "c.createElement @ /code.combo/aliyun/react/19.2.4/~~react.js,react.global.js,react-dom.js,react-dom.global.js,react-dom-client.js,react-dom-client.global.js,jsx-runtime.js,jsx-runtime.global.js:1",
+      "ms": 3.1,
+      "pct": 0.03
+    },
+    {
+      "key": "Iu @ /code.combo/aliyun/react/19.2.4/~~react.js,react.global.js,react-dom.js,react-dom.global.js,react-dom-client.js,react-dom-client.global.js,jsx-runtime.js,jsx-runtime.global.js:17",
+      "ms": 2.9,
+      "pct": 0.02
+    },
+    {
+      "key": "value @ /console.js:5",
+      "ms": 2.6,
+      "pct": 0.02
+    },
+    {
+      "key": "h @ /code.combo/aliyun/react/19.2.4/~~react.js,react.global.js,react-dom.js,react-dom.global.js,react-dom-client.js,react-dom-client.global.js,jsx-runtime.js,jsx-runtime.global.js:17",
+      "ms": 2.5,
+      "pct": 0.02
+    },
+    {
+      "key": "(anonymous) @ /code/qwen-cloud/console-home/1.1.94/assets/vendor-shiki.js:-1",
+      "ms": 2.5,
+      "pct": 0.02
+    },
+    {
+      "key": "(anonymous) @ /code/qwen-cloud/console-home/1.1.94/assets/shared.js:-1",
+      "ms": 2.5,
+      "pct": 0.02
+    },
+    {
+      "key": "(anonymous) @ /code/qwen-cloud/console-home/1.1.94/assets/shared.js:56",
+      "ms": 2.5,
+      "pct": 0.02
+    },
+    {
+      "key": "Ur @ /code.combo/aliyun/react/19.2.4/~~react.js,react.global.js,react-dom.js,react-dom.global.js,react-dom-client.js,react-dom-client.global.js,jsx-runtime.js,jsx-runtime.global.js:17",
+      "ms": 2.5,
+      "pct": 0.02
+    },
+    {
+      "key": "elementsFromPoint @ (native):-1",
+      "ms": 2.5,
+      "pct": 0.02
+    },
+    {
+      "key": "(anonymous) @ /AWSC/fireyejs/1.231.69/fireyejs.js:0",
+      "ms": 2.5,
+      "pct": 0.02
+    }
+  ]
+}

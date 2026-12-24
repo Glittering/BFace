@@ -6,10 +6,12 @@
 //   不存在跨标签页串台），就是没了。
 //   后果是最坏的那一种：ui.act click 依旧回 `{success:true, clicked_via:'cdp-click'}`
 //   —— 回执在说谎。agent 以为点过了，页面什么都没发生，只能重试或放弃。
-//   AI_BROWSER_FOCUS=auto 会给目标页补页面内焦点态；但窗口 hidden 与 renderer hidden
-//   不是同一件事。当前启动参数关闭后台降频后，窗口隐藏时 renderer 仍可能报告 visible，
-//   此时输入可以正常送达。AI_BROWSER_FOCUS=never 只禁止焦点伪造；只有页面实际报告
-//   hidden 时，受信输入才应被拒绝，不能把窗口状态猜成页面状态。
+//   AI_BROWSER_FOCUS=auto 会给目标页补页面内焦点态；但窗口 hidden、tab active 与
+//   renderer hidden 都不是同一件事。2026-12-25 起按 tab 节流：active / working 页的
+//   backgroundThrottling=false 也会让一个从未 visible 过的页自报 visible；idle 页交回
+//   Chromium 后台策略后是 hidden。所以可见性只能实测，不能从窗口或 tab 状态推断。
+//   AI_BROWSER_FOCUS=never 只禁止焦点伪造；只有页面实际报告 hidden 时，受信输入才应
+//   被拒绝，不能把窗口状态猜成页面状态。
 //
 // 修法：动作之前先问页面一句"你现在 visible 吗"（一发极短的 CDP 读），收不到就给那一页
 // 补上产品已经在用的那招，再问一次；还是收不到就**不发事件**、如实报错。
@@ -18,7 +20,11 @@
 //   置顶（当时是 setTopBrowserView）      → visibility 照旧 hidden，事件照旧没
 //   webContents.focus()（原生焦点）      → 同上
 //   摘掉再挂回（当时是 remove+addBrowserView）→ 同上
-//   setBounds（重排）/ setBackgroundThrottling(false) / invalidate → 同上
+//   setBounds（重排）/ invalidate → 同上
+//   setBackgroundThrottling(false) → 2026-11-03 当时的隐藏页上量到无效；2026-12-25
+//     复测：对从未 visible 过的后台新页，它本身就会让页自报 visible（与 focus
+//     emulation 独立）。它同时也是本产品 active/working 节流的实现，所以可见性仍
+//     必须每次实测，不能拿它当可见性判据。
 //   Page.setWebLifecycleState{active}    → 命令存在，但 visibility 不变
 //   Emulation.setPageVisibilityOverride  → Chromium 130 没有这条命令（'wasn't found'）
 //   window.showInactive()                → 有效（而且此后一直有效），代价是窗口真的出现在屏幕上

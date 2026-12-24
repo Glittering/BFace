@@ -127,13 +127,18 @@ CDP 的 trusted `mousedown/up/click` + `rawKeyDown→char→keyUp` 是"任何富
 
 **守护（自动化）**：`tests/test_invariants.js` 断言 `index.js` 的 `BrowserWindow` 构造中无 `show: false`。
 
-### I7（P1 · 由测试锁定）防遮挡与稳定性开关不得退化
+### I7（P1 · 由测试锁定）后台节流按 tab；稳定性开关不得退化
 
-`index.js:37-39` 的三个开关（`disable-backgrounding-occluded-windows` / `disable-renderer-backgrounding` / `disable-background-timer-throttling`）以及 `index.js:20` 的 `disableHardwareAcceleration()`，是"人能看到、agent 能输入"和"不崩"的前提。
+2026-12-25 之前这里要求三个进程级开关（`disable-backgrounding-occluded-windows` /
+`disable-renderer-backgrounding` / `disable-background-timer-throttling`）必须存在；真实重页实测
+证明那会让所有后台标签 rAF/定时器满速（隐藏的 11 个标签也全部 `visibilityState=visible`，
+正确换算 rusage 后单核口径合计 CPU 约 27–29%，10 核机）。现行不变量是：**不得在进程级关闭后台节流**，只允许
+`PageManager._applyTabActivity` 按 active / working / idle 逐页下发；后台输入由 working 租约 +
+focus emulation 保证。`index.js` 的 `disableHardwareAcceleration()` 仍不得删除。
 
-**它们长得极像性能优化的清理对象，是最容易被下一个 PR 顺手删掉的东西**——这正是不变量需要测试锁定而非文档约束的原因。
-
-**守护（自动化）**：`tests/test_invariants.js` 断言这四个 `appendSwitch` / 调用全部存在；同时断言代码中不出现 `not a visual browser` 这类与定位相反的措辞（它会误导后来者以为可以 headless 化）。
+**守护（自动化）**：`tests/test_invariants.js` 断言 `disableHardwareAcceleration()` 存在、三个进程级
+后台开关不存在、`setBackgroundThrottling` 只有一个执行点且读取 `tabActivity.shouldThrottle`；
+同时断言代码中不出现 `not a visual browser` 这类与定位相反的措辞。
 
 ---
 
