@@ -182,8 +182,11 @@ function makeHarness() {
 
   async function runTool(targetTab, action, context) {
     toolCalls.push({ targetTab, action });
+    if (typeof toolHook === 'function') {
+      const overridden = await toolHook(action, targetTab, context);
+      if (overridden !== undefined) return overridden;
+    }
     if (action.name === 'read_page') {
-      if (typeof toolHook === 'function') await toolHook(action);
       return { ok: true, title: '目标页', url: 'https://target.test/', text: '目标页正文' };
     }
     if (action.name === 'open_url' || action.name === 'navigate') {
@@ -325,8 +328,16 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).not.toContain('本机会话标记');
     expect(prompt).toContain('原页面保留');
     expect(prompt).toContain('final(text)');
-    expect(prompt).toContain('每次只调用一个工具');
-    expect(prompt).toContain('用 Markdown 的 json 代码块输出一个标准工具调用');
+    expect(prompt).toContain('batch');
+    expect(prompt).toContain('只接受 2-5 个步骤');
+    expect(prompt).toContain('连续逻辑优先用一段 js 一次完成');
+    expect(prompt).toContain('一条回复只发一个');
+    expect(prompt).toContain('不要编造工具结果，等 BFace 回填后再继续');
+    expect(prompt).toContain('batch 只能放浏览器操作工具');
+    expect(prompt).toContain('不能放 js/shell/computer，也不能嵌套');
+    expect(prompt).not.toContain('只有 get_tree/act/fill 做不到时才用');
+    expect(prompt).not.toContain('每次只调用一个工具');
+    expect(prompt).toContain('用 Markdown 的 json 代码块只输出一个标准工具调用');
     expect(prompt).toContain('{"tool":"工具名","args":{...}}');
     expect(prompt).toContain('不要输出 DSML/XML 标签或平台自带的 tool_calls');
     expect(prompt).not.toContain('OpenAI 通用形状');
@@ -488,6 +499,69 @@ json
       kind: 'tool',
       action: { type: 'tool', name: 'act', args: { action: 'click', target: 'e:button-236' } },
     });
+  });
+
+
+  it('A-2i batch 只接受 2-5 个已校验的浏览器工具调用', () => {
+    const parsed = parseAgentAction(JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'get_tree', args: { query: '搜索' } },
+          { tool: 'act', args: { action: 'click', target: 'e:button-2' } },
+        ],
+      },
+    }));
+    expect(parsed).toEqual({
+      ok: true,
+      action: {
+        type: 'tool',
+        name: 'batch',
+        args: {
+          calls: [
+            { type: 'tool', name: 'read_page', args: {} },
+            { type: 'tool', name: 'get_tree', args: { query: '搜索' } },
+            { type: 'tool', name: 'act', args: { action: 'click', target: 'e:button-2' } },
+          ],
+        },
+      },
+    });
+    expect(parseAgentAction(JSON.stringify({
+      tool: 'batch', args: { calls: [{ tool: 'read_page', args: {} }] },
+    }))).toMatchObject({ ok: false, error: 'invalid_batch_size' });
+    expect(parseAgentAction(JSON.stringify({
+      tool: 'batch',
+      args: { calls: Array.from({ length: 6 }, () => ({ tool: 'read_page', args: {} })) },
+    }))).toMatchObject({ ok: false, error: 'invalid_batch_size' });
+    expect(parseAgentAction(JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'shell', args: { command: 'echo unsafe' } },
+        ],
+      },
+    }))).toMatchObject({ ok: false, error: 'invalid_batch_tool' });
+    expect(parseAgentAction(JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'batch', args: { calls: [
+            { tool: 'read_page', args: {} }, { tool: 'get_tree', args: {} },
+          ] } },
+        ],
+      },
+    }))).toMatchObject({ ok: false, error: 'invalid_batch_tool' });
+    expect(parseAgentAction(JSON.stringify({
+      tool: 'batch',
+      args: { calls: [{ tool: 'read_page', args: {} }, { tool: 'act', args: { action: 'not-real' } }] },
+    }))).toMatchObject({ ok: false, error: 'invalid_action' });
+    expect(parseAgentAction(JSON.stringify({
+      tool: 'batch',
+      args: { calls: [{ tool: 'read_page', args: {} }, { tool: 'evaluate', args: { js: 'document.title' } }] },
+    }))).toMatchObject({ ok: false, error: 'invalid_batch_tool' });
   });
 
   it('A-2b 从真实豆包 DOM 形状读取全部助手消息（ID 在 message_content 上）', async () => {
@@ -1150,6 +1224,137 @@ describe('常驻会话状态机', () => {
     expect(h.toolCalls[2].action.args).toEqual({ field: '邮箱', value: 'a@example.com' });
     expect(h.toolCalls[3].action.args).toEqual({ js: 'document.title' });
     expect(h.sent.length).toBe(5); // 注入 + 4 次工具结果回填
+    h.runtime.dispose();
+  });
+
+
+  it('A-22b batch 按顺序执行多个原生浏览器工具，并只回填一次结果', async () => {
+    const h = makeHarness();
+    h.autoReply(h.chat, JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'get_tree', args: { query: '搜索' } },
+          { tool: 'act', args: { action: 'click', target: 'e:button-2' } },
+        ],
+      },
+    }));
+    h.autoReply(h.chat, '{"tool":"final","args":{"text":"批量操作完成"}}');
+    h.beginListening(h.chat);
+    await until(() => h.toolCalls.length === 3, 'all batch calls executed');
+    await until(() => h.state().status.includes('final'), 'final after batch result');
+    expect(h.toolCalls.map((x) => x.action.name)).toEqual(['read_page', 'get_tree', 'act']);
+    expect(h.state().toolCalls).toBe(3);
+    expect(h.state().steps).toBe(4); // 三个 batch 步骤 + 后续 final 回复
+    expect(h.sent).toHaveLength(2); // 初始提示词 + 一次聚合结果回填
+    expect(toolResultFromMessage(h.sent[1].text)).toMatchObject({
+      ok: true, completed_steps: 3, total_steps: 3,
+      results: [
+        { step: 1, tool: 'read_page', ok: true },
+        { step: 2, tool: 'get_tree', ok: true },
+        { step: 3, tool: 'act', ok: true },
+      ],
+    });
+    h.runtime.dispose();
+  });
+
+  it('A-22c batch 遇到失败立即停止，并回传已完成步骤', async () => {
+    const h = makeHarness();
+    h.setToolHook(async (action) => {
+      if (action.name === 'get_tree') return { ok: false, error: 'mock_tree_failure' };
+      return undefined;
+    });
+    h.autoReply(h.chat, JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'get_tree', args: {} },
+          { tool: 'act', args: { action: 'click', target: 'e:button-2' } },
+        ],
+      },
+    }));
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 2, 'failed batch result sent');
+    expect(h.toolCalls.map((x) => x.action.name)).toEqual(['read_page', 'get_tree']);
+    expect(h.state().toolCalls).toBe(2);
+    expect(h.state().steps).toBe(2); // 只统计真正执行过的步骤，未执行的 act 不计
+    expect(toolResultFromMessage(h.sent[1].text)).toMatchObject({
+      ok: false,
+      error: 'batch_step_failed',
+      completed_steps: 2,
+      total_steps: 3,
+      stopped_at: 2,
+      results: [
+        { step: 1, tool: 'read_page', ok: true },
+        { step: 2, tool: 'get_tree', ok: false, result: { ok: false, error: 'mock_tree_failure' } },
+      ],
+    });
+    h.runtime.dispose();
+  });
+
+  it('A-22d 停止监听会中断 batch，不执行后续步骤', async () => {
+    const h = makeHarness();
+    let release;
+    h.setToolHook(async (action) => {
+      if (action.name === 'read_page') {
+        await new Promise((resolve) => { release = resolve; });
+      }
+      return undefined;
+    });
+    h.autoReply(h.chat, JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'act', args: { action: 'click', target: 'e:button-2' } },
+        ],
+      },
+    }));
+    h.beginListening(h.chat);
+    await until(() => h.toolCalls.length === 1 && typeof release === 'function', 'first batch step started');
+    h.runtime.stopListening(h.chat);
+    release();
+    await wait(30);
+    expect(h.toolCalls.map((x) => x.action.name)).toEqual(['read_page']);
+    expect(h.sent).toHaveLength(1); // 已停止会话，不再回填或继续操作
+    expect(h.state().steps).toBe(1);
+    h.runtime.dispose();
+  });
+
+  it('A-22e 大批结果不会把后续步骤挤出 batch 聚合消息', async () => {
+    const h = makeHarness();
+    h.setToolHook(async (action) => {
+      if (action.name === 'read_page') return { ok: true, text: '目标页正文'.repeat(1500) };
+      return undefined;
+    });
+    h.autoReply(h.chat, JSON.stringify({
+      tool: 'batch',
+      args: {
+        calls: [
+          { tool: 'read_page', args: {} },
+          { tool: 'read_page', args: {} },
+          { tool: 'read_page', args: {} },
+          { tool: 'read_page', args: {} },
+          { tool: 'get_tree', args: {} },
+        ],
+      },
+    }));
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 2, 'large batch result sent');
+    const parsed = toolResultFromMessage(h.sent[1].text);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.completed_steps).toBe(5);
+    expect(parsed.results.map((r) => r.step)).toEqual([1, 2, 3, 4, 5]);
+    expect(parsed.results[0].result).toMatchObject({ truncated: true });
+    expect(parsed.results[0].result.original_chars).toBeGreaterThan(3000);
+    expect(parsed.results[4]).toMatchObject({
+      step: 5, tool: 'get_tree', ok: true,
+      result: { ok: true, title: '目标页', url: 'https://target.test/', total: 0 },
+    });
+    expect(JSON.stringify(parsed).length).toBeLessThanOrEqual(18000);
+    expect(h.state().steps).toBe(5);
     h.runtime.dispose();
   });
 

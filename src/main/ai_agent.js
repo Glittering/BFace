@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { sendAiPrompt } from './ai_ask.js';
 import { createComputerUseSession } from './computer_use.js';
-import { buildAgentPrompt, buildInvalidJsonRetryMessage, buildToolResultMessage, oneLine, parseListenableReply } from './ai_agent_protocol.js';
+import { buildAgentPrompt, buildInvalidJsonRetryMessage, buildToolResultMessage, oneLine, parseListenableReply, serializeToolResult, MAX_TOOL_RESULT_TEXT } from './ai_agent_protocol.js';
 import { liveWebContents, readAgentReplies, readAgentMessageIds, readAgentUserTexts, executeAgentTool } from './ai_agent_tools.js';
 
 export * from './ai_agent_protocol.js';
@@ -430,6 +430,7 @@ export function createAiAgentRuntime(options = {}) {
   }
 
   async function executeSessionTool(s, action, epoch) {
+    if (action.name === 'batch') return executeSessionBatch(s, action, epoch);
     if (action.name === 'list_tabs') {
       return { ok: true, current_tab_id: s.targetTab === undefined ? null : s.targetTab, tabs: listSessionTabs(s) };
     }
@@ -469,6 +470,84 @@ export function createAiAgentRuntime(options = {}) {
       return runTool(targetTab, action);
     }
     return { ok: false, error: 'unknown_tool' };
+  }
+
+  async function executeSessionBatch(s, action, epoch) {
+    const calls = action.args.calls;
+    const results = [];
+    // All step results travel back in one message capped at MAX_TOOL_RESULT_TEXT.
+    // Give every step an equal share up front, so one huge payload cannot push
+    // the later steps out of the aggregate message.
+    const stepBudget = Math.floor((MAX_TOOL_RESULT_TEXT - 800) / calls.length);
+    for (let i = 0; i < calls.length; i++) {
+      if (!currentEpoch(s, epoch) || !s.listening) {
+        return {
+          ok: false, error: 'cancelled',
+          completed_steps: results.length, total_steps: calls.length, results,
+        };
+      }
+
+      const call = calls[i];
+      s.toolCalls += 1;
+      s.steps += 1;
+      pushState(s.tabId);
+      let result;
+      try {
+        result = await executeSessionTool(s, call, epoch);
+      } catch (e) {
+        result = {
+          ok: false,
+          error: 'tool_failed',
+          message: String((e && e.message) || e).slice(0, 500),
+        };
+      }
+
+      const ok = !!result && typeof result === 'object'
+        && result.ok !== false && result.success !== false;
+      results.push({ step: i + 1, tool: call.name, ok, result: boundStepResult(result, stepBudget) });
+
+      if (!currentEpoch(s, epoch) || !s.listening) {
+        return {
+          ok: false, error: 'cancelled',
+          completed_steps: results.length, total_steps: calls.length, results,
+        };
+      }
+      if (!ok) {
+        return {
+          ok: false,
+          error: 'batch_step_failed',
+          completed_steps: results.length,
+          total_steps: calls.length,
+          stopped_at: i + 1,
+          results,
+        };
+      }
+      // A chat navigation or conversation switch during one operation must not
+      // let the remaining preplanned side effects leak into the new session.
+      if (i + 1 < calls.length && !(await confirmSessionChat(s, epoch))) {
+        return {
+          ok: false, error: 'session_changed',
+          completed_steps: results.length, total_steps: calls.length, results,
+        };
+      }
+      if (!currentEpoch(s, epoch) || !s.listening) {
+        return {
+          ok: false, error: 'cancelled',
+          completed_steps: results.length, total_steps: calls.length, results,
+        };
+      }
+    }
+    return {
+      ok: true,
+      completed_steps: results.length,
+      total_steps: calls.length,
+      results,
+    };
+  }
+
+  function boundStepResult(result, maxChars) {
+    const json = serializeToolResult(result, maxChars);
+    try { return JSON.parse(json); } catch (_) { return { truncated: true, preview: String(json) }; }
   }
 
   function closeSessionComputer(s) {
@@ -594,7 +673,8 @@ export function createAiAgentRuntime(options = {}) {
       return 'chat';
     }
 
-    s.steps += 1;
+    // Batch steps are counted one by one as they actually execute.
+    if (!(parsed.kind === 'tool' && parsed.action.name === 'batch')) s.steps += 1;
     s.busy = true;
     if (parsed.kind === 'invalid') {
       s.lastError = parsed.error || 'invalid_reply';
@@ -635,8 +715,10 @@ export function createAiAgentRuntime(options = {}) {
     }
 
     s.lastError = '';
-    s.toolCalls += 1;
-    s.statusText = '正在执行 ' + parsed.action.name + '…';
+    if (parsed.action.name !== 'batch') s.toolCalls += 1;
+    s.statusText = parsed.action.name === 'batch'
+      ? '正在顺序执行 batch（' + parsed.action.args.calls.length + ' 步）…'
+      : '正在执行 ' + parsed.action.name + '…';
     pushState(s.tabId);
     let result;
     try {
