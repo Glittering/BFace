@@ -1,0 +1,506 @@
+{
+  "at": "2026-12-24T17:24:08.352Z",
+  "ok": true,
+  "runtime": {
+    "mainPid": 88880,
+    "port": 9371,
+    "inspectPort": 9372,
+    "userData": "/tmp/bface-aliyun-stress.O1neow/userdata",
+    "tempRoot": "/tmp/bface-aliyun-stress.O1neow",
+    "startedAt": "2026-12-24T17:19:20.771Z",
+    "sourceHead": "565c7bc19f811f5a126c36e746be464012454af2",
+    "serverInfo": {
+      "pid": 88880,
+      "version": "3.5.3",
+      "ws_port": 9371,
+      "started_at": 1798132760
+    }
+  },
+  "guardMB": 6800,
+  "baseline": {
+    "at": "2026-12-24T17:23:09.937Z",
+    "totals": {
+      "totalMB": 7424,
+      "tabSumMB": 6389,
+      "maxRendererMB": 994,
+      "unmuted": [
+        2
+      ],
+      "osFreeGB": 0.06
+    }
+  },
+  "peak": {
+    "at": "2026-12-24T17:23:09.937Z",
+    "label": "phase2-start",
+    "totals": {
+      "totalMB": 7424,
+      "tabSumMB": 6389,
+      "maxRendererMB": 994,
+      "unmuted": [
+        2
+      ],
+      "osFreeGB": 0.06
+    }
+  },
+  "end": {
+    "at": "2026-12-24T17:24:08.349Z",
+    "totals": {
+      "totalMB": 1165,
+      "tabSumMB": 389,
+      "maxRendererMB": 110,
+      "unmuted": [
+        1
+      ],
+      "osFreeGB": 5.87
+    },
+    "state": {
+      "tabs": 1,
+      "cdpTabs": 1,
+      "requestMap": 0,
+      "snapshots": 0,
+      "netRecords": 0,
+      "epochs": {},
+      "fetchers": 1,
+      "canvasTabs": 0
+    }
+  },
+  "pages": [
+    {
+      "key": "fc",
+      "tab": 15,
+      "url": "https://fcnext.console.aliyun.com/cn-beijing/functions",
+      "title": "函数计算 FC 控制台",
+      "ready": "complete",
+      "bodyLen": 838,
+      "passwordInputs": 0,
+      "hasLoginText": false
+    },
+    {
+      "key": "slb",
+      "tab": 16,
+      "url": "https://slb.console.aliyun.com/overview",
+      "title": "负载均衡控制台",
+      "ready": "complete",
+      "bodyLen": 510,
+      "passwordInputs": 0,
+      "hasLoginText": false
+    },
+    {
+      "key": "cms",
+      "tab": 17,
+      "url": "https://cms.console.aliyun.com/prom/instances",
+      "title": "云监控控制台",
+      "ready": "complete",
+      "bodyLen": 584,
+      "passwordInputs": 0,
+      "hasLoginText": false
+    },
+    {
+      "key": "billing",
+      "tab": 18,
+      "url": "https://billing-cost.console.aliyun.com/home",
+      "title": "首页 - 费用与成本",
+      "ready": "complete",
+      "bodyLen": 1294,
+      "passwordInputs": 0,
+      "hasLoginText": false
+    },
+    {
+      "key": "token-duplicate-1",
+      "tab": 19,
+      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
+      "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
+      "ready": "complete",
+      "bodyLen": 892,
+      "passwordInputs": 0,
+      "hasLoginText": false
+    },
+    {
+      "key": "token-duplicate-2",
+      "tab": 20,
+      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
+      "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
+      "ready": "complete",
+      "bodyLen": 892,
+      "passwordInputs": 0,
+      "hasLoginText": false
+    }
+  ],
+  "dupIds": [
+    19,
+    20
+  ],
+  "closedIds": [
+    10,
+    11,
+    12,
+    13,
+    15,
+    16,
+    17,
+    18,
+    4,
+    5,
+    6,
+    7,
+    19,
+    20,
+    2,
+    3
+  ],
+  "checks": {
+    "isolated test instance identity": {
+      "pass": true
+    },
+    "user BFace alive at phase2 start": {
+      "pass": true
+    },
+    "tab 10 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 10,
+        "cdpTabs": 10,
+        "requestMap": 8,
+        "netRecords": 1000,
+        "epochs": 9,
+        "fetchers": 10
+      }
+    },
+    "tab 11 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 9,
+        "cdpTabs": 9,
+        "requestMap": 7,
+        "netRecords": 1000,
+        "epochs": 8,
+        "fetchers": 9
+      }
+    },
+    "tab 12 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 8,
+        "cdpTabs": 8,
+        "requestMap": 6,
+        "netRecords": 1000,
+        "epochs": 7,
+        "fetchers": 8
+      }
+    },
+    "tab 13 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 7,
+        "cdpTabs": 7,
+        "requestMap": 5,
+        "netRecords": 1000,
+        "epochs": 6,
+        "fetchers": 7
+      }
+    },
+    "closing first extra pages releases resident renderer memory": {
+      "pass": true,
+      "detail": {
+        "before": 7424,
+        "after": 5318
+      }
+    },
+    "tab 15 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 7,
+        "cdpTabs": 7,
+        "requestMap": 6,
+        "netRecords": 1000,
+        "epochs": 6,
+        "fetchers": 7
+      }
+    },
+    "tab 16 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 7,
+        "cdpTabs": 7,
+        "requestMap": 6,
+        "netRecords": 1000,
+        "epochs": 6,
+        "fetchers": 7
+      }
+    },
+    "tab 17 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 7,
+        "cdpTabs": 7,
+        "requestMap": 6,
+        "netRecords": 1000,
+        "epochs": 6,
+        "fetchers": 7
+      }
+    },
+    "tab 18 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 7,
+        "cdpTabs": 7,
+        "requestMap": 6,
+        "netRecords": 1000,
+        "epochs": 6,
+        "fetchers": 7
+      }
+    },
+    "tab 4 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 6,
+        "cdpTabs": 6,
+        "requestMap": 5,
+        "netRecords": 1000,
+        "epochs": 5,
+        "fetchers": 6
+      }
+    },
+    "tab 5 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 5,
+        "cdpTabs": 5,
+        "requestMap": 4,
+        "netRecords": 1000,
+        "epochs": 4,
+        "fetchers": 5
+      }
+    },
+    "tab 6 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 4,
+        "cdpTabs": 4,
+        "requestMap": 3,
+        "netRecords": 1000,
+        "epochs": 3,
+        "fetchers": 4
+      }
+    },
+    "tab 7 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 3,
+        "cdpTabs": 3,
+        "requestMap": 2,
+        "netRecords": 1000,
+        "epochs": 2,
+        "fetchers": 3
+      }
+    },
+    "duplicate soak 1 audio: only active tab 2 is unmuted": {
+      "pass": true,
+      "detail": {
+        "unmuted": [
+          2
+        ]
+      }
+    },
+    "duplicate soak 2 audio: only active tab 2 is unmuted": {
+      "pass": true,
+      "detail": {
+        "unmuted": [
+          2
+        ]
+      }
+    },
+    "duplicate soak 3 audio: only active tab 2 is unmuted": {
+      "pass": true,
+      "detail": {
+        "unmuted": [
+          2
+        ]
+      }
+    },
+    "tab 19 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 4,
+        "cdpTabs": 4,
+        "requestMap": 3,
+        "netRecords": 1000,
+        "epochs": 3,
+        "fetchers": 4
+      }
+    },
+    "tab 20 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 3,
+        "cdpTabs": 3,
+        "requestMap": 2,
+        "netRecords": 1000,
+        "epochs": 2,
+        "fetchers": 3
+      }
+    },
+    "live network disable reports effective disabled": {
+      "pass": true,
+      "detail": {
+        "effective": "disabled"
+      }
+    },
+    "live network disable: CDP Network domain and entry are gone": {
+      "pass": true,
+      "detail": {
+        "domains": [
+          "Page"
+        ],
+        "network": null
+      }
+    },
+    "live network disable: late CDP events do not repopulate ledger": {
+      "pass": true,
+      "detail": {
+        "listRequests": 0,
+        "offNetwork": null,
+        "offDomains": [
+          "Page"
+        ]
+      }
+    },
+    "live network enable: domain is restored and requests are captured": {
+      "pass": true,
+      "detail": {
+        "domains": [
+          "Page",
+          "Network"
+        ],
+        "entryNetwork": {
+          "requests": 15,
+          "bytes": 213264,
+          "resetting": false
+        },
+        "listRequests": 2
+      }
+    },
+    "live network re-enable keeps only active tab unmuted": {
+      "pass": true,
+      "detail": {
+        "unmuted": [
+          2
+        ]
+      }
+    },
+    "tab 2 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 2,
+        "cdpTabs": 2,
+        "requestMap": 1,
+        "netRecords": 33,
+        "epochs": 1,
+        "fetchers": 2
+      }
+    },
+    "tab 3 leaves no per-tab state": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 1,
+        "cdpTabs": 1,
+        "requestMap": 0,
+        "netRecords": 0,
+        "epochs": 0,
+        "fetchers": 1
+      }
+    },
+    "all stress tabs closed: no per-tab state remains": {
+      "pass": true,
+      "detail": {
+        "leaks": [],
+        "totalTabs": 1,
+        "cdpTabs": 1,
+        "requestMap": 0,
+        "netRecords": 0,
+        "epochs": 0,
+        "fetchers": 1
+      }
+    },
+    "all stress tabs closed: only blank tab 1 remains": {
+      "pass": true,
+      "detail": {
+        "tabs": 1
+      }
+    },
+    "user BFace alive at phase2 end": {
+      "pass": true
+    },
+    "end state has no active unmuted non-blank page": {
+      "pass": true,
+      "detail": [
+        {
+          "id": 1,
+          "active": true,
+          "muted": false,
+          "url": "nullblank"
+        }
+      ]
+    }
+  },
+  "network": {
+    "beforeOffEntry": {
+      "id": 2,
+      "pid": 88905,
+      "muted": false,
+      "crashed": false,
+      "domains": [
+        "Page",
+        "Network"
+      ],
+      "network": {
+        "requests": 194,
+        "bytes": 2742526,
+        "resetting": false
+      }
+    },
+    "beforeOffRecords": 1000,
+    "off": {
+      "effective": "disabled"
+    },
+    "offEntry": {
+      "domains": [
+        "Page"
+      ],
+      "network": null
+    },
+    "offListRequests": 0,
+    "offListRequestsAfterWait": 0,
+    "on": {
+      "effective": "future_requests"
+    },
+    "onEntry": {
+      "domains": [
+        "Page",
+        "Network"
+      ],
+      "network": {
+        "requests": 15,
+        "bytes": 213264,
+        "resetting": false
+      }
+    },
+    "onListRequests": 2
+  }
+}

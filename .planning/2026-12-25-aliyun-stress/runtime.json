@@ -1,0 +1,15 @@
+{
+  "mainPid": 88880,
+  "port": 9371,
+  "inspectPort": 9372,
+  "userData": "/tmp/bface-aliyun-stress.O1neow/userdata",
+  "tempRoot": "/tmp/bface-aliyun-stress.O1neow",
+  "startedAt": "2026-12-24T17:19:20.771Z",
+  "sourceHead": "565c7bc19f811f5a126c36e746be464012454af2",
+  "serverInfo": {
+    "pid": 88880,
+    "version": "3.5.3",
+    "ws_port": 9371,
+    "started_at": 1798132760
+  }
+}

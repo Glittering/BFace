@@ -23,7 +23,22 @@
 - [x] 阶段 3：多页面并发与重复加载/切换，记录每个 renderer footprint、页面响应性、
   网络记录、muted 状态与轮换证据。
 - [x] 阶段 4：token plan 持续重负载（真实重试请求）观察，确认 renderer 内存有界。
-- [ ] 阶段 5：关闭压力 tab 后回落、旧 BFace 存活校验、整理证据、提交。
+- [x] 阶段 5：关闭压力 tab 后回落、旧 BFace 存活校验、整理证据、提交。
+
+## 最终结果（2026-12-25 01:24，隔离实例 88880，源码 HEAD 565c7bc）
+
+- 阿里云真实页面覆盖 14 个（token-plan、开发者工作台首页、aliyun.com、控制台首页、ECS、
+  百炼、OSS、RDS、VPC、RAM、函数计算、SLB、云监控、费用与成本），均打开并完成加载；
+  public 分区登录态有效，aliyun-tx8 的副本 cookie 过期，两页如实跳到登录页并关闭。
+- 并发/重复加载阶段 `aliyun_stress.cjs` 13/13 检查通过；`phase2_cascade.cjs` 31/31 检查通过。
+- 压力测试后关闭全部压力 tab：总 working set 7424 → 1165MB；仅剩空白起始 tab；
+  `_cdpTabs` 1、`_networkRequestMap` 0、`_networkMonitor._records` 0、`_captureEpochs` 0，
+  关闭的 tab 无任何 per-tab 残留。隔离实例 88880 已终止；用户 BFace 18005 与 9223 全程存活。
+- token-plan / 开发者工作台首页仍在响应式追加 `aplus.qianwenai.com/eg.js` 失败 script
+  （token 页 39,759 个 aplus script / 40,712 DOM 节点，JS heap 135MB，renderer 约 1GB）；
+  这是本地 DNS 把 aplus 解析为 0.0.0.0 导致的页面自身重试放大，不是 BFace 账本泄漏。
+  BFace 自己的 main/gpu/network/每 tab 状态在轮换 104 次后保持有界；要让 token 页不再无限
+  增长需修本机 DNS/过滤（当前首选 192.168.0.35，返回 0.0.0.0）。
 
 ## 2026-12-25 01:05 补丁：关闭网络捕获必须真正关闭 CDP 域
 

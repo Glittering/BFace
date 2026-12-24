@@ -13,3 +13,8 @@
 - 01:04–01:06：复查发现 `network_configure(enabled:false)` 未真正关闭 CDP Network 域，迟到
   CDP 事件也仍会记账；按生命周期补全关闭/重试/竞态/销毁处理并新增 PM-NET-6..10 测试。
   单元/模块/真实 Electron e2e 验证通过；提交后重启隔离实例（仍不动用户 18005）复测新版。
+- 01:12：提交 `565c7bc`，重启隔离实例 87015（随后再次以 88880 复测）；用户 BFace 18005 全程存活。
+- 01:20–01:24：完成真实站点复测（14 个阿里云页面 + token 副本）：`aliyun_stress.cjs` 13/13、
+  `phase2_cascade.cjs` 31/31，全过。结束后关闭全部压力 tab，总内存 7424→1165MB，per-tab 泄漏
+  为空；测试实例 88880 已终止，用户 BFace 18005/9223 仍在。token-plan 仍因本机 DNS 0.0.0.0
+  产生 aplus script 自增（页面问题，不是 BFace 账本）；结论见 findings.md。

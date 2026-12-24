@@ -1,0 +1,93 @@
+[2026-12-24T17:17:51.541Z] instance-ok {"pid":87015,"ws_port":9371,"userBFaceAlive":true}
+[2026-12-24T17:17:51.543Z] PASS  isolated test instance identity 
+[2026-12-24T17:17:51.544Z] PASS  user BFace alive at phase2 start 
+[2026-12-24T17:17:52.212Z] P01 phase2-start tabs=11 total=6974MB tabSum=6038 maxRend=1264MB unmuted=[2] top={2:1264MB,6:699MB,10:646MB}
+[2026-12-24T17:17:53.120Z] LEAK-CHECK [10] {"leaks":[],"totalTabs":10,"cdpTabs":10,"requestMap":9,"netRecords":1000,"epochs":9,"fetchers":10}
+[2026-12-24T17:17:53.120Z] PASS  tab 10 leaves no per-tab state {"leaks":[],"totalTabs":10,"cdpTabs":10,"requestMap":9,"netRecords":1000,"epochs":9,"fetchers":10}
+[2026-12-24T17:17:53.123Z] P02 closed-first-extra-10 tabs=10 total=6249MB tabSum=5323 maxRend=1264MB unmuted=[2] top={2:1264MB,6:699MB,11:555MB}
+[2026-12-24T17:17:54.028Z] LEAK-CHECK [11] {"leaks":[],"totalTabs":9,"cdpTabs":9,"requestMap":8,"netRecords":1000,"epochs":8,"fetchers":9}
+[2026-12-24T17:17:54.028Z] PASS  tab 11 leaves no per-tab state {"leaks":[],"totalTabs":9,"cdpTabs":9,"requestMap":8,"netRecords":1000,"epochs":8,"fetchers":9}
+[2026-12-24T17:17:54.032Z] P03 closed-first-extra-11 tabs=9 total=5695MB tabSum=4770 maxRend=1265MB unmuted=[2] top={2:1265MB,6:699MB,3:510MB}
+[2026-12-24T17:17:54.937Z] LEAK-CHECK [12] {"leaks":[],"totalTabs":8,"cdpTabs":8,"requestMap":7,"netRecords":1000,"epochs":7,"fetchers":8}
+[2026-12-24T17:17:54.937Z] PASS  tab 12 leaves no per-tab state {"leaks":[],"totalTabs":8,"cdpTabs":8,"requestMap":7,"netRecords":1000,"epochs":7,"fetchers":8}
+[2026-12-24T17:17:54.940Z] P04 closed-first-extra-12 tabs=8 total=5377MB tabSum=4452 maxRend=1276MB unmuted=[2] top={2:1276MB,6:699MB,3:510MB}
+[2026-12-24T17:17:55.844Z] LEAK-CHECK [13] {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:17:55.844Z] PASS  tab 13 leaves no per-tab state {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:17:55.848Z] P05 closed-first-extra-13 tabs=7 total=5090MB tabSum=4165 maxRend=1278MB unmuted=[2] top={2:1278MB,6:699MB,3:510MB}
+[2026-12-24T17:17:55.850Z] P06 after-first-extra-release tabs=7 total=5090MB tabSum=4165 maxRend=1278MB unmuted=[2] top={2:1278MB,6:699MB,3:510MB}
+[2026-12-24T17:17:55.850Z] PASS  closing first extra pages releases resident renderer memory {"before":6974,"after":5090}
+[2026-12-24T17:17:55.852Z] P07 before-fc tabs=7 total=5090MB tabSum=4165 maxRend=1278MB unmuted=[2] top={2:1278MB,6:699MB,3:510MB}
+[2026-12-24T17:18:00.707Z] OPENED {"key":"fc","tab":14,"url":"https://fcnext.console.aliyun.com/cn-beijing/functions","title":"函数计算 FC 控制台","ready":"complete","bodyLen":981,"passwordInputs":0,"hasLoginText":false}
+[2026-12-24T17:18:00.710Z] P08 opened-fc tabs=8 total=5760MB tabSum=4805 maxRend=1279MB unmuted=[2] top={2:1279MB,6:699MB,14:556MB}
+[2026-12-24T17:18:00.712Z] PERF-OPEN {"id":14,"aplusScripts":0,"domNodes":2694,"heapMB":114.4,"ready":"complete","scriptNodes":47,"title":"函数计算 FC 控制台"}
+[2026-12-24T17:18:01.619Z] LEAK-CHECK [14] {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":5,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:01.620Z] PASS  tab 14 leaves no per-tab state {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":5,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:01.622Z] P09 closed-fc tabs=7 total=5105MB tabSum=4171 maxRend=1279MB unmuted=[2] top={2:1279MB,6:699MB,3:510MB}
+[2026-12-24T17:18:01.626Z] P10 before-slb tabs=7 total=5105MB tabSum=4171 maxRend=1279MB unmuted=[2] top={2:1279MB,6:699MB,3:510MB}
+[2026-12-24T17:18:03.869Z] OPENED {"key":"slb","tab":15,"url":"https://slb.console.aliyun.com/overview","title":"负载均衡控制台","ready":"complete","bodyLen":338,"passwordInputs":0,"hasLoginText":false}
+[2026-12-24T17:18:03.873Z] P11 opened-slb tabs=8 total=5535MB tabSum=4582 maxRend=1293MB unmuted=[2] top={2:1293MB,6:699MB,3:511MB}
+[2026-12-24T17:18:03.883Z] PERF-OPEN {"id":15,"aplusScripts":0,"domNodes":2354,"heapMB":103.5,"ready":"complete","scriptNodes":53,"title":"负载均衡控制台"}
+[2026-12-24T17:18:04.789Z] LEAK-CHECK [15] {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:04.789Z] PASS  tab 15 leaves no per-tab state {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:04.792Z] P12 closed-slb tabs=7 total=5129MB tabSum=4187 maxRend=1293MB unmuted=[2] top={2:1293MB,6:699MB,3:511MB}
+[2026-12-24T17:18:04.795Z] P13 before-cms tabs=7 total=5129MB tabSum=4187 maxRend=1293MB unmuted=[2] top={2:1293MB,6:699MB,3:511MB}
+[2026-12-24T17:18:09.056Z] OPENED {"key":"cms","tab":16,"url":"https://cms.console.aliyun.com/prom/instances","title":"云监控控制台","ready":"complete","bodyLen":584,"passwordInputs":0,"hasLoginText":false}
+[2026-12-24T17:18:09.065Z] P14 opened-cms tabs=8 total=5821MB tabSum=4835 maxRend=1294MB unmuted=[2] top={2:1294MB,6:699MB,16:645MB}
+[2026-12-24T17:18:09.756Z] PERF-OPEN {"id":16,"aplusScripts":0,"domNodes":5489,"heapMB":235.6,"ready":"complete","scriptNodes":57,"title":"云监控控制台"}
+[2026-12-24T17:18:10.664Z] LEAK-CHECK [16] {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:10.664Z] PASS  tab 16 leaves no per-tab state {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:10.668Z] P15 closed-cms tabs=7 total=5168MB tabSum=4193 maxRend=1294MB unmuted=[2] top={2:1294MB,6:699MB,3:511MB}
+[2026-12-24T17:18:10.670Z] P16 before-billing tabs=7 total=5168MB tabSum=4193 maxRend=1294MB unmuted=[2] top={2:1294MB,6:699MB,3:511MB}
+[2026-12-24T17:18:15.785Z] OPENED {"key":"billing","tab":17,"url":"https://billing-cost.console.aliyun.com/home","title":"首页 - 费用与成本","ready":"complete","bodyLen":1086,"passwordInputs":0,"hasLoginText":false}
+[2026-12-24T17:18:15.800Z] P17 opened-billing tabs=8 total=5809MB tabSum=4813 maxRend=1306MB unmuted=[2] top={2:1306MB,6:699MB,17:607MB}
+[2026-12-24T17:18:15.990Z] PERF-OPEN {"id":17,"aplusScripts":0,"domNodes":3081,"heapMB":165.1,"ready":"complete","scriptNodes":52,"title":"首页 - 费用与成本"}
+[2026-12-24T17:18:16.942Z] LEAK-CHECK [17] {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:16.943Z] PASS  tab 17 leaves no per-tab state {"leaks":[],"totalTabs":7,"cdpTabs":7,"requestMap":6,"netRecords":1000,"epochs":6,"fetchers":7}
+[2026-12-24T17:18:16.950Z] P18 closed-billing tabs=7 total=5177MB tabSum=4208 maxRend=1306MB unmuted=[2] top={2:1306MB,6:699MB,3:511MB}
+[2026-12-24T17:18:17.856Z] LEAK-CHECK [4] {"leaks":[],"totalTabs":6,"cdpTabs":6,"requestMap":5,"netRecords":1000,"epochs":5,"fetchers":6}
+[2026-12-24T17:18:17.857Z] PASS  tab 4 leaves no per-tab state {"leaks":[],"totalTabs":6,"cdpTabs":6,"requestMap":5,"netRecords":1000,"epochs":5,"fetchers":6}
+[2026-12-24T17:18:18.768Z] LEAK-CHECK [5] {"leaks":[],"totalTabs":5,"cdpTabs":5,"requestMap":4,"netRecords":1000,"epochs":4,"fetchers":5}
+[2026-12-24T17:18:18.769Z] PASS  tab 5 leaves no per-tab state {"leaks":[],"totalTabs":5,"cdpTabs":5,"requestMap":4,"netRecords":1000,"epochs":4,"fetchers":5}
+[2026-12-24T17:18:19.680Z] LEAK-CHECK [6] {"leaks":[],"totalTabs":4,"cdpTabs":4,"requestMap":3,"netRecords":1000,"epochs":3,"fetchers":4}
+[2026-12-24T17:18:19.682Z] PASS  tab 6 leaves no per-tab state {"leaks":[],"totalTabs":4,"cdpTabs":4,"requestMap":3,"netRecords":1000,"epochs":3,"fetchers":4}
+[2026-12-24T17:18:20.588Z] LEAK-CHECK [7] {"leaks":[],"totalTabs":3,"cdpTabs":3,"requestMap":2,"netRecords":1000,"epochs":2,"fetchers":3}
+[2026-12-24T17:18:20.588Z] PASS  tab 7 leaves no per-tab state {"leaks":[],"totalTabs":3,"cdpTabs":3,"requestMap":2,"netRecords":1000,"epochs":2,"fetchers":3}
+[2026-12-24T17:18:20.591Z] P19 after-base-page-release tabs=3 total=3855MB tabSum=2990 maxRend=1307MB unmuted=[2] top={2:1307MB,3:511MB,1:111MB}
+[2026-12-24T17:18:21.001Z] P20 before-dup-1 tabs=3 total=3852MB tabSum=2991 maxRend=1308MB unmuted=[2] top={2:1308MB,3:511MB,1:111MB}
+[2026-12-24T17:18:24.316Z] OPENED {"key":"token-duplicate-1","tab":18,"url":"https://platform.qianwenai.com/home/analytics/token-plan/individual","title":"Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台","ready":"complete","bodyLen":891,"passwordInputs":0,"hasLoginText":false}
+[2026-12-24T17:18:24.324Z] P21 opened-dup-1 tabs=4 total=4323MB tabSum=3451 maxRend=1308MB unmuted=[2] top={2:1308MB,3:511MB,18:460MB}
+[2026-12-24T17:18:24.344Z] P22 before-dup-2 tabs=4 total=4323MB tabSum=3451 maxRend=1308MB unmuted=[2] top={2:1308MB,3:511MB,18:460MB}
+[2026-12-24T17:18:27.654Z] OPENED {"key":"token-duplicate-2","tab":19,"url":"https://platform.qianwenai.com/home/analytics/token-plan/individual","title":"Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台","ready":"complete","bodyLen":891,"passwordInputs":0,"hasLoginText":false}
+[2026-12-24T17:18:27.667Z] P23 opened-dup-2 tabs=5 total=4846MB tabSum=3964 maxRend=1321MB unmuted=[2] top={2:1321MB,3:511MB,18:498MB}
+[2026-12-24T17:18:34.186Z] P24 dups-soak-1 tabs=5 total=5076MB tabSum=4193 maxRend=1322MB unmuted=[2] top={2:1322MB,19:602MB,18:585MB}
+[2026-12-24T17:18:34.186Z] PASS  duplicate soak 1 audio: only active tab 2 is unmuted {"unmuted":[2]}
+[2026-12-24T17:18:40.192Z] P25 dups-soak-2 tabs=5 total=5097MB tabSum=4211 maxRend=1338MB unmuted=[2] top={2:1338MB,19:603MB,18:585MB}
+[2026-12-24T17:18:40.192Z] PASS  duplicate soak 2 audio: only active tab 2 is unmuted {"unmuted":[2]}
+[2026-12-24T17:18:46.194Z] P26 dups-soak-3 tabs=5 total=5138MB tabSum=4229 maxRend=1356MB unmuted=[2] top={2:1356MB,19:603MB,18:585MB}
+[2026-12-24T17:18:46.194Z] PASS  duplicate soak 3 audio: only active tab 2 is unmuted {"unmuted":[2]}
+[2026-12-24T17:18:46.197Z] PERF-DUPS [{"id":18,"aplusScripts":960,"domNodes":1826,"heapMB":64,"ready":"complete","scriptNodes":991,"title":"Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"},{"id":19,"aplusScripts":1074,"domNodes":1940,"heapMB":66.5,"ready":"complete","scriptNodes":1105,"title":"Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"}]
+[2026-12-24T17:18:47.101Z] LEAK-CHECK [18] {"leaks":[],"totalTabs":4,"cdpTabs":4,"requestMap":3,"netRecords":1000,"epochs":3,"fetchers":4}
+[2026-12-24T17:18:47.101Z] PASS  tab 18 leaves no per-tab state {"leaks":[],"totalTabs":4,"cdpTabs":4,"requestMap":3,"netRecords":1000,"epochs":3,"fetchers":4}
+[2026-12-24T17:18:48.005Z] LEAK-CHECK [19] {"leaks":[],"totalTabs":3,"cdpTabs":3,"requestMap":2,"netRecords":1000,"epochs":2,"fetchers":3}
+[2026-12-24T17:18:48.005Z] PASS  tab 19 leaves no per-tab state {"leaks":[],"totalTabs":3,"cdpTabs":3,"requestMap":2,"netRecords":1000,"epochs":2,"fetchers":3}
+[2026-12-24T17:18:48.006Z] P27 closed-duplicates tabs=3 total=3939MB tabSum=3042 maxRend=1357MB unmuted=[2] top={2:1357MB,3:513MB,1:111MB}
+[2026-12-24T17:18:48.411Z] NETWORK-DISABLE {"effective":"disabled","enabled":false,"body_bytes":3945024}
+[2026-12-24T17:18:48.411Z] PASS  live network disable reports effective disabled {"effective":"disabled"}
+[2026-12-24T17:18:48.413Z] PASS  live network disable: CDP Network domain and entry are gone {"domains":["Page"],"network":null}
+[2026-12-24T17:18:50.917Z] P28 network-disabled-wait tabs=3 total=3801MB tabSum=2906 maxRend=1373MB unmuted=[2] top={2:1373MB,3:513MB,1:111MB}
+[2026-12-24T17:18:50.917Z] PASS  live network disable: late CDP events do not repopulate ledger {"listRequests":0,"offNetwork":null,"offDomains":["Page"]}
+[2026-12-24T17:18:50.918Z] NETWORK-ENABLE {"effective":"future_requests","enabled":true}
+[2026-12-24T17:18:53.420Z] P29 network-reenabled-wait tabs=3 total=3803MB tabSum=2907 maxRend=1374MB unmuted=[2] top={2:1374MB,3:513MB,1:111MB}
+[2026-12-24T17:18:53.421Z] PASS  live network enable: domain is restored and requests are captured {"domains":["Page","Network"],"entryNetwork":{"requests":846,"bytes":5086940,"resetting":false},"listRequests":2}
+[2026-12-24T17:18:53.421Z] PASS  live network re-enable keeps only active tab unmuted {"unmuted":[2]}
+[2026-12-24T17:18:54.327Z] LEAK-CHECK [2] {"leaks":[],"totalTabs":2,"cdpTabs":2,"requestMap":1,"netRecords":175,"epochs":1,"fetchers":2}
+[2026-12-24T17:18:54.327Z] PASS  tab 2 leaves no per-tab state {"leaks":[],"totalTabs":2,"cdpTabs":2,"requestMap":1,"netRecords":175,"epochs":1,"fetchers":2}
+[2026-12-24T17:18:55.231Z] LEAK-CHECK [3] {"leaks":[],"totalTabs":1,"cdpTabs":1,"requestMap":0,"netRecords":0,"epochs":0,"fetchers":1}
+[2026-12-24T17:18:55.232Z] PASS  tab 3 leaves no per-tab state {"leaks":[],"totalTabs":1,"cdpTabs":1,"requestMap":0,"netRecords":0,"epochs":0,"fetchers":1}
+[2026-12-24T17:18:56.735Z] P30 all-stress-tabs-closed tabs=1 total=1245MB tabSum=391 maxRend=111MB unmuted=[1] top={1:111MB}
+[2026-12-24T17:18:56.735Z] LEAK-CHECK [2,3] {"leaks":[],"totalTabs":1,"cdpTabs":1,"requestMap":0,"netRecords":0,"epochs":0,"fetchers":1}
+[2026-12-24T17:18:56.735Z] FAIL  all stress tabs closed: no per-tab state remains {"leaks":[],"totalTabs":1,"cdpTabs":1,"requestMap":0,"netRecords":0,"epochs":0,"fetchers":1}
+[2026-12-24T17:18:56.735Z] PASS  all stress tabs closed: only blank tab 1 remains {"tabs":1}
+[2026-12-24T17:18:56.735Z] PASS  user BFace alive at phase2 end 
+[2026-12-24T17:18:56.736Z] PASS  end state has no active unmuted non-blank page [{"id":1,"active":true,"muted":false,"url":"nullblank"}]
+[2026-12-24T17:18:56.736Z] ALIYUN_PHASE2_FAILED

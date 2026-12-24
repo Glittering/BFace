@@ -1,23 +1,23 @@
 {
-  "at": "2026-12-24T16:57:55.526Z",
-  "ok": false,
+  "at": "2026-12-24T17:23:04.607Z",
+  "ok": true,
   "userBFace": {
     "pid": 18005,
     "aliveAtEnd": true
   },
   "runtime": {
-    "mainPid": 75803,
+    "mainPid": 88880,
     "port": 9371,
     "inspectPort": 9372,
     "userData": "/tmp/bface-aliyun-stress.O1neow/userdata",
     "tempRoot": "/tmp/bface-aliyun-stress.O1neow",
-    "startedAt": "2026-12-24T16:47:16.793Z",
-    "sourceHead": "4954cac9b560ad0ee75425e6d7dab0da546dbd8d",
+    "startedAt": "2026-12-24T17:19:20.771Z",
+    "sourceHead": "565c7bc19f811f5a126c36e746be464012454af2",
     "serverInfo": {
-      "pid": 75803,
+      "pid": 88880,
       "version": "3.5.3",
       "ws_port": 9371,
-      "started_at": 1798130836
+      "started_at": 1798132760
     }
   },
   "script": "aliyun_stress.cjs",
@@ -30,9 +30,9 @@
       "url": "https://oss.console.aliyun.com/overview",
       "title": "OSS管理控制台",
       "ready": "complete",
-      "bodyLen": 1897,
+      "bodyLen": 1875,
       "passwordInputs": 0,
-      "frames": 2
+      "frames": 3
     },
     {
       "key": "rds",
@@ -40,9 +40,9 @@
       "url": "https://rdsnext.console.aliyun.com/dashboard/cn-hangzhou",
       "title": "云数据库 RDS 控制台",
       "ready": "complete",
-      "bodyLen": 2016,
+      "bodyLen": 2306,
       "passwordInputs": 0,
-      "frames": 3
+      "frames": 4
     },
     {
       "key": "vpc",
@@ -50,7 +50,7 @@
       "url": "https://vpc.console.aliyun.com/overview",
       "title": "专有网络VPC控制台",
       "ready": "complete",
-      "bodyLen": 1017,
+      "bodyLen": 1016,
       "passwordInputs": 0,
       "frames": 4
     },
@@ -60,37 +60,17 @@
       "url": "https://ram.console.aliyun.com/users",
       "title": "访问控制控制台",
       "ready": "complete",
-      "bodyLen": 797,
+      "bodyLen": 1124,
       "passwordInputs": 0,
-      "frames": 2
-    },
-    {
-      "key": "fc",
-      "tab": 14,
-      "url": "https://fcnext.console.aliyun.com/cn-beijing/functions",
-      "title": "函数计算 FC 控制台",
-      "ready": "complete",
-      "bodyLen": 983,
-      "passwordInputs": 0,
-      "frames": 4
+      "frames": 3
     },
     {
       "key": "token-duplicate-1",
-      "tab": 15,
+      "tab": 14,
       "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
       "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
       "ready": "complete",
-      "bodyLen": 890,
-      "passwordInputs": 0,
-      "frames": 1
-    },
-    {
-      "key": "token-duplicate-2",
-      "tab": 16,
-      "url": "https://platform.qianwenai.com/home/analytics/token-plan/individual",
-      "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台",
-      "ready": "complete",
-      "bodyLen": 890,
+      "bodyLen": 892,
       "passwordInputs": 0,
       "frames": 1
     }
@@ -112,25 +92,24 @@
     9
   ],
   "dupIds": [
-    15,
-    16
+    14
   ],
   "baseline": {
-    "at": "2026-12-24T16:54:42.156Z",
+    "at": "2026-12-24T17:20:05.934Z",
     "totals": {
-      "totalMB": 5706,
-      "tabSumMB": 4904,
-      "maxRendererMB": 971,
-      "mainMB": 336,
-      "gpuMB": 137,
-      "networkMB": 238,
+      "totalMB": 5139,
+      "tabSumMB": 4276,
+      "maxRendererMB": 779,
+      "mainMB": 442,
+      "gpuMB": 114,
+      "networkMB": 210,
       "epochMin": 1,
-      "epochMax": 131,
+      "epochMax": 7,
       "unmuted": [
         2
       ],
       "crashed": [],
-      "osFreeGB": 0.17
+      "osFreeGB": 2.41
     },
     "state": {
       "tabs": 9,
@@ -139,41 +118,38 @@
       "snapshots": 0,
       "netRecords": 1000,
       "netEpochs": {
-        "2": 131,
-        "3": 116,
+        "2": 7,
+        "3": 6,
         "4": 1,
         "5": 2,
-        "6": 3,
-        "7": 8,
-        "8": 2,
-        "9": 2
+        "6": 2
       },
       "canvasTabs": 0,
       "netConfig": 0,
       "netFetchers": 9,
       "window": {
-        "visible": true,
+        "visible": false,
         "focused": false
       }
     }
   },
   "peak": {
-    "at": "2026-12-24T16:55:15.292Z",
-    "label": "opened-fc",
+    "at": "2026-12-24T17:21:42.432Z",
+    "label": "dup-soak-1",
     "totals": {
-      "totalMB": 7305,
-      "tabSumMB": 6461,
-      "maxRendererMB": 994,
-      "mainMB": 360,
-      "gpuMB": 132,
-      "networkMB": 262,
+      "totalMB": 7840,
+      "tabSumMB": 6799,
+      "maxRendererMB": 820,
+      "mainMB": 429,
+      "gpuMB": 141,
+      "networkMB": 374,
       "epochMin": 1,
-      "epochMax": 139,
+      "epochMax": 51,
       "unmuted": [
         2
       ],
       "crashed": [],
-      "osFreeGB": 0.1
+      "osFreeGB": 0.08
     },
     "state": {
       "tabs": 12,
@@ -182,68 +158,67 @@
       "snapshots": 0,
       "netRecords": 1000,
       "netEpochs": {
-        "2": 139,
-        "3": 124,
+        "2": 51,
+        "3": 8,
         "4": 1,
         "5": 2,
         "6": 3,
-        "7": 8,
-        "10": 3,
+        "7": 3,
+        "10": 2,
         "11": 4,
         "12": 2,
         "13": 1,
-        "14": 2
+        "14": 4
       },
       "canvasTabs": 0,
       "netConfig": 0,
       "netFetchers": 12,
       "window": {
-        "visible": true,
+        "visible": false,
         "focused": false
       }
     }
   },
   "final": {
-    "at": "2026-12-24T16:57:55.520Z",
+    "at": "2026-12-24T17:23:04.602Z",
     "totals": {
-      "totalMB": 5168,
-      "tabSumMB": 4434,
-      "maxRendererMB": 1089,
-      "mainMB": 367,
-      "gpuMB": 113,
-      "networkMB": 167,
+      "totalMB": 7448,
+      "tabSumMB": 6411,
+      "maxRendererMB": 998,
+      "mainMB": 410,
+      "gpuMB": 143,
+      "networkMB": 387,
       "epochMin": 1,
-      "epochMax": 199,
+      "epochMax": 104,
       "unmuted": [
         2
       ],
       "crashed": [],
-      "osFreeGB": 0.43
+      "osFreeGB": 0.15
     },
     "state": {
-      "tabs": 12,
-      "cdpTabs": 12,
-      "requestMap": 11,
+      "tabs": 11,
+      "cdpTabs": 11,
+      "requestMap": 10,
       "snapshots": 0,
       "netRecords": 1000,
       "netEpochs": {
-        "2": 199,
-        "3": 179,
+        "2": 104,
+        "3": 9,
         "4": 1,
         "5": 2,
         "6": 3,
-        "7": 11,
+        "7": 4,
         "10": 3,
         "11": 4,
         "12": 2,
-        "13": 1,
-        "14": 2
+        "13": 1
       },
       "canvasTabs": 0,
       "netConfig": 0,
-      "netFetchers": 12,
+      "netFetchers": 11,
       "window": {
-        "visible": true,
+        "visible": false,
         "focused": false
       }
     }
@@ -314,12 +289,6 @@
       "active": false,
       "muted": true,
       "url": "https://ram.console.aliyun.com/users"
-    },
-    {
-      "id": 14,
-      "active": false,
-      "muted": true,
-      "url": "https://fcnext.console.aliyun.com/cn-beijing/functions"
     }
   ],
   "checks": {
@@ -353,13 +322,13 @@
       "pass": true,
       "detail": {
         "records": 1000,
-        "dropped": 342158
+        "dropped": 25243
       }
     },
     "network body bytes stay bounded by configured budget": {
       "pass": true,
       "detail": {
-        "body_bytes": 4356438,
+        "body_bytes": 1778110,
         "max_body_bytes": 33554432
       }
     },
@@ -367,8 +336,7 @@
       "pass": true,
       "detail": {
         "ids": [
-          15,
-          16
+          14
         ],
         "leaks": []
       }
@@ -377,22 +345,21 @@
       "pass": true,
       "detail": {
         "records": 1000,
-        "dropped": 504860,
-        "body_bytes": 7484674
+        "dropped": 123348,
+        "body_bytes": 4261344
       }
     },
     "user BFace alive at end": {
       "pass": true
     },
     "only the active tab is unmuted at end": {
-      "pass": false,
-      "detail": [
-        {
-          "id": 2,
-          "active": true,
-          "muted": false
-        }
-      ]
+      "pass": true,
+      "detail": {
+        "active": 2,
+        "unmuted": [
+          2
+        ]
+      }
     },
     "no tab renderer crashed during stress": {
       "pass": true,
@@ -403,44 +370,365 @@
     "expected stress page coverage": {
       "pass": true,
       "detail": {
-        "count": 12,
+        "count": 11,
         "pages": [
           "oss",
           "rds",
           "vpc",
           "ram",
-          "fc",
-          "token-duplicate-1",
-          "token-duplicate-2"
+          "token-duplicate-1"
         ]
       }
     }
   },
+  "perfRuns": [
+    {
+      "label": "pages-loaded",
+      "at": "2026-12-24T17:20:30.097Z",
+      "rows": [
+        {
+          "id": 2,
+          "ms": 16,
+          "aplusScripts": 7515,
+          "domNodes": 8468,
+          "heapMB": 84.8,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 7546,
+          "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 3,
+          "ms": 7,
+          "aplusScripts": 2920,
+          "domNodes": 4075,
+          "heapMB": 57.8,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 2951,
+          "title": "首页-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 4,
+          "ms": 6,
+          "aplusScripts": 0,
+          "domNodes": 3213,
+          "heapMB": 57,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 36,
+          "title": "阿里云-计算，为了无法计算的价值"
+        },
+        {
+          "id": 5,
+          "ms": 6,
+          "aplusScripts": 0,
+          "domNodes": 3285,
+          "heapMB": 124.7,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 51,
+          "title": "控制台首页"
+        },
+        {
+          "id": 6,
+          "ms": 15,
+          "aplusScripts": 0,
+          "domNodes": 3008,
+          "heapMB": 218.3,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 39,
+          "title": "云服务器管理控制台"
+        },
+        {
+          "id": 7,
+          "ms": 7,
+          "aplusScripts": 0,
+          "domNodes": 5088,
+          "heapMB": 63.2,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 29,
+          "title": "大模型服务平台百炼控制台"
+        },
+        {
+          "id": 10,
+          "ms": 10,
+          "aplusScripts": 0,
+          "domNodes": 4291,
+          "heapMB": 226.9,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 175,
+          "title": "OSS管理控制台"
+        },
+        {
+          "id": 11,
+          "ms": 5,
+          "aplusScripts": 0,
+          "domNodes": 3563,
+          "heapMB": 362.9,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 100,
+          "title": "云数据库 RDS 控制台"
+        },
+        {
+          "id": 12,
+          "ms": 6,
+          "aplusScripts": 0,
+          "domNodes": 2954,
+          "heapMB": 153.6,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 47,
+          "title": "专有网络VPC控制台"
+        },
+        {
+          "id": 13,
+          "ms": 11,
+          "aplusScripts": 0,
+          "domNodes": 2764,
+          "heapMB": 104.6,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 41,
+          "title": "访问控制控制台"
+        }
+      ]
+    },
+    {
+      "label": "after-token-reloads",
+      "at": "2026-12-24T17:21:29.864Z",
+      "rows": [
+        {
+          "id": 2,
+          "ms": 13,
+          "aplusScripts": 10882,
+          "domNodes": 11835,
+          "heapMB": 89.4,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 10913,
+          "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 3,
+          "ms": 5,
+          "aplusScripts": 3157,
+          "domNodes": 4312,
+          "heapMB": 58,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 3188,
+          "title": "首页-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 5,
+          "ms": 1,
+          "aplusScripts": 0,
+          "domNodes": 3285,
+          "heapMB": 127.1,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 51,
+          "title": "控制台首页"
+        },
+        {
+          "id": 6,
+          "ms": 1,
+          "aplusScripts": 0,
+          "domNodes": 3008,
+          "heapMB": 220.4,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 39,
+          "title": "云服务器管理控制台"
+        },
+        {
+          "id": 7,
+          "ms": 2,
+          "aplusScripts": 0,
+          "domNodes": 5069,
+          "heapMB": 46.5,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 29,
+          "title": "大模型服务平台百炼控制台"
+        }
+      ]
+    },
+    {
+      "label": "with-duplicates",
+      "at": "2026-12-24T17:22:02.471Z",
+      "rows": [
+        {
+          "id": 2,
+          "ms": 19,
+          "aplusScripts": 19894,
+          "domNodes": 20847,
+          "heapMB": 100.6,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 19925,
+          "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 14,
+          "ms": 3,
+          "aplusScripts": 1740,
+          "domNodes": 2606,
+          "heapMB": 57.6,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 1771,
+          "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"
+        }
+      ]
+    },
+    {
+      "label": "final",
+      "at": "2026-12-24T17:23:04.601Z",
+      "rows": [
+        {
+          "id": 2,
+          "ms": 52,
+          "aplusScripts": 39759,
+          "domNodes": 40712,
+          "heapMB": 135.4,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 39790,
+          "title": "Token Plan 用量-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 3,
+          "ms": 8,
+          "aplusScripts": 3535,
+          "domNodes": 4690,
+          "heapMB": 53.9,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 3566,
+          "title": "首页-开发者工作台-API管理与控制台-千问AI平台"
+        },
+        {
+          "id": 4,
+          "ms": 2,
+          "aplusScripts": 0,
+          "domNodes": 3213,
+          "heapMB": 51.5,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 36,
+          "title": "阿里云-计算，为了无法计算的价值"
+        },
+        {
+          "id": 5,
+          "ms": 4,
+          "aplusScripts": 0,
+          "domNodes": 3285,
+          "heapMB": 128.2,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 51,
+          "title": "控制台首页"
+        },
+        {
+          "id": 6,
+          "ms": 1,
+          "aplusScripts": 0,
+          "domNodes": 3008,
+          "heapMB": 222.2,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 39,
+          "title": "云服务器管理控制台"
+        },
+        {
+          "id": 7,
+          "ms": 13,
+          "aplusScripts": 0,
+          "domNodes": 5089,
+          "heapMB": 47,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 29,
+          "title": "大模型服务平台百炼控制台"
+        },
+        {
+          "id": 10,
+          "ms": 1,
+          "aplusScripts": 0,
+          "domNodes": 4291,
+          "heapMB": 216,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 175,
+          "title": "OSS管理控制台"
+        },
+        {
+          "id": 11,
+          "ms": 2,
+          "aplusScripts": 0,
+          "domNodes": 3555,
+          "heapMB": 271.7,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 100,
+          "title": "云数据库 RDS 控制台"
+        },
+        {
+          "id": 12,
+          "ms": 1,
+          "aplusScripts": 0,
+          "domNodes": 2954,
+          "heapMB": 135.7,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 47,
+          "title": "专有网络VPC控制台"
+        },
+        {
+          "id": 13,
+          "ms": 1,
+          "aplusScripts": 0,
+          "domNodes": 2754,
+          "heapMB": 76.5,
+          "limitMB": 4192,
+          "ready": "complete",
+          "scriptNodes": 41,
+          "title": "访问控制控制台"
+        }
+      ]
+    }
+  ],
   "netBeforeReload": {
     "label": "pages-loaded",
     "tab": 2,
     "requestCount": 2,
-    "firstUrl": "https://aplus.qianwenai.com/aes.1.1",
+    "firstUrl": "https://aplus.qianwenai.com/eg.js",
     "firstState": "pending",
     "pagination": {
       "returned": 2,
-      "next_before_seq": 343156,
+      "next_before_seq": 26554,
       "has_more": true
     },
     "retention": {
-      "first_seq": 339954,
-      "last_seq": 343158,
-      "dropped_records": 342158,
+      "first_seq": 25095,
+      "last_seq": 26555,
+      "dropped_records": 25243,
       "records": 1000,
       "max_records": 1000,
-      "body_bytes": 4356438,
+      "body_bytes": 1778110,
       "max_body_bytes": 33554432,
       "active_tab": 2
     },
     "capture": {
       "enabled": true,
       "capture_bodies": "api",
-      "body_bytes": 4356438,
+      "body_bytes": 1778110,
       "max_body_bytes": 33554432,
       "active_tab": 2,
       "limits": {
@@ -457,27 +745,27 @@
     "label": "final",
     "tab": 2,
     "requestCount": 2,
-    "firstUrl": "https://aplus.qianwenai.com/eg.js",
-    "firstState": "failed",
+    "firstUrl": "https://aplus.qianwenai.com/aes.1.1",
+    "firstState": "pending",
     "pagination": {
       "returned": 2,
-      "next_before_seq": 505847,
+      "next_before_seq": 124659,
       "has_more": true
     },
     "retention": {
-      "first_seq": 503452,
-      "last_seq": 505860,
-      "dropped_records": 504860,
+      "first_seq": 123620,
+      "last_seq": 124660,
+      "dropped_records": 123348,
       "records": 1000,
       "max_records": 1000,
-      "body_bytes": 7484674,
+      "body_bytes": 4261344,
       "max_body_bytes": 33554432,
       "active_tab": 2
     },
     "capture": {
       "enabled": true,
       "capture_bodies": "api",
-      "body_bytes": 7484674,
+      "body_bytes": 4261344,
       "max_body_bytes": 33554432,
       "active_tab": 2,
       "limits": {
