@@ -20,8 +20,11 @@ previously staged version "3.5.5"`，`npm stage list` 为空。MCP registry 因 
 
 ## 验收
 
-- [ ] npm `@glittering0717/bface@3.5.6` 200，legacy 可见
-- [ ] MCP registry `mcp-publisher publish` 成功
-- [ ] Release assets 齐全（4 平台 + SHA256SUMS）
-- [ ] 本机 Info.plist 3.5.6，shipped_ws PASS=22
-- [ ] planning/证据落盘并提交推送
+- [x] npm `@glittering0717/bface@3.5.6` 200，legacy 可见（index 各等 171s/170s）
+- [x] MCP registry `mcp-publisher publish` 成功（API 可查 3.5.6）
+- [x] Release assets 齐全（4 平台 + SHA256SUMS，1.53/1.43/1.78/1.61 亿字节）
+- [x] 本机 Info.plist 3.5.6，运行中的 9223 也是 3.5.6；tabs 2..6 保留
+- [x] shipped_ws：把 S4 的固定 sleep 改成与 S3 同款轮询后首跑 23/23
+- [ ] shipped_ws 稳定通过：复跑 21/23，S4（隐藏窗口 alert click）偶发不触发；
+      3.5.5 备份同样复现，非本轮改动引入；可见窗口/9223 手动测试通过。另行定位。
+- [x] planning/证据落盘并提交推送
