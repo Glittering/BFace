@@ -106,3 +106,27 @@ BFace(pid 18912, bundle com.glittering.ai-browser, 显示名 双面)：main wind
 ### 隐藏实例 live 验收（独立 profile，未打扰用户）
 - 重启 dev 实例（9351，hidden）：H1 fixture drag2 → 23 个元素 computed `-webkit-app-region` 全部 `no-drag`；页面内联 `style="-webkit-app-region:drag !important"` 的探针也是 no-drag（user origin 赢）。H2 select 页 focus 后 `ui.set_active_tab` 切到别页 → 旧页收到 `blur/focusout` 后立即 `focus/focusin`，activeElement 仍是 SELECT#token_scope。
 - 尚未做的最终 OS 级验收：真实系统点击确认 NAS header 按钮收到点击；真实 NSMenu 打开后切 tab 确认菜单窗口消失。原因：用户 14:14–14:19 一直在用桌面（HIDIdleTime≈0），按最小打扰原则暂缓；已用源码+computed样式+事件序列作证据。**待用户方便时补 OS 级验收**。
+
+## F9 · 第一性原理复核（18:04）— 结论：两项都保留，不再加码
+
+**真实问题 / 根因 / 必要性**
+- H1 是真问题：fixture drag2 复现了点击被吞；根因是 Electron 把页面 `-webkit-app-region:drag` 编译成窗口级可拖拽区域，命中由浏览器进程拿走，页面拿不到 mousedown。页面无权定义浏览器 chrome，这是宿主的语义边界，不是 NAS 的特例。
+- H2 是真问题：NSMenu / select 原生弹层是 Chromium 的子窗口；`WebContentsView.setVisible(false)` 不让渲染器失焦，弹层留屏并接管键盘（F7 复现）。页面被移出视线时必须归还它因焦点持有的原生 UI，属同一类"tab 切换时的状态归属"缺口。
+
+**H1：通用、可复用、没有缝补**
+- 实现在 preload（每个 tab 页面的统一入口）注入一条 user-origin 规则，全站所有元素生效，不是 per-site CSS；user origin 赢过页面内联 `!important`（实测），页面 JS 无法撤销。
+- 备选否决：Electron 没有 `SetDisableDraggableRegions`，且全局禁用会废掉标题栏拖窗（既有功能）；改 Electron 内核成本不可比；在 main 逐 tab `insertCSS` 需要额外生命周期，而 preload 已统一注入 IME guard。
+- Chromium 源码确认 `-webkit-app-region` 是 `app-region` 的 alias，规则同样覆盖标准属性。
+
+**H2：命令式补偿但不表面；备选都不如它**
+- 根因无法从宿主侧"真失焦"解决：BFace 用 `Emulation.setFocusEmulationEnabled` 维持后台页 `hasFocus=true`（自动化依赖）；view 隐藏本身在 macOS/Electron 45 不关闭原生弹层（已实测）。
+- 在页面退出视线的状态转换点 `_raiseView` / `closeTab` 调 `releasePageTransients`：`activeElement.blur()`（Chromium `MenuListSelectType::DidBlur → HidePopup` 源码确认）后 `focus({preventScroll:true})` 恢复键盘焦点；每帧独立执行，跨源 iframe 也覆盖。
+- 备选否决：销毁重建 view（丢状态、贵）；合成 Esc/键盘事件（页面可拦截，且对键盘打开的非 select 弹层语义不对）；关闭 focus emulation（破坏自动化既有前提）；只在 select 上加特判（特例）。
+- 唯一没有挂钩的 `setVisible(false)` 路径是 `_withInputViewRevealed`（给后台 tab 发 CDP 可信输入的临时显隐，finally 隐藏），不是用户视线切换；其余调用是侧栏/分组面板等宿主 chrome。
+- 代价：`pm_transients.js` 约 25 行有效代码，调用点 3 处，无依赖、无 per-site 分支；测试新增约 230 行（偏多，但覆盖的是竞态、跨帧、销毁边界）。收益大于复杂度。
+
+**残留风险与不做的事**
+- H1 最终 OS 级点击验收未做（需真实系统鼠标，用户在用桌面）；已有证据：复现→根因→computed style→源码路径→单测，OS 验证待用户方便时补。
+- H2 的 blur 会关闭 `<select>` 未提交的高亮并以当前高亮项提交，这是 Chromium 弹出菜单正常失焦行为；blur/focus 处理器被调用与真实浏览器失焦语义一致。
+- 不再加：规范层面的"每 tab 独立窗口焦点所有权"要改 Electron/Chromium，收益/风险不成立；不引入页面内事件总线或全局 focus 管理器（过度设计）。
+- closeTab 上会多做一次无意义的 refocus（页面将销毁）——不为它加参数分支，保持单一流程。
