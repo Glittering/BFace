@@ -6,12 +6,12 @@
     "url": "https://github.com/Glittering/BFace",
     "source": "github"
   },
-  "version": "3.5.5",
+  "version": "3.5.6",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@glittering0717/bface",
-      "version": "3.5.5",
+      "version": "3.5.6",
       "runtimeHint": "npx",
       "runtimeArguments": [
         {
