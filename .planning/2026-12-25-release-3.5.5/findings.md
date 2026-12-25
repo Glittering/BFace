@@ -15,3 +15,10 @@
 
 - 发布前全量单测与 observation e2e 结果见 `task_plan.md` 与同目录 `.log`。
 - 发版运行日志：`release.log`。
+
+## 发布后：npm staged 队列卡住
+
+- npm publish 返回 202，registry 27 分钟仍 404；重试 `E409 Cannot publish over
+  previously staged version "3.5.5"`，`npm stage list` 为空。
+- 依据 npm/cli#9889，按恢复路径发 v3.5.6（同一份代码）。见
+  `.planning/2026-12-25-release-3.5.6/`。
