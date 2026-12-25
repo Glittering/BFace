@@ -12,6 +12,9 @@ const OBSERVATION_LIMIT = 32;
 const CHANGE_LIMIT = 32;
 const NOTICE_TEXT_LIMIT = 240;
 const RECONCILE_SCAN_LIMIT = 8192;
+// 观察覆盖范围：这个字符串进 observation.coverage，是 Agent 判断「提示是否可能被漏掉」的依据。
+const OBSERVATION_COVERAGE = 'main-document-and-open-shadow-mutations; initial-visible-notices; native-validation-dialog; native-js-dialogs; beforeunload-block; all-frame-document-navigation';
+const NOTICE_SEVERITY_ORDER = { error: 4, warning: 3, success: 2, info: 1 };
 const SAFE_EVENT_TYPES = new Set([
   'target_state_changed',
   'content_changed',
@@ -108,6 +111,13 @@ function createState({ tabId, webContents, initialDocumentEpoch = 0, watcherRead
   return {
     tabId,
     webContents,
+    // documentEpoch advances on every frame navigation (conservative token
+    // invalidation). mainFrameEpoch only advances on main-frame navigation so
+    // an ad/payment iframe reload cannot erase the main page's recent notices.
+    // documentToken is undefined for legacy bridges that do not stamp events;
+    // null means a main-frame navigation happened and no new watcher is ready.
+    mainFrameEpoch: Math.max(0, Number(initialDocumentEpoch) || 0),
+    documentToken: undefined,
     documentEpoch: Math.max(0, Number(initialDocumentEpoch) || 0),
     semanticRevision: 0,
     eventCursor: 0,
@@ -175,6 +185,7 @@ function appendChange(state, change, options = {}) {
   const entry = {
     cursor: state.eventCursor,
     document_epoch: state.documentEpoch,
+    main_frame_epoch: state.mainFrameEpoch,
     semantic_revision: state.semanticRevision,
     at: Number.isFinite(now) ? now : Date.now(),
     ...clean,
@@ -187,6 +198,7 @@ function appendChange(state, change, options = {}) {
 function appendDocumentReplacement(state, data = {}) {
   if (!state) return null;
   state.documentEpoch += 1;
+  if (data.main_frame !== false) state.mainFrameEpoch += 1;
   return appendChange(state, {
     type: 'document_replaced',
     frame_id: data.frame_id || data.frameId,
@@ -209,6 +221,7 @@ function getChanges(state, since = 0) {
     ok: true,
     tab: state.tabId,
     since: cursor,
+    cursor: state.eventCursor,
     next_cursor: nextCursor,
     has_more: pending.length > events.length,
     document_epoch: state.documentEpoch,
@@ -220,7 +233,21 @@ function getChanges(state, since = 0) {
 }
 
 function recentNotices(state) {
-  return state.journal.filter((entry) => entry.type === 'notice').slice(-10);
+  // 只保留当前 document epoch 的提示（导航前的提示不再冒充当前页），
+  // 按严重级优先、同级取最新；返回时仍按发生顺序，方便 Agent 顺序阅读。
+  return state.journal
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.type === 'notice' && entry.main_frame_epoch === state.mainFrameEpoch)
+    .sort((a, b) => (NOTICE_SEVERITY_ORDER[b.entry.severity] || 0) - (NOTICE_SEVERITY_ORDER[a.entry.severity] || 0) || b.index - a.index)
+    .slice(0, 10)
+    .sort((a, b) => a.entry.cursor - b.entry.cursor)
+    .map(({ entry }) => entry);
+}
+
+function noticesSince(state, since) {
+  const cursor = Number(since);
+  if (!state || !Number.isSafeInteger(cursor) || cursor < 0) return [];
+  return state.journal.filter((entry) => entry.type === 'notice' && entry.cursor > cursor);
 }
 
 function registerObservation(state, tree, options = {}) {
@@ -270,7 +297,7 @@ function registerObservation(state, tree, options = {}) {
     snapshot_hash: hash,
     captured_at: new Date().toISOString(),
     watcher_ready: state.watcherReady,
-    coverage: options.coverage || 'main-document-mutations; all-frame-document-navigation',
+    coverage: options.coverage || OBSERVATION_COVERAGE,
     projection,
     recent_notices: recentNotices(state),
   };
@@ -338,11 +365,14 @@ module.exports = {
   CHANGE_LIMIT,
   NOTICE_TEXT_LIMIT,
   RECONCILE_SCAN_LIMIT,
+  OBSERVATION_COVERAGE,
   createState,
   setWatcherReady,
   appendChange,
   appendDocumentReplacement,
   getChanges,
+  recentNotices,
+  noticesSince,
   registerObservation,
   checkAction,
   semanticHash,

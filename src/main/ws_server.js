@@ -1347,7 +1347,7 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
             // ⚠️ condition 必须**先校验**：此前写错一个条件（比如 'text-contains'）
             // 不会报错，只会每 500ms 抽一次整棵树、抽到 120s 上限，然后回
             // `satisfied:false` —— 调用方以为"条件没出现"，实际上是参数写错了。
-            const WAIT_CONDITIONS = ['button_enabled', 'modal_appeared', 'text_contains', 'url_contains'];
+            const WAIT_CONDITIONS = ['button_enabled', 'modal_appeared', 'text_contains', 'url_contains', 'notice'];
             if (!WAIT_CONDITIONS.includes(params.condition)) {
               send({
                 jsonrpc: '2.0', id,
@@ -1401,6 +1401,25 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
             let completeObservations = 0;
             let readErrors = 0;
             const isModalWait = params.condition === 'modal_appeared';
+            const isNoticeWait = params.condition === 'notice';
+            // notice 等待只读 main 进程的 journal，不抽树：提示可能 3 秒后就从 DOM 消失。
+            // since 省略时从"当前游标"开始 = 只看调用之后发生的新提示，旧提示不算命中。
+            let noticeSince = null;
+            let notices = [];
+            let eventCursor = null;
+            let noticeObserved = false;
+            let noticeObservationIncomplete = false;
+            if (isNoticeWait && params.since !== undefined && params.since !== null) {
+              const since = Number(params.since);
+              if (!Number.isSafeInteger(since) || since < 0) {
+                send({
+                  jsonrpc: '2.0', id,
+                  error: { code: -32602, message: `wait: since must be a non-negative integer (got ${JSON.stringify(params.since)})` },
+                });
+                break;
+              }
+              noticeSince = since;
+            }
             // 只有两种情况需要建树。text/url 用一条 evaluate 就能答，
             // 此前每一轮都先抽整棵树再丢弃 —— 在真实站点上一轮几十毫秒到几百毫秒，
             // 等于把 wait 的响应时间拖成读树的时间（且 5 次/秒）。
@@ -1425,6 +1444,44 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
                   } catch (e) {
                     pollErr = e;
                     if (!isModalWait) lastError = String((e && e.message) || e);
+                  }
+                }
+
+                if (isNoticeWait) {
+                  try {
+                    const changes = await pageManager.getChanges(noticeSince === null ? 0 : noticeSince, tabId);
+                    if (changes && changes.ok) {
+                      if (changes.watcher_ready === false) {
+                        // No live watcher: the journal cannot receive new
+                        // notices, so a timeout later is "unknown", not "no".
+                        noticeObservationIncomplete = true;
+                        if (!lastError) lastError = 'watcher_not_ready';
+                      } else {
+                        noticeObserved = true;
+                      }
+                      eventCursor = Number.isSafeInteger(changes.cursor) ? changes.cursor : eventCursor;
+                      if (noticeSince === null) {
+                        // 第一轮只取当前游标，不把历史提示当成本次等待的结果。
+                        noticeSince = Number.isSafeInteger(changes.cursor) ? changes.cursor : changes.next_cursor;
+                      } else {
+                        const found = (changes.events || []).filter(e => e.type === 'notice' && e.cursor > noticeSince);
+                        if (found.length) { notices = found; satisfied = true; break; }
+                        if (changes.history_truncated) {
+                          // 跳过的区间里有提示但我们看不到了；推进到下界，继续等新提示。
+                          noticeObservationIncomplete = true;
+                          lastError = 'history_truncated';
+                          noticeSince = changes.cursor;
+                        } else if (Number.isSafeInteger(changes.next_cursor) && changes.next_cursor > noticeSince) {
+                          noticeSince = changes.next_cursor;
+                        }
+                      }
+                    } else if (changes && changes.error) {
+                      noticeObservationIncomplete = true;
+                      lastError = changes.error;
+                    }
+                  } catch (e) {
+                    noticeObservationIncomplete = true;
+                    lastError = String((e && e.message) || e);
                   }
                 }
 
@@ -1476,6 +1533,25 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
             };
 
             await poll();
+            if (isNoticeWait) {
+              // Absence of a notice is only a fact if we watched the whole
+              // requested interval without a blind gap (no watcher, truncated
+              // history, poll error). Otherwise report unknown, like modal wait.
+              const noticeUnavailable = !satisfied && (noticeObservationIncomplete || !noticeObserved);
+              send({
+                jsonrpc: '2.0', id,
+                result: {
+                  satisfied: noticeUnavailable ? null : satisfied,
+                  observation_status: noticeUnavailable ? 'unavailable' : 'complete',
+                  elapsed_ms: Date.now() - startTime,
+                  attempts,
+                  ...(notices.length ? { notice: notices[0], notices } : {}),
+                  ...(eventCursor !== null ? { event_cursor: eventCursor } : {}),
+                  ...(!satisfied && (noticeUnavailable || lastError) ? { last_error: lastError || 'observation_unavailable' } : {}),
+                },
+              });
+              break;
+            }
             if (isModalWait) {
               const unavailable = completeObservations === 0;
               send({

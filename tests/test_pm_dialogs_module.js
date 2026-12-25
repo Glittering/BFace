@@ -1,6 +1,6 @@
 // tests/test_pm_dialogs_module.js — S3a：从 page_manager 拆出的对话框协作者
 import { describe, it, expect, afterEach } from 'vitest';
-import { dialogMethods } from '../src/main/pm_dialogs.js';
+import { dialogMethods, dialogNotice } from '../src/main/pm_dialogs.js';
 
 describe('S3a pm_dialogs', () => {
   afterEach(() => { delete process.env.AI_BROWSER_DIALOG_ARM_MS; });
@@ -28,5 +28,18 @@ describe('S3a pm_dialogs', () => {
     expect(dialogMethods._dialogPolicyNow.call({})).toBe('dismiss');
     expect(dialogMethods._dialogPolicyNow.call({ dialogPolicy: 'accept' })).toBe('accept');
     delete process.env.AI_BROWSER_DIALOG_POLICY;
+  });
+
+  it('dialogNotice：原生对话框合成同形 notice，按风险给严重级', () => {
+    expect(dialogNotice({ type: 'alert', message: ' 库存不足 ' })).toMatchObject({
+      severity: 'error', text: '库存不足', source: 'native_dialog', reason: 'alert',
+    });
+    expect(dialogNotice({ type: 'confirm', message: '离开此页？' })).toMatchObject({
+      severity: 'warning', source: 'native_dialog', reason: 'confirm',
+    });
+    expect(dialogNotice({ type: 'beforeunload', message: '' })).toMatchObject({
+      severity: 'warning', text: 'native beforeunload dialog', source: 'native_dialog',
+    });
+    expect(dialogNotice({ type: 'prompt', message: '请输入名称' })).toMatchObject({ severity: 'info', text: '请输入名称' });
   });
 });

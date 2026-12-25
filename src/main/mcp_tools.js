@@ -26,7 +26,7 @@ export const MCP_TOOLS = [
   {
     name: 'browse_get_tree',
     title: 'Read semantic tree',
-    description: 'Use to read the page tree; set changes_since for journal updates/notices.',
+    description: 'Use to read the page tree. Full reads carry observation.recent_notices/coverage; set changes_since for journal updates/notices.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -35,7 +35,7 @@ export const MCP_TOOLS = [
         ax: { type: 'boolean', description: 'Use the AX read layer (links carry url).', default: false },
         subset: { type: 'string', enum: ['interactive', 'full'], description: 'Prune layout-only branches (token saver).' },
         mode: { type: 'string', enum: ['diff', 'full'], description: 'Return only new/hidden interactive nodes since last read.' },
-        changes_since: { type: 'integer', minimum: 0 },
+        changes_since: { type: 'integer', minimum: 0, description: 'Journal cursor (observation.event_cursor from a tree/act/wait receipt); returns events after it.' },
         tab: { type: 'integer', description: 'Tab id; omit → session default.' }
       }
     }
@@ -43,7 +43,7 @@ export const MCP_TOOLS = [
   {
     name: 'browse_act',
     title: 'Act on element',
-    description: 'Use page elements; target is a tree id from browse_get_tree, never visible text. based_on rejects stale refs.',
+    description: 'Use page elements; target is a tree id from browse_get_tree, never visible text. based_on rejects stale refs. Receipt has event_cursor and notices (toasts/validation/dialogs since dispatch).',
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -178,15 +178,16 @@ export const MCP_TOOLS = [
   {
     name: 'browse_wait',
     title: 'Wait for condition',
-    description: 'Poll until a condition holds or timeout.',
+    description: 'Poll until a condition holds or timeout. condition=notice waits for a new observation notice (toast/native validation/JS dialog); returns notice/notices + event_cursor.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
-        condition: { type: 'string', enum: ['button_enabled', 'modal_appeared', 'text_contains', 'url_contains'] },
+        condition: { type: 'string', enum: ['button_enabled', 'modal_appeared', 'text_contains', 'url_contains', 'notice'] },
         target: { type: 'string', description: 'Button label (button_enabled).' },
         text: { type: 'string', description: 'Text/URL fragment (text_contains / url_contains).' },
         timeout_ms: { type: 'integer', default: 10000 },
+        since: { type: 'integer', minimum: 0, description: 'notice only: journal cursor to watch after; omit → only notices appearing after the call.' },
         tab: { type: 'integer', description: 'Tab id; omit → session default.' }
       },
       required: ['condition']

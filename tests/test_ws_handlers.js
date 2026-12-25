@@ -24,6 +24,7 @@ let getTreeImpl = () => ({ tree: {}, context: { modals: [], messages: [] } });
 // ui.network_get 的替身：默认成功；个别用例让它抛带 rpcCode 的错误，
 // 用来验证"业务失败回精确错误码、且不会被记成成功"（AUDIT-2026-10-30 P2-1）。
 let networkGetImpl = async () => ({ id: 'n1', request: { url: 'https://x/' } });
+let getChangesImpl = async (since, tab) => ({ ok: true, tab: tab || 1, cursor: 0, next_cursor: 0, events: [], has_more: false, history_truncated: false });
 
 function makePageManager() {
   const obj = makeStubPM({
@@ -34,6 +35,7 @@ function makePageManager() {
     diff: async (params) => { obj._diffCalls.push(params); return { ok: true, changed: false }; },
     evaluate: async (js) => { obj._evaluateCalls.push(js); return evaluateImpl(js); },
     getTree: async () => getTreeImpl(),
+    getChanges: async (since, tab) => getChangesImpl(since, tab),
     executeAction: async () => ({ success: true }),
     navigate: async () => true,
     newTab: () => 1,
@@ -875,5 +877,94 @@ describe('本机 shell（ui.shell）', () => {
     const r = await rpc(client, 'ui.shell', { command: '   ' });
     expect(r.error).toBeUndefined();
     expect(r.result).toEqual({ ok: false, error: 'invalid_command' });
+  });
+});
+
+describe('ui.wait notice — 从观察日志等提示', () => {
+  const journalServer = (state) => async (since, tab) => {
+    const events = state.journal.filter((e) => e.cursor > since);
+    return {
+      ok: true,
+      tab: tab || 1,
+      cursor: state.cursor,
+      next_cursor: events.length ? events[events.length - 1].cursor : since,
+      events,
+      has_more: false,
+      history_truncated: false,
+      watcher_ready: true,
+    };
+  };
+
+  it('W-NOTICE-1: 等待开始后出现的提示被返回，带 event_cursor 和结构化 notice', async () => {
+    const state = { cursor: 10, journal: [] };
+    getChangesImpl = journalServer(state);
+    setTimeout(() => {
+      state.cursor = 11;
+      state.journal.push({ cursor: 11, type: 'notice', severity: 'error', text: '请输入单价', source: 'native_validation', target_id: 'e:price' });
+    }, 120);
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', timeout_ms: 2500 }, Date.now() + 1001);
+    expect(r.error).toBeUndefined();
+    expect(r.result).toMatchObject({ satisfied: true, event_cursor: 11 });
+    expect(r.result.notice).toMatchObject({ type: 'notice', severity: 'error', text: '请输入单价', source: 'native_validation' });
+    expect(r.result.notices).toHaveLength(1);
+  });
+
+  it('W-NOTICE-2: 不传 since 时只看调用之后的新提示，历史提示不算命中', async () => {
+    const state = { cursor: 5, journal: [{ cursor: 5, type: 'notice', severity: 'error', text: '旧的提示' }] };
+    getChangesImpl = journalServer(state);
+    const started = Date.now();
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', timeout_ms: 700 }, Date.now() + 1002);
+    expect(r.error).toBeUndefined();
+    expect(r.result.satisfied).toBe(false);
+    expect(r.result.notice).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  it('W-NOTICE-3: 显式 since 可以取回调用前写入日志但尚未读过的提示', async () => {
+    const state = { cursor: 8, journal: [{ cursor: 8, type: 'notice', severity: 'warning', text: '库存不足' }] };
+    getChangesImpl = journalServer(state);
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', since: 7, timeout_ms: 1000 }, Date.now() + 1003);
+    expect(r.result).toMatchObject({ satisfied: true, event_cursor: 8 });
+    expect(r.result.notice.text).toBe('库存不足');
+  });
+
+  it('W-NOTICE-4: 非法 since 明确报 invalid params，不静默当成从头等待', async () => {
+    getChangesImpl = async () => ({ ok: true, cursor: 1, events: [] });
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', since: -1 }, Date.now() + 1004);
+    expect(r.error && r.error.code).toBe(-32602);
+    expect(r.error && r.error.message).toContain('since');
+  });
+
+  it('W-NOTICE-5: 没有 watcher 时超时是"未知"而不是"没有提示"', async () => {
+    getChangesImpl = async (since, tab) => ({
+      ok: true, tab: tab || 1, cursor: 4, next_cursor: 4, events: [],
+      has_more: false, history_truncated: false, watcher_ready: false,
+    });
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', timeout_ms: 350 }, Date.now() + 1005);
+    expect(r.error).toBeUndefined();
+    expect(r.result).toMatchObject({ satisfied: null, observation_status: 'unavailable', last_error: 'watcher_not_ready' });
+  });
+
+  it('W-NOTICE-6: 早期没 watcher、后来恢复 ready 仍不能把盲区报成 false', async () => {
+    let calls = 0;
+    getChangesImpl = async (since, tab) => {
+      calls++;
+      return {
+        ok: true, tab: tab || 1, cursor: 4, next_cursor: 4, events: [],
+        has_more: false, history_truncated: false, watcher_ready: calls > 1,
+      };
+    };
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', timeout_ms: 650 }, Date.now() + 1006);
+    expect(r.result).toMatchObject({ satisfied: null, observation_status: 'unavailable', last_error: 'watcher_not_ready' });
+    expect(calls).toBeGreaterThan(1);
+  });
+
+  it('W-NOTICE-7: 请求区间被截断时阴性结论降级为未知', async () => {
+    getChangesImpl = async (since, tab) => ({
+      ok: true, tab: tab || 1, cursor: 20, next_cursor: 20, events: [],
+      has_more: false, history_truncated: true, watcher_ready: true,
+    });
+    const r = await rpc(client, 'ui.wait', { condition: 'notice', since: 2, timeout_ms: 350 }, Date.now() + 1007);
+    expect(r.result).toMatchObject({ satisfied: null, observation_status: 'unavailable', last_error: 'history_truncated' });
   });
 });

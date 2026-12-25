@@ -7000,6 +7000,52 @@ describe('PageManager page observation guard', () => {
     expect(pm._flushObservationWatcher).toHaveBeenCalledOnce();
     expect(changes).toMatchObject({ ok: true, tab: tid, watcher_ready: true, events: [{ type: 'notice', text: 'Upload complete' }] });
   });
+
+  it('OB-PM-8: 动作回执只带派发之后的新提示，不带旧提示或派发前的游标', async () => {
+    const { tid, state, tree } = observationFixture();
+    pageObservation.appendChange(state, { type: 'notice', severity: 'error', text: '活动已结束' });
+    const fresh = pageObservation.registerObservation(state, tree, {});
+    const inner = vi.spyOn(pm, '_executeActionInner').mockImplementation(async () => {
+      pageObservation.appendChange(state, { type: 'notice', severity: 'error', text: '请输入单价', source: 'native_validation' });
+      return { success: true };
+    });
+    const result = await pm.executeAction('click', 'e:continue', { based_on: fresh.id }, tid);
+    expect(inner).toHaveBeenCalledOnce();
+    expect(result.success).toBe(true);
+    expect(result.event_cursor).toBe(state.eventCursor);
+    expect(result.notices).toHaveLength(1);
+    expect(result.notices[0]).toMatchObject({ type: 'notice', text: '请输入单价', source: 'native_validation' });
+    expect(result.notices.some((n) => n.text === '活动已结束')).toBe(false);
+  });
+
+  it('OB-PM-9: based_on 被拒时不返回提示游标（没有发生动作派发）', async () => {
+    const { tid, state, observation } = observationFixture();
+    pageObservation.appendChange(state, { type: 'notice', severity: 'error', text: '请先登录' });
+    const inner = vi.spyOn(pm, '_executeActionInner').mockResolvedValue({ success: true });
+    const result = await pm.executeAction('click', 'e:continue', { based_on: observation.id }, tid);
+    expect(inner).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ success: false, dispatched: false, observation_check: { reason: 'unread_notice' } });
+    expect(result).not.toHaveProperty('notices');
+    expect(result).not.toHaveProperty('event_cursor');
+  });
+
+  it('OB-PM-10: unguarded 动作的提示下界取在 input gate 之后，等待期间的提示不算本次回执', async () => {
+    const { tid, state } = observationFixture();
+    vi.spyOn(pm, '_isDialogWatched').mockReturnValue(true);
+    vi.spyOn(pm, '_pageProbe').mockResolvedValue(null);
+    vi.spyOn(pm, '_inputGate').mockImplementation(async () => {
+      pageObservation.appendChange(state, { type: 'notice', severity: 'error', text: '等待期间的提示' });
+      return null;
+    });
+    const inner = vi.spyOn(pm, '_executeActionInner').mockImplementation(async () => {
+      pageObservation.appendChange(state, { type: 'notice', severity: 'error', text: '本次动作触发' });
+      return { success: true };
+    });
+    const result = await pm.executeAction('click', 'e:continue', {}, tid);
+    expect(inner).toHaveBeenCalledOnce();
+    expect(result.success).toBe(true);
+    expect(result.notices.map((n) => n.text)).toEqual(['本次动作触发']);
+  });
 });
 
 describe('PageManager change journal IPC ingress', () => {
@@ -7042,6 +7088,66 @@ describe('PageManager change journal IPC ingress', () => {
     electronMock.ipcMain.emit('ai:observation_flush_result', { sender: new EventEmitter() }, { id: requestId, ready: true, pending: 3 });
     electronMock.ipcMain.emit('ai:observation_flush_result', { sender: view.webContents }, { id: requestId, ready: true, pending: 3 });
     await expect(pending).resolves.toEqual({ ready: true, pending: 3 });
+  });
+
+  it('OB-IPC-4: main-frame navigation drops in-flight events from the old document token', () => {
+    const tid = pm.newTab('https://observation-token.example/');
+    const view = pm.tabs.get(tid);
+    const state = pm._observationState(tid, view, true);
+    const epoch0 = state.documentEpoch;
+    const mainEpoch0 = state.mainFrameEpoch;
+    const send = (payload) => electronMock.ipcMain.emit('ai:event', { sender: view.webContents }, payload);
+    send({ event: 'observation_watcher_ready', data: { ready: true }, document_token: 'doc-A' });
+    expect(state.watcherReady).toBe(true);
+    expect(state.documentToken).toBe('doc-A');
+    send({ event: 'observation_change', data: { changes: [{ type: 'target_state_changed', target_id: 'e:a', attribute: 'disabled' }] }, document_token: 'doc-A' });
+    expect(state.journal).toHaveLength(1);
+
+    view.webContents.emit('did-frame-navigate', {}, 'https://observation-token.example/next', 200, 'OK', false, 8, 9);
+    expect(state.documentEpoch).toBe(epoch0 + 1);
+    expect(state.mainFrameEpoch).toBe(mainEpoch0);
+    expect(state.watcherReady).toBe(true);
+    expect(state.documentToken).toBe('doc-A');
+
+    view.webContents.emit('did-frame-navigate', {}, 'https://observation-token.example/new', 200, 'OK', true, 0, 0);
+    expect(state.watcherReady).toBe(false);
+    expect(state.documentToken).toBe(null);
+    expect(state.documentEpoch).toBe(epoch0 + 2);
+    expect(state.mainFrameEpoch).toBe(mainEpoch0 + 1);
+    const before = state.eventCursor;
+    // The old document's late mutations and notices are discarded.
+    send({ event: 'observation_change', data: { changes: [{ type: 'content_changed', target_id: 'e:old', added: 1 }] }, document_token: 'doc-A' });
+    send({ event: 'notice_appeared', data: { type: 'notice', text: 'late old notice', severity: 'error' }, document_token: 'doc-A' });
+    expect(state.eventCursor).toBe(before);
+
+    send({ event: 'observation_watcher_ready', data: { ready: true }, document_token: 'doc-B' });
+    expect(state.watcherReady).toBe(true);
+    expect(state.documentToken).toBe('doc-B');
+    send({ event: 'notice_appeared', data: { type: 'notice', text: 'new page notice', severity: 'error' }, document_token: 'doc-B' });
+    expect(state.journal[state.journal.length - 1]).toMatchObject({ type: 'notice', text: 'new page notice' });
+    const afterNew = state.eventCursor;
+    send({ event: 'notice_appeared', data: { type: 'notice', text: 'untokened legacy event', severity: 'error' } });
+    // Now that a token is known, an un-tokened event does not belong to it.
+    expect(state.eventCursor).toBe(afterNew);
+  });
+
+  it('OB-IPC-5: a silent beforeunload block records a warning; an allowed one does not', () => {
+    const tid = pm.newTab('https://beforeunload.example/');
+    const view = pm.tabs.get(tid);
+    const state = pm._observationState(tid, view, true);
+    pm.dialogPolicy = 'dismiss';
+    let prevented = false;
+    view.webContents.emit('will-prevent-unload', { preventDefault() { prevented = true; } });
+    expect(prevented).toBe(false);
+    const notices = state.journal.filter((e) => e.type === 'notice');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ severity: 'warning', source: 'beforeunload', reason: 'beforeunload' });
+
+    pm.dialogPolicy = 'auto';
+    let prevented2 = false;
+    view.webContents.emit('will-prevent-unload', { preventDefault() { prevented2 = true; } });
+    expect(prevented2).toBe(true);
+    expect(state.journal.filter((e) => e.type === 'notice')).toHaveLength(1);
   });
 });
 

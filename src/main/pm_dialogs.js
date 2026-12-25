@@ -136,6 +136,7 @@ class DialogMethods {
       // F-4：陈旧 entry 绝不写当前 tab 的状态。
       if (entry && this._cdpTabs.get(tabId) !== entry) return;
       this._openDialogs.set(tabId, { type: dialog.type, message: dialog.message });
+      recordDialogNotice(this, tabId, dialog);
       return;
     }
     // F-4：应答使用捕获 entry 的 wc；命令前由 _answerDialog 再拒绝陈旧 entry。
@@ -143,6 +144,7 @@ class DialogMethods {
     // await 之后复核身份：A 的迟到应答绝不能删/写 B 的 _openDialogs/_lastDialog。
     if (entry && this._cdpTabs.get(tabId) !== entry) return;
     this._openDialogs.delete(tabId);
+    recordDialogNotice(this, tabId, dialog);
     if (!handled) return;
     this._lastDialog.set(tabId, {
       type: dialog.type,
@@ -217,6 +219,7 @@ class DialogMethods {
       at: Date.now(),
     };
     this._lastDialog.set(tid, info);
+    recordDialogNotice(this, tid, info);
     return info;
   }
 
@@ -227,6 +230,25 @@ class DialogMethods {
     const { at, ...rest } = d;
     return rest;
   }
+}
+
+// 原生对话框（alert/confirm/prompt/beforeunload）是 CDP 事件，不在 DOM 里；
+// 这里把它合成与 toast 同形的 notice 送进 observation journal。
+export function dialogNotice(dialog) {
+  const type = String((dialog && dialog.type) || 'alert');
+  const severity = type === 'alert' ? 'error' : (type === 'confirm' || type === 'beforeunload' ? 'warning' : 'info');
+  const message = String((dialog && dialog.message) || '').trim();
+  return {
+    severity,
+    text: (message || 'native ' + type + ' dialog').slice(0, 240),
+    source: 'native_dialog',
+    reason: type,
+  };
+}
+
+function recordDialogNotice(ctx, tabId, dialog) {
+  if (typeof ctx._recordObservationNotice !== 'function') return;
+  try { ctx._recordObservationNotice(tabId, dialogNotice(dialog)); } catch (_) { /* 通知失败不能影响对话框处理 */ }
 }
 
 export const dialogMethods = Object.fromEntries(

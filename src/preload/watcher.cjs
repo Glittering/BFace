@@ -14,15 +14,27 @@ var lastMessageSig = "";
 var mutationQueue = [];
 var mutationFlushTimer = null;
 var scanTimer = null;
+var initialScanListener = null;
 var MUTATION_FLUSH_DELAY = 500;
 var SCAN_INTERVAL = 5000;
 var activeEmit = null;
 var noticeDedupe = new Map();
 var eventListeners = null;
+var shadowObservers = [];
+var observedShadowRoots = new WeakSet();
+var shadowHookInstalled = false;
+var originalAttachShadow = null;
 var MAX_OBSERVATION_CHANGES = 32;
 var NOTICE_DEDUPE_MS = 700;
 var OBSERVATION_ATTRIBUTES = ["disabled", "checked", "selected", "open", "hidden", "readonly", "required", "aria-disabled", "aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-invalid", "aria-current", "aria-busy", "aria-hidden", "aria-label", "aria-labelledby", "aria-describedby", "aria-haspopup", "aria-controls", "aria-roledescription", "role", "href", "title", "alt", "placeholder", "type", "name", "src"];
-var NOTICE_SELECTOR = '[role="alert"],[role="status"],[aria-live],[class*=toast],[class*=snackbar],[class*=notification],[class*=notice]';
+var NOTICE_SELECTOR = '[role="alert"],[role="status"],[aria-live],[class*=toast],[class*=snackbar],[class*=notification],[class*=notice],[class*=alert],[class*=errortip],[class*=errorTip],[class*=error-tip],[class*=error_tip]';
+var MUTATION_OPTIONS = {
+  childList: true,
+  subtree: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ["disabled", "class", "open", "checked", "selected", "aria-expanded", "aria-selected", "aria-disabled", "aria-checked", "aria-pressed", "aria-invalid", "aria-current", "aria-busy", "aria-hidden", "aria-live", "aria-label", "aria-labelledby", "aria-describedby", "aria-haspopup", "aria-controls", "aria-roledescription", "role", "hidden", "required", "value", "readonly", "href", "title", "alt", "placeholder", "type", "name", "src"]
+};
 
 function scanCaptcha() {
   var byCSS = document.querySelectorAll("[class*=captcha],[class*=verify],[class*=slider],[class*=slide],[class*=drag],[id*=captcha],[id*=verify],[class*=JDJRV],[class*=geetest],[class*=yidun],[class*=small-jd]");
@@ -143,8 +155,11 @@ function hasNoticeSemantics(el) {
   var live = String(el.getAttribute("aria-live") || "").toLowerCase();
   var cls = classString(el);
   var id = String(el.id || "");
+  // "message" alone is a layout/chat word (.message on mail, chat, comment UIs),
+  // not a notice contract. Real toast libraries carry "toast"/"snackbar"/etc.;
+  // transient libraries that call themselves message also expose aria-live.
   return role === "alert" || role === "status" || (live && live !== "off")
-    || /toast|snackbar|notification|message|notice|alert|err(or)?[-_]?tip/i.test(cls + " " + id);
+    || /toast|snackbar|notification|notice|alert|err(or)?[-_]?tip/i.test(cls + " " + id);
 }
 
 function noticeFromElement(el) {
@@ -162,7 +177,10 @@ function noticeFromElement(el) {
   if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) return null;
   var role = String(el.getAttribute("role") || "").toLowerCase();
   var live = String(el.getAttribute("aria-live") || "").toLowerCase();
-  var severity = role === "alert" || live === "assertive" || /error|fail|denied|错误|失败|拒绝/i.test(text)
+  // An .error-tip / #errorNotifier carrying "请填写数量" has no keyword in its
+  // text but its class/id declares an error. Use both signals.
+  var hint = (classString(el) + " " + String(el.id || "")).toLowerCase();
+  var severity = role === "alert" || live === "assertive" || /error|fail|denied|错误|失败|拒绝/i.test(text + " " + hint)
     ? "error" : (/success|saved|完成|成功/i.test(text) ? "success" : "info");
   var identity = elementIdentity(el);
   var source = role === "alert" || role === "status" || live ? "aria_live" : "toast_pattern";
@@ -186,12 +204,121 @@ function noticesInNode(node, out) {
     ancestor = ancestor.parentElement || (ancestor.getRootNode && ancestor.getRootNode().host) || null;
   }
   if (typeof el.querySelectorAll !== "function" || out.length >= 12) return;
-  var matches;
-  try { matches = el.querySelectorAll(NOTICE_SELECTOR); } catch (e) { return; }
+  deepQueryNotices(el, out);
+}
+
+// Collect notice elements through open shadow roots. `root` is an Element or
+// ShadowRoot; noticeFromElement still applies visibility/size checks.
+function deepQueryNotices(root, out) {
+  if (!root || !out || out.length >= 12) return;
+  var matches = [];
+  try { matches = root.querySelectorAll(NOTICE_SELECTOR); } catch (e) { matches = []; }
   for (var i = 0; i < matches.length && out.length < 12; i++) {
     var one = noticeFromElement(matches[i]);
     if (one) out.push(one);
   }
+  var branch = null;
+  try { branch = root.shadowRoot || null; } catch (e) { branch = null; }
+  if (branch) deepQueryNotices(branch, out);
+  var descendants = [];
+  try { descendants = root.querySelectorAll("*"); } catch (e) { descendants = []; }
+  for (var j = 0; j < descendants.length && out.length < 12; j++) {
+    var shadow = null;
+    try { shadow = descendants[j].shadowRoot || null; } catch (e) { shadow = null; }
+    if (shadow) deepQueryNotices(shadow, out);
+  }
+}
+
+function observeShadowRoot(root, emit) {
+  if (!root || !emit || observedShadowRoots.has(root)) return;
+  observedShadowRoots.add(root);
+  var shadowObserver = new MutationObserver(function(mutations) {
+    if (!activeEmit) return;
+    mutationQueue.push.apply(mutationQueue, mutations);
+    flushObservationMutations(mutations, activeEmit);
+    if (!mutationFlushTimer) {
+      mutationFlushTimer = setTimeout(function() { flushMutations(activeEmit); }, MUTATION_FLUSH_DELAY);
+    }
+    discoverShadowRootsInMutations(mutations);
+  });
+  try {
+    shadowObserver.observe(root, MUTATION_OPTIONS);
+  } catch (e) {
+    return;
+  }
+  shadowObservers.push(shadowObserver);
+  discoverShadowRoots(root);
+}
+
+function discoverShadowRoots(node) {
+  if (!node) return;
+  var elements = [];
+  try {
+    if (node.nodeType === 1 && node.shadowRoot) observeShadowRoot(node.shadowRoot, activeEmit);
+    if (node.querySelectorAll) elements = node.querySelectorAll("*");
+  } catch (e) { elements = []; }
+  for (var i = 0; i < elements.length; i++) {
+    var shadow = null;
+    try { shadow = elements[i].shadowRoot || null; } catch (e) { shadow = null; }
+    if (shadow) observeShadowRoot(shadow, activeEmit);
+  }
+}
+
+function discoverShadowRootsInMutations(mutations) {
+  for (var i = 0; i < mutations.length; i++) {
+    var added = mutations[i].addedNodes || [];
+    for (var j = 0; j < added.length; j++) {
+      if (added[j] && added[j].nodeType === 1) discoverShadowRoots(added[j]);
+    }
+  }
+}
+
+// Shadow roots created after startTracking are only observable at attachShadow
+// time; closed roots are deliberately not reachable.
+function hookShadowRoots(emit) {
+  if (!shadowHookInstalled && window.Element && window.Element.prototype) {
+    originalAttachShadow = window.Element.prototype.attachShadow;
+    if (typeof originalAttachShadow === "function") {
+      window.Element.prototype.attachShadow = function() {
+        var root = originalAttachShadow.apply(this, arguments);
+        if (activeEmit) observeShadowRoot(root, activeEmit);
+        return root;
+      };
+      shadowHookInstalled = true;
+    }
+  }
+  discoverShadowRoots(document);
+}
+
+function emitNoticeOnce(notice, emit) {
+  if (!notice || typeof emit !== "function") return;
+  var now = Date.now();
+  var sig = (notice.target_id || notice.source) + "|" + notice.text;
+  var prev = noticeDedupe.get(sig) || 0;
+  if (now - prev < NOTICE_DEDUPE_MS) return;
+  noticeDedupe.set(sig, now);
+  emit("notice_appeared", notice);
+  if (noticeDedupe.size > 64) {
+    var cutoff = now - 5000;
+    noticeDedupe.forEach(function(at, key) { if (at < cutoff) noticeDedupe.delete(key); });
+    while (noticeDedupe.size > 64) noticeDedupe.delete(noticeDedupe.keys().next().value);
+  }
+}
+
+function noticeFromInvalidTarget(target) {
+  var el = asElement(target);
+  if (!el) return null;
+  var text = "";
+  try { text = String(el.validationMessage || "").trim(); } catch (e) { text = ""; }
+  if (!text) return null;
+  var identity = elementIdentity(el);
+  return { type: "notice", severity: "error", text: text.slice(0, 240), target_id: identity.target_id,
+    ancestor_ids: identity.ancestor_ids, source: "native_validation", reason: "invalid_event" };
+}
+
+function onInvalid(event, emit) {
+  var notice = noticeFromInvalidTarget(event && event.target);
+  if (notice) emitNoticeOnce(notice, emit);
 }
 
 function semanticClassChange(el) {
@@ -226,12 +353,15 @@ function flushObservationMutations(mutations, emit) {
   for (var mi = 0; mi < mutations.length; mi++) {
     var m = mutations[mi];
     var el = asElement(m.target);
-    if (!el) continue;
     if (m.type === "childList") {
       for (var ai = 0; ai < m.addedNodes.length; ai++) noticesInNode(m.addedNodes[ai], notices);
-    } else {
+    } else if (el) {
       noticesInNode(el, notices);
     }
+    // A ShadowRoot/Document is a valid mutation target but not an Element:
+    // notices above were still collected from added/edited nodes; there is
+    // no target identity to journal for the root itself.
+    if (!el) continue;
     // Notice and interaction-state semantics win over volatile suppression.
     // Only structural/text churn is ignored inside media/carousel regions.
     var volatile = isVolatileRegion(el);
@@ -270,17 +400,7 @@ function flushObservationMutations(mutations, emit) {
     overflow: mutations.length > changes.length && changes.length >= MAX_OBSERVATION_CHANGES });
   var now = Date.now();
   for (var ni = 0; ni < notices.length; ni++) {
-    var notice = notices[ni];
-    var sig = (notice.target_id || notice.source) + "|" + notice.text;
-    var prev = noticeDedupe.get(sig) || 0;
-    if (now - prev < NOTICE_DEDUPE_MS) continue;
-    noticeDedupe.set(sig, now);
-    emit("notice_appeared", notice);
-  }
-  if (noticeDedupe.size > 64) {
-    var cutoff = now - 5000;
-    noticeDedupe.forEach(function(at, key) { if (at < cutoff) noticeDedupe.delete(key); });
-    while (noticeDedupe.size > 64) noticeDedupe.delete(noticeDedupe.keys().next().value);
+    emitNoticeOnce(notices[ni], emit);
   }
 }
 
@@ -388,13 +508,11 @@ function bindObserver(emit) {
     }
   });
 
-  observer.observe(document.documentElement || document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["disabled", "class", "open", "checked", "selected", "aria-expanded", "aria-selected", "aria-disabled", "aria-checked", "aria-pressed", "aria-invalid", "aria-current", "aria-busy", "aria-hidden", "aria-live", "aria-label", "aria-labelledby", "aria-describedby", "aria-haspopup", "aria-controls", "aria-roledescription", "role", "hidden", "required", "value", "readonly", "href", "title", "alt", "placeholder", "type", "name", "src"]
-  });
+  // Observe the Document, not documentElement: the observer is installed at
+  // preload time, before the parser may have created <html>. A Document node
+  // is a valid MutationObserver target and keeps working across a late <html>
+  // creation; waiting for documentElement would silently drop early nodes.
+  observer.observe(document, MUTATION_OPTIONS);
 
   // Captcha/message scan runs on its own low-frequency timer to avoid
   // blocking the renderer with querySelectorAll during page load.
@@ -427,26 +545,54 @@ function hookJsErrors(emit) {
 // Public API
 // ============================================================
 
+// Preload starts while the parser is still running. SSR-rendered alerts, or
+// toasts inserted before DOMContentLoaded, produce no mutation we could see
+// (or were already visible before the observer existed), so do one bounded
+// scan of the finished initial DOM. emitNoticeOnce suppresses duplicates for
+// nodes the mutation path already reported.
+function scanInitialNotices(emit) {
+  if (activeEmit !== emit) return;
+  var found = [];
+  try { deepQueryNotices(document, found); } catch (e) { found = []; }
+  for (var i = 0; i < found.length; i++) emitNoticeOnce(found[i], emit);
+}
+
 function startTracking(callbacks) {
   callbacks = callbacks || {};
   function nullEmit() {}
   var emit = typeof callbacks.onEvent === "function" ? callbacks.onEvent : nullEmit;
   activeEmit = emit;
+  if (initialScanListener) {
+    document.removeEventListener("DOMContentLoaded", initialScanListener);
+    initialScanListener = null;
+  }
   bindObserver(emit);
+  hookShadowRoots(emit);
   if (!eventListeners) {
     eventListeners = {
       focusin: function(e) { onTrackedFocus(e, emit); },
       focusout: function(e) { onTrackedFocus(e, emit); },
       input: function(e) { onTrackedInput(e, emit); },
-      change: function(e) { onTrackedInput(e, emit); }
+      change: function(e) { onTrackedInput(e, emit); },
+      invalid: function(e) { onInvalid(e, emit); }
     };
     document.addEventListener("focusin", eventListeners.focusin, true);
     document.addEventListener("focusout", eventListeners.focusout, true);
     document.addEventListener("input", eventListeners.input, true);
     document.addEventListener("change", eventListeners.change, true);
+    document.addEventListener("invalid", eventListeners.invalid, true);
   }
   hookJsErrors(emit);
-  emit("observation_watcher_ready", { ready: true, coverage: "main-document" });
+  emit("observation_watcher_ready", { ready: true, coverage: "main-document-and-open-shadow-mutations; initial-visible-notices; native-validation-dialog; native-js-dialogs; beforeunload-block; all-frame-document-navigation" });
+  if (document.readyState === "loading") {
+    initialScanListener = function() {
+      initialScanListener = null;
+      scanInitialNotices(emit);
+    };
+    document.addEventListener("DOMContentLoaded", initialScanListener, { once: true });
+  } else {
+    scanInitialNotices(emit);
+  }
   return { ready: true };
 }
 
@@ -457,6 +603,9 @@ function flushTracking() {
   if (!observer || !activeEmit) return { ready: false, pending: 0 };
   var pending = [];
   try { pending = observer.takeRecords() || []; } catch (e) { pending = []; }
+  for (var i = 0; i < shadowObservers.length; i++) {
+    try { pending.push.apply(pending, shadowObservers[i].takeRecords() || []); } catch (e) {}
+  }
   if (pending.length) {
     mutationQueue.push.apply(mutationQueue, pending);
     flushObservationMutations(pending, activeEmit);
@@ -468,15 +617,25 @@ function flushTracking() {
 }
 
 function stopTracking() {
+  if (initialScanListener) {
+    document.removeEventListener("DOMContentLoaded", initialScanListener);
+    initialScanListener = null;
+  }
   if (observer) {
     observer.disconnect();
     observer = null;
   }
+  for (var si = 0; si < shadowObservers.length; si++) {
+    try { shadowObservers[si].disconnect(); } catch (e) {}
+  }
+  shadowObservers = [];
+  observedShadowRoots = new WeakSet();
   if (eventListeners) {
     document.removeEventListener("focusin", eventListeners.focusin, true);
     document.removeEventListener("focusout", eventListeners.focusout, true);
     document.removeEventListener("input", eventListeners.input, true);
     document.removeEventListener("change", eventListeners.change, true);
+    document.removeEventListener("invalid", eventListeners.invalid, true);
     eventListeners = null;
   }
   activeEmit = null;

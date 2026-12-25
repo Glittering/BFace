@@ -42,3 +42,103 @@ BFace 的观察层**已经**把错误 toast 记成了 `notice` 事件（`observa
 
 - 未修改任何源码，未提交代码。
 - 用户复现时的 MCP 调用回执没有留档（当时日志里无 ui.act 调用），上述结论由页面内复现 + 源码路径推出。
+
+## 第一版实现（工作区，尚未提交）
+
+`design.md` 是这一版的契约。实现范围：`page_observation` journal 作为唯一事实源；
+`get_tree` / `ui.get_tree` 带 `recent_notices`、`event_cursor`、`watcher_ready`；
+`ui.act` 等动作回执带 `event_cursor` + 本次派发后入账的 `notices`（游标是下界）；
+`ui.wait {condition:'notice', since?}`；`based_on` 动作前遇到未读 notice 拒绝；
+`context.errors` 保留并补上 cursor；原生 JS 对话框（alert/confirm/prompt）也入 journal。
+
+## 第二轮：从第一性原理审计生命周期（2026-12-25 21:14）
+
+用户要求：各种提示情景是否完全覆盖、给 agent 的通知接口生命周期/调用位置是否正确。
+
+### 发现并要修的缺陷
+
+1. **watcher 在 DOMContentLoaded+100ms 才启动**（`src/preload/bridge.cjs:295-305`）。
+   页面加载阶段、DOMContentLoaded 前就出现/消失的 toast/alert 永远看不到；SSR 直接渲染的
+   可见 alert 没有 DOM 变更，也不会产生事件。→ 启动即追踪（preload 时 document 已存在，
+   `observer.observe(document, …)` 在 loading 时也可用），并在 DOMContentLoaded 对当前可见的
+   提示做一次初始扫描（已有元素 + open shadow root），靠 `emitNoticeOnce` 去重。
+2. **beforeunload 静默拦截导航没有通知**（`page_manager.js:5570-5576`）。
+   manual/dismiss 策略下 `allowUnload` false → 不 preventDefault → 导航被静默取消，agent
+   只看到"点了没反应"。→ 未放行时把一条 warning notice 记入 journal；放行时不记（没有可见提示）。
+3. **unguarded 动作的 noticeFloorCursor 拍在 probe/inputGate 之前**（`page_manager.js:4543`）。
+   探针空闲窗口（1.5s）期间出现的提示会被算进这笔动作的回执，违反"只取本次派发之后入账"。
+   → 移到 `if (gate)` 之后、进入 dispatcher 之前（与 guarded 分支一致）。
+4. **`ui.wait {condition:'notice'}` 把"观察器没就绪/历史被截断"报成 `satisfied:false`**
+   （`ws_server.js:1404-1455`）。没有 watcher 时 journal 必然为空，false 是在断言"没出现"。
+   → 与 modal_appeared 同语义：从未有完整观察或请求区间被截断 → `satisfied:null,
+   observation_status:'unavailable'`；确实完整观察过且没出现才是 false。
+5. **子帧导航会冲掉主文档的 recent_notices**（`page_observation.cjs:190-199, 226-235`）。
+   广告/支付 iframe 每次导航 documentEpoch+1，recentNotices 过滤掉旧 epoch → 主页面刚弹的
+   错误提示从 `get_tree.observation.recent_notices` 消失。→ 增加 `mainFrameEpoch`（只有主帧
+   导航才递增；documentEpoch 仍按所有帧递增，保留既有保守失效语义和 OB-IPC-2 断言），
+   recentNotices 按 main_frame_epoch 过滤。
+6. **旧文档的迟到事件会被记到新 document epoch**。did-frame-navigate 已递增 epoch，但旧
+   renderer 在途的 notice/observation 事件随后到达，main 侧只能按 webContents 认，无法分辨，
+   会被当成新页面的提示。→ bridge 每个文档生成 `document_token`，所有 `ai:event` 顶层带上；
+   main 侧 ready 时记录 token，observation 事件 token 不匹配即丢弃；主帧导航后清空 token
+   直到新文档 ready。旧 bridge/旧测试无 token 时保持兼容（state.documentToken 初始 undefined）。
+7. **`class*=message` 被当成提示语义**（`watcher.cjs:151-158`），聊天页每条 `.message`
+   流式文本都会变成 notice_appeared（Doubao/客服/邮件站）。且 NOTICE_SELECTOR 不含
+   class*=alert / error-tip → 新增的 wrapper 子树里的表单校验提示会漏。→ 去掉泛化的
+   `message` 词；选择器补 `alert`、`error-tip`/`error_tip`/`errortip`/`errorTip`。
+
+### 判定为有意保留（不修）
+
+- guarded 动作遇到任何未读 notice（含 success/info toast）都要重新 get_tree：显式的
+  "先读后动"契约，宁可多一次读，不让 agent 在没看见提示的情况下继续点。
+- 子帧导航仍让基于旧树的 `based_on` 失效（document_replaced → 重新读树）：保守但安全；
+  只是 recent_notices 不再被它清空。
+- 相同文本 700ms 内去重、journal 上限/单批 32/每页 1000：有界性是硬约束。
+- 原生 beforeunload 的 CDP `javascriptDialogOpening` 在 Electron 45 里通常不会出现；
+  主路径是 will-prevent-unload，dialog 分支保留作防御。
+
+## 第二轮代码落地（2026-12-25 21:34）
+
+第一轮改动从未提交（HEAD=7af580f 只是 `.planning` 文档提交，reflog 无压缩摘要里那句
+commit 哈希）；本轮把两轮一起提交。以下每条对应上一节的缺陷编号：
+
+1. `src/preload/watcher.cjs`: `startTracking` 在 `document.readyState === 'loading'` 也
+   立即 `observer.observe(document, MUTATION_OPTIONS)`；`initialScanListener` 常驻
+   `DOMContentLoaded` 做一次 `scanInitialNotices(emit)`（含 open shadow root、700ms 去重），
+   `whenReady` 在 listener 之后/已 ready 时调用；`stopTracking` 移除 listener。
+   `src/preload/bridge.cjs:305` 起 `startWatchers()` 立即调用（不再等 DOMContentLoaded），
+   ready 仍等 watcher 完成。`watcher.cjs:151` 邻居语义删除 `message`，补 `alert`、
+   `error-tip` 等；`noticeFromElement` 的 severity hint 含 class/id（error/fail/denied 等
+   → error）。`window.__BF_NOTICE_COVERAGE__` 取共享 `OBSERVATION_COVERAGE`。
+2. `src/preload/bridge.cjs`: 每个文档 `const DOCUMENT_TOKEN = ...`（crypto.randomUUID 退
+   时间戳+随机）；`sendEvent` 每个 `ai:event` 顶层带 `document_token`。`src/main/page_manager.js`
+   `_observationState` 保存 `documentToken: undefined`（旧 bridge 兼容）、`watcherReady:false`；
+   did-frame-navigate 主帧清 token/ready，新 ready 事件 `state.documentToken = token`；
+   `ai:event` 的 watcher_ready/notice/observation 事件若 `state.documentToken` 与事件
+   `document_token` 不同则 return。token 不匹配的 ready（旧文档迟到）也被忽略。
+3. `src/main/page_manager.js` will-prevent-unload：`dialogPolicy.allowUnload({policy})` 为真
+   → `event.preventDefault()` 放行；否则 `_recordObservationNotice` 记 warning
+   source=beforeunload reason=beforeunload text=`Navigation was blocked by the page beforeunload handler`。
+4. `src/shared/page_observation.cjs`: `addNotice`/observation 事件同时记 `document_epoch`；
+   主帧导航（`main_frame !== false`）`state.mainFrameEpoch += 1`；`recentNotices` 只留
+   `main_frame_epoch === state.mainFrameEpoch` 的 notice；`appendDocumentReplacement` 带
+   `main_frame_epoch`；`getChanges` 返回 `cursor: state.eventCursor`；`noticesSince` 导出。
+5. `src/main/page_manager.js` executeAction：guarded floor 改在 `observationGuard`/probe
+   通过并 `touchTab` 后、进入 dispatcher 前；unguarded floor 在 `if (gate) return` 之后；
+   `_withInputViewRevealed` 仍只包 dispatcher；dispatch 失败 catch 仍用同一 floor 附回执。
+6. `src/main/ws_server.js` `ui.wait`：notice 分支保存 `last = await _flushObservationWatcher`
+   ，`noticeObserved` 只有 `last.ready === true && last.truncated !== true && !last.error`
+   才算有效；遇到这些异常或无 watcher 就返回 `satisfied:null, observation_status:'unavailable',
+   last_error: last.reason || last.error || 'watcher_not_ready', notices:[], event_cursor`。
+   `src/main/mcp_server.js` 的 browse_wait/browse_get_tree 结果原样透传 observation/notice。
+7. 测试：`tests/test_state_tracker.js` 增 ST-OBS-011..014（replace/epoch/severity）、
+   `tests/test_page_observation.js` 增 PO-032/033、`tests/test_page_manager.js` 增
+   OB-PM-10、OB-IPC-4/5、`tests/test_ws_handlers.js` 增 W-NOTICE-5/6/7、
+   `tests/test_pm_dialogs_module.js` 增 dialogNotice 导出/映射。
+   `tests/test_api_budget.js` 预算 17800→18300 并写明 2026-12-25 理由（新 API 契约）。
+
+验证证据：
+- `npx vitest run tests/test_state_tracker.js tests/test_page_observation.js tests/test_page_manager.js tests/test_ws_handlers.js` → 486 tests all pass；新增后专项 5 文件（含 pm_dialogs）中的修复测试 OB-IPC-4、ST-OBS-014、W-NOTICE-6 通过。
+- `npx vitest run tests/test_api_budget.js` → 14/14 pass。
+- 全量 `npx vitest run`（/tmp/bf-vitest-full-round2b.log）：164 passed files / 2832 passed tests；仅 `tests/test_system_shell.js` 的 S-5/S-6/S-7 在 165 文件并发下超时失败（expected false to be true / JSON parse of empty stdout），单独 `npx vitest run tests/test_system_shell.js` → 8/8 pass。该文件本轮未改，判定为全量并发下的环境 flake，不是回归。
+- `.planning/2026-12-25-bface-toast-visibility/design.md` 已补第二轮契约与覆盖边界。
