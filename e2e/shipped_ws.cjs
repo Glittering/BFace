@@ -238,9 +238,15 @@ async function main() {
   console.log('\n[S4] alert：自动确认并回报');
   {
     const tab = unwrap(await b.call('ui.new_tab', { url: `${HOST}/alert.html` })).tab;
-    await sleep(1200);
-    const tree = unwrap(await b.call('ui.get_tree', { tab, subset: 'interactive' }));
-    const id = findClickable(tree && tree.tree, '弹 alert');
+    let id = null;
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      const tree = unwrap(await b.call('ui.get_tree', { tab, subset: 'interactive' }).catch(() => null));
+      id = findClickable(tree && tree.tree, '弹 alert');
+      if (id) break;
+      await sleep(250);
+    }
+    check('S4 找到「弹 alert」按钮', !!id, 'no clickable after 8s');
     const r = unwrap(await b.call('ui.act', { tab, action: 'click', target: id }));
     check('S4 回执带 dialog.type=alert', r && r.dialog && r.dialog.type === 'alert', JSON.stringify(r && r.dialog));
     const st = unwrap(await b.call('ui.evaluate', { tab, js: "(() => document.getElementById('out').textContent)()" }));
