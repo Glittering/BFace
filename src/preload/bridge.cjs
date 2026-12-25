@@ -4,7 +4,7 @@
 // Requires local .cjs modules — the tab view MUST set sandbox:false
 // (see page_manager.newTab) since a sandboxed preload can only require
 // Electron's whitelist, not arbitrary local files.
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 const { extractTree, extractPageContext } = require("./extractor.cjs");
 const { executeAction } = require("./actions.cjs");
 const { startTracking, flushTracking } = require("./watcher.cjs");
@@ -14,6 +14,15 @@ const imeGuard = require("../shared/ime_guard.cjs");
 // 确认候选词时，会被它们当成"发送/提交/关闭"。在捕获阶段把组合态的这两个键吞掉，
 // 不改默认动作（输入法上屏/取消照常完成），页面其余键盘行为完全不变。
 try { imeGuard.installPageImeGuard(window); } catch (e) { /* 不影响桥本身 */ }
+
+// 页面不是窗口 chrome。网页里的 -webkit-app-region 是给 Electron 宿主的指令，
+// 但 BFace 的窗口拖拽区只属于标签栏，页面声明 drag 会让 Electron 把网页那块
+// 区域当成标题栏：点击被当成拖窗口，按钮永远收不到（NAS 顶栏 2026-12-25）。
+// 用 user origin 的 !important 覆盖所有来源的声明（含页面内联 !important），
+// 页面脚本没有更高的 cascade 位置可以夺回去。
+try {
+  webFrame.insertCSS("*{-webkit-app-region:no-drag !important}", { cssOrigin: "user" });
+} catch (e) { /* 不影响桥本身 */ }
 
 // 空白新标签页（about:blank）：BFace 标志 + 一句极简欢迎语，底色亮/暗跟随系统。
 // 只在没有被页面脚本写入内容、且仍是 about:blank 时注入，避免污染 window.open("") 的页面。

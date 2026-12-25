@@ -35,13 +35,18 @@ function loadBridge(opts = {}) {
   const exposed = {};
   const sends = [];
   const listeners = [];
+  const cssCalls = [];
   const ipcRenderer = {
     send(channel, payload) { sends.push({ channel, payload }); },
     invoke: async () => ({ found: false }),
     on(channel, fn) { listeners.push({ channel, fn }); },
   };
   const stubs = {
-    electron: { contextBridge: { exposeInMainWorld: (k, v) => { exposed[k] = v; } }, ipcRenderer },
+    electron: {
+      contextBridge: { exposeInMainWorld: (k, v) => { exposed[k] = v; } },
+      ipcRenderer,
+      webFrame: { insertCSS: (css, options) => { cssCalls.push({ css, options }); return 'k'; } },
+    },
     './extractor.cjs': { extractTree: () => ({ id: 'root', children: [] }), extractPageContext: () => ({}) },
     './actions.cjs': { executeAction: () => ({}) },
     './watcher.cjs': { startTracking: () => {} },
@@ -65,7 +70,7 @@ function loadBridge(opts = {}) {
     exports: {},
   };
   vm.runInNewContext(code, sandbox, { filename: BRIDGE });
-  return { exposed, sends, listeners };
+  return { exposed, sends, listeners, cssCalls };
 }
 
 describe('preload 暴露面白名单', () => {
@@ -118,6 +123,20 @@ describe('preload 暴露面白名单', () => {
     const site = loadBridge({ href: 'https://course.example.com/x' });
     expect(site.exposed.__ai_browser__, '站点页面不该被贴我们的标记').toBeUndefined();
   });
+
+  it('B8 每个页面都用 user origin 的 !important 把 -webkit-app-region 钉成 no-drag', () => {
+    // 网页不是窗口 chrome：页面里的 app-region:drag 会让 Electron 把网页那块区域
+    // 当成标题栏，点击被窗口拖拽吃掉（NAS 顶栏按钮 2026-12-25）。站点页和自家页
+    // 都要钉；cssOrigin:'user' 是唯一能压过页面内联 !important 的层。
+    for (const href of ['file:///app/src/renderer/download.html', 'https://www.baidu.com/']) {
+      const { cssCalls } = loadBridge({ href });
+      expect(cssCalls.length, href + ' 没注入 app-region 覆盖样式').toBe(1);
+      expect(cssCalls[0].css).toContain('-webkit-app-region');
+      expect(cssCalls[0].css).toContain('no-drag');
+      expect(cssCalls[0].css).toContain('!important');
+      expect(cssCalls[0].options).toEqual({ cssOrigin: 'user' });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -139,7 +158,11 @@ describe('ER-008 桥采集边界与 read_observation DTO', () => {
       on(channel, fn) { listeners.push({ channel, fn }); },
     };
     const stubs = {
-      electron: { contextBridge: { exposeInMainWorld: () => {} }, ipcRenderer },
+      electron: {
+        contextBridge: { exposeInMainWorld: () => {} },
+        ipcRenderer,
+        webFrame: { insertCSS: () => 'k' },
+      },
       './extractor.cjs': { extractTree, extractPageContext },
       './actions.cjs': { executeAction: () => ({}) },
       './watcher.cjs': { startTracking: () => {} },

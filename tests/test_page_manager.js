@@ -38,6 +38,7 @@ import pageObservation from '../src/shared/page_observation.cjs';
 import frameProbe from '../src/shared/frame_probe.cjs';
 // ER-010B：探针表达式要与生产同一份（§4 —— 探针只允许复用 findRefExpr 的解析器）。
 import { findRefExpr, probeRefExpr } from '../src/shared/find_ref.cjs';
+import { RELEASE_FOCUS_SCRIPT } from '../src/main/pm_transients.js';
 
 // 工厂必须是 **async**：非 async 的工厂会被 hoist 到 import 之前执行，那时
 // `node:events` 还没初始化，工厂里的 `class X extends EventEmitter` 会撞 TDZ
@@ -7860,5 +7861,98 @@ describe('首屏抓包 gate（PM-GATE）', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// 2026-12-25：PyPI 模型页 <select> 的原生 NSMenu 开着时切去笔记页，菜单留在窗口
+// 上吃掉了全部键入。修复：页面退到后面的那一刻归还它借的原生 UI——旧活动页在
+// _raiseView 里被隐藏时、被关掉的页在销毁前，各走一次 失焦→回焦（见 pm_transients.js）。
+describe('页面退后时归还原生临时 UI（PM-TRANSIENTS）', () => {
+  const spyRelease = (wc) => {
+    const calls = [];
+    wc.executeJavaScript = (code, userGesture) => {
+      calls.push({ code, userGesture, destroyedAtCall: wc.destroyed === true });
+      return Promise.resolve(false);
+    };
+    return calls;
+  };
+  const releases = (calls) => calls.filter((c) => c.code === RELEASE_FOCUS_SCRIPT);
+
+  it('PM-TRANSIENTS-1 切到另一页：只有刚退到后面的那一页收到归还脚本', () => {
+    const t1 = pm.newTab('https://one.example/');
+    const t2 = pm.newTab('https://two.example/', { show: false });
+    const t3 = pm.newTab('https://three.example/', { show: false });
+    const c1 = spyRelease(pm.tabs.get(t1).webContents);
+    const c2 = spyRelease(pm.tabs.get(t2).webContents);
+    const c3 = spyRelease(pm.tabs.get(t3).webContents);
+
+    pm.setActive(t2);
+
+    expect(releases(c1), '旧活动页退到后面必须归还原生 UI').toHaveLength(1);
+    expect(releases(c1)[0].destroyedAtCall).toBe(false);
+    expect(releases(c2), '新活动页正在人眼前，不该动它的焦点').toHaveLength(0);
+    expect(releases(c3), '一直隐藏的后台页没有可归还的可见 UI').toHaveLength(0);
+    expect(pm.tabs.get(t1).getVisible()).toBe(false);
+    expect(pm.tabs.get(t2).getVisible()).toBe(true);
+  });
+
+  it('PM-TRANSIENTS-2 连续切换：每次只归还上一次在眼前的页', () => {
+    const t1 = pm.newTab('https://one.example/');
+    const t2 = pm.newTab('https://two.example/', { show: false });
+    const t3 = pm.newTab('https://three.example/', { show: false });
+    const c1 = spyRelease(pm.tabs.get(t1).webContents);
+    const c2 = spyRelease(pm.tabs.get(t2).webContents);
+    const c3 = spyRelease(pm.tabs.get(t3).webContents);
+
+    pm.setActive(t2);
+    expect(releases(c1)).toHaveLength(1);
+    pm.setActive(t3);
+    expect(releases(c2), '第二跳只有 t2 从可见变隐藏').toHaveLength(1);
+    expect(releases(c1), 't1 早已隐藏，不能再打一遍').toHaveLength(1);
+    expect(releases(c3)).toHaveLength(0);
+  });
+
+  it('PM-TRANSIENTS-3 关掉活动页：归还脚本先发出，然后才销毁 webContents', () => {
+    const t1 = pm.newTab('https://one.example/');
+    pm.newTab('https://two.example/', { show: false });
+    const wc1 = pm.tabs.get(t1).webContents;
+    const c1 = spyRelease(wc1);
+
+    expect(pm.closeTab(t1)).toBe(true);
+
+    const r = releases(c1);
+    expect(r, '销毁 WebContents 不会替我们收起 NSMenu，必须销毁前先归还').toHaveLength(1);
+    expect(r[0].destroyedAtCall, '发出归还脚本时页还活着').toBe(false);
+    expect(wc1.destroyed).toBe(true);
+  });
+
+  it('PM-TRANSIENTS-4 关掉后台页同样归还（它可能弹着原生控件，只是被盖住了）', () => {
+    pm.newTab('https://one.example/');
+    const t2 = pm.newTab('https://two.example/', { show: false });
+    const wc2 = pm.tabs.get(t2).webContents;
+    const c2 = spyRelease(wc2);
+
+    expect(pm.closeTab(t2)).toBe(true);
+
+    expect(releases(c2)).toHaveLength(1);
+    expect(releases(c2)[0].destroyedAtCall).toBe(false);
+  });
+
+  it('PM-TRANSIENTS-5 agent 临时揭开后台页做输入时不归还（否则会把它正操作的控件关掉）', async () => {
+    pm.newTab('https://one.example/');
+    const t2 = pm.newTab('https://two.example/', { show: false });
+    const view2 = pm.tabs.get(t2);
+    const c2 = spyRelease(view2.webContents);
+    let visibleDuring = null;
+
+    const ret = await pm._withInputViewRevealed(t2, 'click', async () => {
+      visibleDuring = view2.getVisible();
+      return 'ok';
+    });
+
+    expect(ret).toBe('ok');
+    expect(visibleDuring, '动作执行时后台页被临时揭开').toBe(true);
+    expect(view2.getVisible(), '动作结束后回到隐藏').toBe(false);
+    expect(releases(c2), '临时揭开不是"页面退后"，不能借机收菜单').toHaveLength(0);
   });
 });

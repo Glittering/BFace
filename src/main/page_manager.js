@@ -25,6 +25,8 @@ import { dialogMethods } from './pm_dialogs.js';
 import { networkQueryMethods } from './pm_network_query.js';
 import { cdpInputMethods } from './pm_cdp_input.js';
 import { paintMethods } from './pm_paint.js';
+// 页面借走的窗口级临时 UI（原生下拉等）在页面消失时归还——见 pm_transients.js。
+import { releasePageTransients } from './pm_transients.js';
 // window.open("") + location 赋值模式的兼容垫片（主 world 源码，见文件头注释）
 import { pickOpenedTab, openedTabGraceMs } from '../shared/opened_tab.js';
 // 动作回执自带的"页面到底动没动"三态，以及 ref 过期诊断（两个纯函数模块）。
@@ -6158,6 +6160,9 @@ class PageManager {
     // 黑匣子：摘视图 + 销毁 webContents 是另一处"主进程动原生对象"的地方。
     const flight = flightBegin('native:closeTab', { tab: tabId });
     try {
+      // 关掉的页可能正弹着原生控件（NSMenu 盖在窗口上、吃全应用键盘）：先让
+      // 焦点元素失焦把它收掉，再摘视图销毁——销毁 WebContents 不会替我们收菜单。
+      releasePageTransients(view);
       detach(this.window, view);
       if (view.webContents && !view.webContents.isDestroyed()) {
         // ER-010B：这里**绝不**直连 debugger.detach() —— 那会绕开 entry 的
@@ -6375,6 +6380,9 @@ class PageManager {
       this._applyFrameRadius(tabView, active ? this._frameRadius : 0);
       try {
         const visible = typeof tabView.getVisible === 'function' ? tabView.getVisible() : undefined;
+        // 正在退到后面的那一页：把它的原生控件（下拉菜单/选择器）收掉。原生控件
+        // 是窗口级的，隐藏 WebContentsView 不会带着它一起消失（见 pm_transients.js）。
+        if (!active && visible === true) releasePageTransients(tabView);
         if (typeof tabView.setVisible === 'function' && visible !== active) tabView.setVisible(active);
       } catch (_) { /* 视图正在销毁 */ }
     }
