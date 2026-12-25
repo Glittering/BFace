@@ -45,8 +45,8 @@
 5. 全量相关测试 + 在真实 PyPI/NAS 页验收（用户实例或副本 profile）。
 6. git commit + 报告。
 
-## 状态（2026-12-25 14:20）
+## 状态（2026-12-25 18:17，完成）
 - [x] 1 落盘；[x] 2 复现（F4/F6 见 findings.md）；[x] 3 Electron/Chromium 源码定位；[x] 4 修复实现（H1 preload 注入 user-origin `*{-webkit-app-region:no-drag!important}`；H2 `pm_transients.releasePageTransients` 挂 `_raiseView`/`closeTab`）+ 单测；[x] 5 全套 vitest 165 files/2811 passed + 隐藏 dev 实例 live 校验（computed 全 no-drag、切页 blur→focus 事件序列）。
-- [ ] 5 的 OS 级终验：真实系统点击 NAS header 按钮、真实 NSMenu 打开后切 tab 菜单窗口消失 —— 等用户不占用桌面时补做。
-- [ ] 6 commit（包含 findings/planning 与代码）。
+- [x] 5 的 OS 级终验（18:16，F10）：真实系统点击 drag2 header #b1 → `CLICKED-b1`/`clicks: 1`；真实点击 select 打开 layer-101 弹层窗口 6324 → 宿主 `ui.set_active_tab` 后窗口消失、`:open`=false、旧页 blur→focus、无 change。用 fixture（与旧版复现同页同点）；真实 NAS/PyPI 页无登录态未测。
+- [x] 6 commit：代码 `8400103`，复核 `0a08273`，F10/状态收尾见本目录下一次 docs commit。
 - 顺手记录：页面 app-region 在 BFace 内容页统一失效（这是架构决定，不再按站点处理）。

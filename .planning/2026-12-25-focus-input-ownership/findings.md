@@ -130,3 +130,23 @@ BFace(pid 18912, bundle com.glittering.ai-browser, 显示名 双面)：main wind
 - H2 的 blur 会关闭 `<select>` 未提交的高亮并以当前高亮项提交，这是 Chromium 弹出菜单正常失焦行为；blur/focus 处理器被调用与真实浏览器失焦语义一致。
 - 不再加：规范层面的"每 tab 独立窗口焦点所有权"要改 Electron/Chromium，收益/风险不成立；不引入页面内事件总线或全局 focus 管理器（过度设计）。
 - closeTab 上会多做一次无意义的 refocus（页面将销毁）——不为它加参数分支，保持单一流程。
+
+## F10 · OS 级终验（18:16，用户说"试一下"后补做）—— 两项都通过
+
+环境：仓库 HEAD `0a08273` 的源码，9351 dev 实例（Electron pid 82505，独立 profile `/tmp/bf-repro/profile`），fixture server 9352；隐藏启动后 `ui.window {visible:true,focus:true}`。`ui.window_bounds`：window (95,33,1280,800)，tab page view (8,94,1264,698)。真实输入走 `/tmp/bf-repro/drive`（CGEvent `.cghidEventTap` + `.hidSystemState`；click 前校验前台 pid 与命中点顶层窗口 pid）。
+
+**H1 真实系统点击（对照：旧代码同页同点点击被吞，见 F4）**
+- 激活 drag2 tab；`#b1` 页面 rect x=959.57..978.42、y=11..37 → 屏幕点 (1072,151)。
+- `drive click 1072 151 1 82505` → `clicked 1072.0 151.0 x1`。
+- 页面回读 `{title:"CLICKED-b1", count:"clicks: 1", h:"CLICKED b1", active:"b1", hasFocus:true}`，窗口标题变 `CLICKED-b1 — BFace`。真实鼠标点击穿过 header 按钮并送达 click 处理器。
+
+**H2 真实 NSMenu → 宿主切 tab → 弹层消失**
+- 激活 select tab（select 中心换算屏幕点 (313,250)），`drive click 313 250 1 82505`。
+- 打开后 CGWindowList 多出 `id 6324, layer 101, owner pid 82505 Electron, bounds (46,153,510,290)`；页面回读 select `:open`=true、activeElement=SELECT#token_scope、events `[s-focus, focusin]`。
+- 不动鼠标键盘，直接 WS `ui.set_active_tab {tab:2}` → ok，等 800ms：
+  - CGWindowList 中 6324 消失，只剩主窗 6317（标题已变 `CLICKED-b1 — BFace`），无 layer 101 弹层。
+  - 旧 tab 回读：`open:false`，events `[s-focus, focusin, s-blur, focusout, s-focus, focusin]`，activeElement=SELECT#token_scope，hasFocus=true（focus emulation 仍在），visibility=visible，change 事件 0 次，value 仍 `Select scope...`。
+- 说明弹层是被 `_raiseView` 的 blur 归还焦点关闭的（Chromium 路径 `HTMLSelectElement::DispatchBlurEvent → MenuListSelectType::DidBlur → HidePopup`），不是鼠标关菜单。
+- 没测真实 NAS/PyPI 页：无可用登录会话（F8 已记录）；OS 级用的是同一 header/select fixture，与旧代码复现同页同点，足以闭环。
+
+清理：`ui.quit` 关掉 9351 dev 实例（pid 82505，端口已释放）；`drive front 3504` 把前台还给原 DeepSeek Harness；生产 BFace pid 18912 未动；9352 fixture server 保持运行（测试前已在）。
