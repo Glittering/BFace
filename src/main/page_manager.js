@@ -827,16 +827,25 @@ class PageManager {
       const tab = eventFromTab({ senderTab: self._tabIdForContents(_event.sender) });
       if (tab === null || !payload || typeof payload.event !== 'string') return;
       const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
+      const documentToken = typeof payload.document_token === 'string' && payload.document_token
+        ? payload.document_token.slice(0, 120) : null;
       const state = self._observationState(tab, self._getView(tab), true);
 
       if (payload.event === 'observation_watcher_ready') {
+        state.documentToken = documentToken;
         pageObservation.setWatcherReady(state, data.ready === true);
         self._broadcast('observation_ready', {
-          tab, ready: state.watcherReady, coverage: 'main-document-mutations; all-frame-document-navigation',
+          tab, ready: state.watcherReady, coverage: pageObservation.OBSERVATION_COVERAGE,
           document_epoch: state.documentEpoch,
         });
         return;
       }
+
+      // A renderer event can still be in flight when main has already observed
+      // the next document's navigation. documentToken is undefined for legacy
+      // bridges (no stamping) and null after a main-frame navigation; drop
+      // anything whose token does not match the document we know about.
+      if (state.documentToken !== undefined && documentToken !== state.documentToken) return;
 
       if (payload.event === 'observation_change') {
         const recorded = [];
@@ -861,11 +870,7 @@ class PageManager {
       }
 
       if (payload.event === 'notice_appeared') {
-        const entry = pageObservation.appendChange(state, { ...data, type: 'notice' });
-        if (entry) self._broadcast('notice_appeared', {
-          ...entry, tab, next_cursor: state.eventCursor,
-          document_epoch: state.documentEpoch, semantic_revision: state.semanticRevision,
-        });
+        self._recordObservationNotice(tab, data);
         return;
       }
 
@@ -935,7 +940,7 @@ class PageManager {
     const state = this._observationState(tabId, view, true);
     if (!state) return res;
     res.observation = pageObservation.registerObservation(state, res.tree, {
-      coverage: 'main-document-mutations; all-frame-document-navigation',
+      coverage: pageObservation.OBSERVATION_COVERAGE,
       projection: options.projection || 'full',
     });
     return res;
@@ -951,7 +956,40 @@ class PageManager {
     return {
       ...result,
       watcher_ready: !!state.watcherReady,
-      coverage: 'main-document-mutations; all-frame-document-navigation',
+      coverage: pageObservation.OBSERVATION_COVERAGE,
+    };
+  }
+
+  // 提示进入 journal 的**唯一** main 侧入口：renderer 的 notice_appeared 与
+  // pm_dialogs 的原生对话框都用它，保证广播形状与游标分配一致。
+  _recordObservationNotice(tabId, notice) {
+    const state = this._observationState(tabId, this._getView(tabId), true);
+    if (!state) return null;
+    const entry = pageObservation.appendChange(state, { ...notice, type: 'notice' });
+    if (!entry) return null;
+    this._broadcast('notice_appeared', {
+      ...entry, tab: tabId, next_cursor: state.eventCursor,
+      document_epoch: state.documentEpoch, semantic_revision: state.semanticRevision,
+    });
+    return entry;
+  }
+
+  _observationCursor(tabId) {
+    const state = this._observationState(tabId, this._getView(tabId), true);
+    return state ? state.eventCursor : null;
+  }
+
+  // 动作回执快照：只取本次动作派发之后入账的 notice。游标是下界而不是
+  // 时间戳——动作跨过 probe 的空闲窗口时，时间戳会把动作前就有的提示算进来。
+  async _attachActionNotices(result, tabId, sinceCursor) {
+    if (!result || !Number.isSafeInteger(sinceCursor)) return result;
+    try { await this._flushObservationWatcher(tabId); } catch (_) { /* 回执不能因 flush 失败而丢 */ }
+    const state = this._observationState(tabId, this._getView(tabId), false);
+    if (!state) return result;
+    return {
+      ...result,
+      event_cursor: state.eventCursor,
+      notices: pageObservation.noticesSince(state, sinceCursor).slice(-pageObservation.CHANGE_LIMIT),
     };
   }
 
@@ -4466,6 +4504,7 @@ class PageManager {
     const basedOn = params && params.based_on;
     const guarded = basedOn !== undefined && basedOn !== null;
     let observationCheck = null;
+    let noticeFloorCursor = null;
 
     const runObservationGuard = async () => {
       if (typeof basedOn !== 'string' || !basedOn) {
@@ -4562,10 +4601,16 @@ class PageManager {
       // or the input gate; it is immediately before entering the action dispatcher.
       observationCheck = await runObservationGuard();
       if (!observationCheck.allowed) return rejectStaleObservation(observationCheck);
+      noticeFloorCursor = this._observationCursor(tid);
       this.touchTab(tid);
       const draftEffect = tabGroup.draftEffect(action);
       if (draftEffect) this._setDraft(tid, draftEffect === 'mark');
       this._spendStartupPrivilege();
+    } else {
+      // The receipt must contain only notices caused after dispatch, not
+      // notices that appeared while the probe/idle window or input gate was
+      // waiting. Take the floor here, immediately before the dispatcher.
+      noticeFloorCursor = this._observationCursor(tid);
     }
 
     try {
@@ -4591,11 +4636,12 @@ class PageManager {
         const w = await this._wrapperHint(tid, target).catch(() => null);
         if (w) out = { ...out, wrapper: w, effect_hint: wrapperHintText(w) };
       }
+      out = await this._attachActionNotices(out, tid, noticeFloorCursor);
       return addObservationCheck(out);
     } catch (e) {
       if (e && e.__deadline) {
         const dlg = await this.recoverBlockedTab(tid).catch(() => null);
-        return addObservationCheck(this._annotateActResult({
+        const failed = this._annotateActResult({
           success: false,
           error: dlg
             ? `blocked by a browser-level JS dialog (${dlg.type}) — it is a native sheet, not page DOM, and the page is frozen while it is open. It has been ${dlg.accept ? 'accepted' : 'dismissed'} automatically; re-read the tree before retrying.`
@@ -4604,7 +4650,8 @@ class PageManager {
           deadline_ms: ms,
           action,
           ...(dlg ? { dialog: dlg, retry: 'verify_first' } : {}),
-        }, action, target, tid));
+        }, action, target, tid);
+        return addObservationCheck(await this._attachActionNotices(failed, tid, noticeFloorCursor));
       }
       throw e;
     }
@@ -5538,7 +5585,21 @@ class PageManager {
     // 策略和 CDP 那条路共用一套（shared/dialog_policy.cjs）：默认放行。
     view.webContents.on('will-prevent-unload', (e) => {
       const policy = this.dialogPolicy || dialogPolicy.policyFromEnv();
-      if (dialogPolicy.allowUnload({ policy })) e.preventDefault();
+      if (dialogPolicy.allowUnload({ policy })) {
+        e.preventDefault();
+      } else {
+        // Silent block under manual/dismiss: the renderer shows a prompt the
+        // agent cannot see and the navigation simply does not happen. Leave a
+        // journal notice so a get_tree / action receipt reports why.
+        try {
+          this._recordObservationNotice(tabId, {
+            severity: 'warning',
+            source: 'beforeunload',
+            reason: 'beforeunload',
+            text: 'Navigation was blocked by the page beforeunload handler',
+          });
+        } catch (_) { /* recording must never break navigation control */ }
+      }
     });
 
     // 页面与地址栏处于不同的 WebContentsView：点击页面不会让地址栏 renderer
@@ -5582,8 +5643,14 @@ class PageManager {
         : (isMainFrame ? 'main' : undefined);
       const replaced = pageObservation.appendDocumentReplacement(observation, {
         frame_id: frameId, url: String(navUrl || ''), reason: 'frame_navigation',
+        main_frame: !!isMainFrame,
       });
-      if (isMainFrame) pageObservation.setWatcherReady(observation, false);
+      if (isMainFrame) {
+        pageObservation.setWatcherReady(observation, false);
+        // Events from the old document may still be in flight; refuse them
+        // until the new document's watcher announces its token.
+        observation.documentToken = null;
+      }
       if (replaced) self._broadcast('observation_change', {
         tab: tabId, events: [replaced], next_cursor: observation.eventCursor,
         document_epoch: observation.documentEpoch, semantic_revision: observation.semanticRevision,

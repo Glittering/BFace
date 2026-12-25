@@ -10,6 +10,8 @@ const {
   appendDocumentReplacement,
   setWatcherReady,
   getChanges,
+  recentNotices,
+  noticesSince,
   registerObservation,
   checkAction,
   semanticHash,
@@ -307,5 +309,58 @@ describe('observation tokens and conditional actions', () => {
     expect(s.observations.size).toBe(OBSERVATION_LIMIT);
     expect(checkAction(s, { observationId: first.id, tabId: 7, webContents: s.webContents, action: 'click', target: 'e:continue' }))
       .toMatchObject({ status: 'stale', allowed: false, reason: 'unknown_observation' });
+  });
+
+  it('PO-030: recent_notices excludes old epochs and keeps the most severe notices first', () => {
+    const s = readyState();
+    appendChange(s, { type: 'notice', severity: 'info', text: 'old epoch noise' });
+    appendDocumentReplacement(s, { url: 'https://example.test/next' });
+    for (let i = 0; i < 12; i++) appendChange(s, { type: 'notice', severity: 'info', text: `toast noise ${i}` });
+    appendChange(s, { type: 'notice', severity: 'warning', text: 'Please confirm' });
+    appendChange(s, { type: 'notice', severity: 'error', text: 'Payment failed' });
+    const o = registerObservation(s, tree(), {});
+    expect(o.recent_notices).toHaveLength(10);
+    expect(o.recent_notices.at(-1)).toMatchObject({ severity: 'error', text: 'Payment failed' });
+    expect(o.recent_notices.at(-2)).toMatchObject({ severity: 'warning', text: 'Please confirm' });
+    expect(o.recent_notices.some((n) => n.text === 'old epoch noise')).toBe(false);
+    expect(recentNotices(s)).toEqual(o.recent_notices);
+  });
+
+  it('PO-031: noticesSince and getChanges.cursor let a caller separate old from new notices', () => {
+    const s = readyState();
+    appendChange(s, { type: 'notice', severity: 'info', text: 'before the action' });
+    const floor = s.eventCursor;
+    appendChange(s, { type: 'notice', severity: 'error', text: 'after dispatch' });
+    expect(noticesSince(s, floor).map((n) => n.text)).toEqual(['after dispatch']);
+    const changes = getChanges(s, floor);
+    expect(changes.cursor).toBe(s.eventCursor);
+    expect(changes.events.map((e) => e.text)).toEqual(['after dispatch']);
+  });
+
+  it('PO-032: subframe navigation does not erase the main document recent notices', () => {
+    const s = readyState();
+    appendChange(s, { type: 'notice', severity: 'error', text: 'Please fill the quantity' });
+    const o = registerObservation(s, tree(), {});
+    appendDocumentReplacement(s, { frame_id: '8:9', url: 'https://pay.example/frame', main_frame: false });
+    expect(s.documentEpoch).toBe(3);
+    expect(s.mainFrameEpoch).toBe(2);
+    expect(recentNotices(s).map((n) => n.text)).toEqual(['Please fill the quantity']);
+    // Conservative token invalidation still applies to any subframe navigation.
+    expect(checkAction(s, { observationId: o.id, tabId: 7, webContents: s.webContents, action: 'click', target: 'e:continue' }))
+      .toMatchObject({ status: 'stale', allowed: false, reason: 'document_replaced' });
+    appendChange(s, { type: 'notice', severity: 'warning', text: 'Shipping changed' });
+    const twice = registerObservation(s, tree(), {});
+    expect(twice.recent_notices.map((n) => n.text)).toEqual(['Please fill the quantity', 'Shipping changed']);
+  });
+
+  it('PO-033: main-frame navigation drops pre-navigation notices but keeps them in the journal', () => {
+    const s = readyState();
+    appendChange(s, { type: 'notice', severity: 'error', text: 'old page failure' });
+    appendDocumentReplacement(s, { url: 'https://example.test/next', main_frame: true });
+    expect(s.mainFrameEpoch).toBe(3);
+    expect(recentNotices(s)).toEqual([]);
+    expect(noticesSince(s, 0).map((n) => n.text)).toEqual(['old page failure']);
+    appendChange(s, { type: 'notice', severity: 'info', text: 'new page notice' });
+    expect(recentNotices(s).map((n) => n.text)).toEqual(['new page notice']);
   });
 });

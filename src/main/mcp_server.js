@@ -302,6 +302,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         target: args.target,
         text: args.text,
         timeout_ms: args.timeout_ms,
+        since: args.since,
         tab: args.tab
       }, { timeoutMs: timeoutForTool('browse_wait', args) });
       return { content: [{ type: 'text', text: JSON.stringify(result) }] };

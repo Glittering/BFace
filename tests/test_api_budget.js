@@ -60,8 +60,12 @@ const ROOT = join(HERE, '..');
 //      + browse_shell（756 B）：用户要的本机 shell 单一通用原语，复用 OS shell，
 //      不内建桌面动作、不做插件系统。按规则说明涨价理由：有意的新能力面，
 //      不是文案回退；没有挖其他工具语义来换数字。
+//   2026-12-25 实测 18,221 B / 上限设 18,300 / 18 个工具
+//      + 提示通知生命周期：browse_get_tree 的 journal 游标说明、browse_act 回执
+//      的 notices/event_cursor、browse_wait condition=notice + since。跨 3 秒 toast
+//      窗口的接单依赖这几个入口被 agent 发现；涨的是新能力契约，不是文案回退。
 const BUDGET = {
-  totalBytes: 17_800,
+  totalBytes: 18_300,
   maxToolBytes: 4_200,
   maxTopLevelParams: 14,
   maxTools: 18,

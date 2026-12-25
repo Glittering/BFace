@@ -246,4 +246,112 @@ describe('watcher.cjs — observation journal signals', () => {
     await sleep(30);
     expect(emitted('notice_appeared').some((ev) => ev.data.text === 'Playback failed')).toBe(true);
   });
+
+  it('ST-OBS-008: an open shadow root attached after startTracking reports notices', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await sleep(10);
+    const root = host.attachShadow({ mode: 'open' });
+    await sleep(10);
+    const toast = document.createElement('div');
+    toast.setAttribute('role', 'alert');
+    toast.textContent = 'Shadow payment failed';
+    toast.getBoundingClientRect = () => ({ left: 5, top: 5, right: 205, bottom: 35, width: 200, height: 30 });
+    root.appendChild(toast);
+    await sleep(40);
+    expect(emitted('notice_appeared').some((ev) => ev.data.text === 'Shadow payment failed' && ev.data.source === 'aria_live')).toBe(true);
+  });
+
+  it('ST-OBS-009: a pre-existing open shadow root is observed after startTracking restarts', async () => {
+    stopTracking();
+    events = [];
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    document.body.appendChild(host);
+    startTracking({ onEvent: (event, data) => events.push({ event, data }) });
+    await sleep(20);
+    events = [];
+    const toast = document.createElement('div');
+    toast.setAttribute('role', 'status');
+    toast.textContent = 'Existing host notice';
+    toast.getBoundingClientRect = () => ({ left: 5, top: 5, right: 205, bottom: 35, width: 200, height: 30 });
+    root.appendChild(toast);
+    await sleep(40);
+    expect(emitted('notice_appeared').some((ev) => ev.data.text === 'Existing host notice' && ev.data.source === 'aria_live')).toBe(true);
+  });
+
+  it('ST-OBS-010: a native validation message is reported as a notice event', async () => {
+    const input = document.createElement('input');
+    input.setAttribute('data-ai-id', 'e:price');
+    document.body.appendChild(input);
+    await sleep(20);
+    events = [];
+    input.setCustomValidity('请输入单价');
+    expect(input.checkValidity()).toBe(false);
+    await sleep(10);
+    expect(emitted('notice_appeared').some((ev) => ev.data.source === 'native_validation'
+      && ev.data.severity === 'error' && ev.data.text === '请输入单价' && ev.data.target_id === 'e:price')).toBe(true);
+  });
+});
+
+describe('watcher.cjs — notice lifecycle from the first paint', () => {
+  function visible(el, text) {
+    el.textContent = text;
+    el.getBoundingClientRect = () => ({ left: 5, top: 5, right: 205, bottom: 35, width: 200, height: 30 });
+    return el;
+  }
+
+  it('ST-OBS-011: an already-visible alert when tracking starts is captured by the initial scan', () => {
+    stopTracking();
+    events = [];
+    document.body.innerHTML = '';
+    const alert = visible(document.createElement('div'), 'SSR already visible failure');
+    alert.setAttribute('role', 'alert');
+    document.body.appendChild(alert);
+    startTracking({ onEvent: (event, data) => events.push({ event, data }) });
+    expect(emitted('notice_appeared').some((ev) => ev.data.text === 'SSR already visible failure'
+      && ev.data.source === 'aria_live' && ev.data.severity === 'error')).toBe(true);
+  });
+
+  it('ST-OBS-012: a notice present before DOMContentLoaded is captured when the event fires', () => {
+    stopTracking();
+    events = [];
+    document.body.innerHTML = '';
+    const alert = visible(document.createElement('div'), 'Rendered during parse');
+    alert.setAttribute('role', 'alert');
+    document.body.appendChild(alert);
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' });
+    try {
+      startTracking({ onEvent: (event, data) => events.push({ event, data }) });
+      expect(emitted('notice_appeared')).toHaveLength(0);
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(emitted('notice_appeared').some((ev) => ev.data.text === 'Rendered during parse')).toBe(true);
+    } finally {
+      delete document.readyState;
+    }
+  });
+
+  it('ST-OBS-013: plain .message content is not a notice contract', async () => {
+    document.body.innerHTML = '';
+    events = [];
+    const msg = visible(document.createElement('div'), 'chat message chunk');
+    msg.className = 'message';
+    document.body.appendChild(msg);
+    await sleep(50);
+    expect(emitted('notice_appeared').some((ev) => ev.data.text === 'chat message chunk')).toBe(false);
+  });
+
+  it('ST-OBS-014: a nested .error-tip inside an added wrapper is reported', async () => {
+    document.body.innerHTML = '';
+    events = [];
+    const wrapper = document.createElement('div');
+    wrapper.className = 'form-row';
+    const tip = visible(document.createElement('div'), '请填写板子数量');
+    tip.className = 'error-tip';
+    wrapper.appendChild(tip);
+    document.body.appendChild(wrapper);
+    await sleep(50);
+    expect(emitted('notice_appeared').some((ev) => ev.data.text === '请填写板子数量'
+      && ev.data.severity === 'error')).toBe(true);
+  });
 });

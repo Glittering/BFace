@@ -96,9 +96,20 @@ try {
 var testFaults = null;
 try { testFaults = require("../shared/test_faults.cjs"); } catch (e) { testFaults = null; }
 
+// One token per document. The renderer and main process can disagree about
+// "which document" during a navigation (events from the old document may still
+// be in flight while main has already advanced its epoch); the token lets main
+// drop stale events instead of attributing them to the new page.
+var DOCUMENT_TOKEN = (function() {
+  try {
+    if (typeof crypto !== "undefined" && crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch (e) { /* fall through */ }
+  return "doc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+})();
+
 // Watch event → push to main via IPC
 function sendEvent(event, data) {
-  ipcRenderer.send("ai:event", { event: event, data: data || {} });
+  ipcRenderer.send("ai:event", { event: event, data: data || {}, document_token: DOCUMENT_TOKEN });
 }
 
 // ============================================================
@@ -289,20 +300,18 @@ ipcRenderer.on("ai:observation_flush", function(_event, params) {
   });
 });
 
-// Start after DOMContentLoaded rather than waiting for `load` (which can be
-// held open by long-lived resources). The observer is lightweight; legacy
-// captcha/message scans retain their existing 1s/5s cadence.
+// Start now, not after DOMContentLoaded: the observer must see early nodes,
+// and Node#observe(document) is valid while the parser is still running.
+// watcher.cjs performs one bounded scan at DOMContentLoaded for already
+// rendered notices that produced no mutation. `load` is never a dependency
+// (long-lived resources can hold it open indefinitely).
 var watchersStarted = false;
 function startWatchers() {
   if (watchersStarted) return;
   watchersStarted = true;
   startTracking({ onEvent: sendEvent });
 }
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", function() { setTimeout(startWatchers, 100); }, { once: true });
-} else {
-  setTimeout(startWatchers, 100);
-}
+startWatchers();
 
 // BFace in-page agent controls. Mounted only on providers with an agent reply
 // protocol (currently Doubao's /chat/ pages); every action goes through the
