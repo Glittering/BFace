@@ -5,10 +5,13 @@
 // 这里只负责三件必须由调用方进程做得对的事：超时后杀掉整棵进程树、限制回传
 // 大小、如实返回退出码。它不解析或判断命令是否“安全”——那是用户的授权决定，
 // 不是字符串分析能回答的。
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { TextDecoder } from 'node:util';
+// WHATWG TextDecoder lacks legacy Windows OEM pages (CP437/850/…); iconv-lite covers them all.
+import iconv from 'iconv-lite';
 import {
   DEFAULT_SHELL_TIMEOUT_MS,
   MAX_SHELL_TIMEOUT_MS,
@@ -26,6 +29,122 @@ export {
 const KILL_GRACE_MS = 500;
 const EXIT_DRAIN_MS = 100;
 const FORCE_SETTLE_MS = 300;
+const UTF8_STRICT = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+let windowsConsoleCodePageCache;
+
+/**
+ * Decode one shell stream's bytes into JS text.
+ *
+ * Windows pipes have no encoding metadata. cmd builtins and many native tools
+ * write the active console output code page (CP936 on Chinese Windows), while
+ * Node and modern CLIs write UTF-8. The host must not assume either one.
+ *
+ * JSON/tool text is Unicode, so decode at this boundary:
+ *   1. strict UTF-8 for the whole stream (fast path, preserves BOM and exact bytes);
+ *   2. per line, strict UTF-8 again — one legacy line must not poison the rest;
+ *   3. only a line that is not valid UTF-8 falls back to the Windows code page.
+ *
+ * Only the Windows caller passes a code page; POSIX output stays on its old
+ * UTF-8 path. A truncated UTF-8 stream may end inside the last multibyte
+ * character: if dropping that incomplete tail makes the line valid UTF-8, do
+ * that instead of letting the legacy fallback turn the whole tail into mojibake.
+ */
+export function decodeShellOutput(buffer, { codePage = 0, truncated = false } = {}) {
+  const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || '');
+  if (!buf.length) return '';
+
+  const cp = Number(codePage);
+  let legacy = null;
+  if (Number.isInteger(cp) && cp > 0 && cp !== 65001) {
+    const label = cp === 54936 ? 'gb18030' : 'cp' + cp;
+    if (iconv.encodingExists(label)) legacy = label;
+  }
+  if (!legacy) return buf.toString('utf8');
+
+  const whole = decodeUtf8Strict(buf);
+  if (whole !== null) return whole;
+
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < buf.length; i += 1) {
+    if (buf[i] === 0x0a) {
+      parts.push(buf.subarray(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < buf.length) parts.push(buf.subarray(start));
+
+  let out = '';
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    let text = decodeUtf8Strict(part);
+    if (text === null && truncated && i === parts.length - 1) {
+      const trimmed = trimIncompleteUtf8Tail(part);
+      if (trimmed.length !== part.length) text = decodeUtf8Strict(trimmed);
+    }
+    out += text === null ? iconv.decode(part, legacy) : text;
+  }
+  return out;
+}
+
+function decodeUtf8Strict(buf) {
+  try {
+    return UTF8_STRICT.decode(buf);
+  } catch (_) {
+    return null;
+  }
+}
+
+function trimIncompleteUtf8Tail(buf) {
+  const lookback = Math.min(buf.length, 4);
+  for (let back = 1; back <= lookback; back += 1) {
+    const byte = buf[buf.length - back];
+    if ((byte & 0xc0) === 0x80) continue;
+    if (byte < 0xc0 || byte > 0xf4) return buf;
+    const need = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : 2;
+    return need > back ? buf.subarray(0, buf.length - back) : buf;
+  }
+  return buf;
+}
+
+/** Parse chcp's output, e.g. "Active code page: 936" / "活动代码页: 936". */
+export function parseConsoleCodePage(output) {
+  const matches = String(output || '').match(/\d{3,5}/g);
+  if (!matches) return 0;
+  const parsed = Number(matches[matches.length - 1]);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65001 ? parsed : 0;
+}
+
+/**
+ * One-time probe of the active console output code page. cmd builtins encode
+ * stdout with this page; a fresh hidden console starts at the system OEM code
+ * page (936 on Chinese Windows). Any failure means "unknown" and keeps the old
+ * UTF-8 behavior.
+ */
+function windowsConsoleCodePage() {
+  if (windowsConsoleCodePageCache !== undefined) return windowsConsoleCodePageCache;
+  windowsConsoleCodePageCache = 0;
+  try {
+    const shell = process.env.ComSpec || process.env.COMSPEC || 'cmd.exe';
+    const probe = spawnSync(shell, ['/d', '/s', '/c', 'chcp'], {
+      encoding: 'latin1',
+      windowsHide: true,
+      timeout: 2000,
+    });
+    if (probe && !probe.error) {
+      const text = String(probe.stdout || '') + '\n' + String(probe.stderr || '');
+      const parsed = parseConsoleCodePage(text);
+      if (parsed) windowsConsoleCodePageCache = parsed;
+    }
+  } catch (_) { /* keep UTF-8 fallback */ }
+  return windowsConsoleCodePageCache;
+}
+
+function decodeOutput(chunks, truncated) {
+  const buf = Buffer.concat(chunks);
+  if (!buf.length || process.platform !== 'win32') return buf.toString('utf8');
+  return decodeShellOutput(buf, { codePage: windowsConsoleCodePage(), truncated });
+}
 
 function invalid(error) {
   return { ok: false, error };
@@ -246,8 +365,8 @@ export function runShell(args = {}, options = {}) {
     const normalResult = () => ({
       ok: true,
       exit_code: exitInfo ? exitInfo.code : null,
-      stdout: Buffer.concat(outChunks).toString('utf8'),
-      stderr: Buffer.concat(errChunks).toString('utf8'),
+      stdout: decodeOutput(outChunks, truncated),
+      stderr: decodeOutput(errChunks, truncated),
       timed_out: timedOut,
       truncated,
       ...(aborted ? { aborted: true } : {}),

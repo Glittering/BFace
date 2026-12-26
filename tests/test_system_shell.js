@@ -175,4 +175,23 @@ describe('本机 shell 执行器', () => {
     const pid = JSON.parse(r.stdout).child;
     try { process.kill(pid, 'SIGKILL'); } catch (_) { /* 已经退出 */ }
   });
+
+  it.skipIf(process.platform !== 'win32')(
+    'S-9 Windows cmd 内置命令的中文输出按控制台代码页解码',
+    async () => {
+      const r = await runShell({ command: 'echo 你好，世界' });
+      expect(r.ok).toBe(true);
+      expect(r.exit_code).toBe(0);
+      expect(r.stdout).toContain('你好，世界');
+    }
+  );
+
+  it.skipIf(process.platform !== 'win32')(
+    'S-10 Windows 上 Node 的 UTF-8 中文输出不被误判为 GBK',
+    async () => {
+      const r = await runShell({ command: nodeScript('process.stdout.write("你好，世界")') });
+      expect(r.ok).toBe(true);
+      expect(r.stdout).toBe('你好，世界');
+    }
+  );
 });
