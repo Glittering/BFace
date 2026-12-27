@@ -312,37 +312,11 @@ function highEntropyClientHintsOf(metadata) {
   return out;
 }
 
-/**
- * Accept-Language 的首选语言列表，**不带 q 值**：`zh-CN` → `zh-CN,zh`。
- *
- * 为什么要管这一条：实测本浏览器发的是 `zh-CN`（一个值），页面里
- * `navigator.languages` 却是 `["zh-CN","zh-Hans-CN"]` —— header 和 JS 对不上，
- * 而真 Chrome 两边是同一条链算出来的。又是一处"改过痕迹"。
- *
- * ⚠️ 为什么不能写成 `zh-CN,zh;q=0.9`：CDP 的 `Network.setUserAgentOverride`
- * 只有**一个** acceptLanguage 字段，内核把这一条字符串同时喂给两处 ——
- * 请求头（它自己会在最后一项后面补 `;q=0.9`）和 `navigator.languages`
- * （原样拆成数组）。带上 q 的写法实测产出：
- *   header  → `zh-CN,zh;q=0.9;q=0.9`（q 叠了两层）
- *   languages → `["zh-CN","zh;q=0.9"]`（一个带分号的假 BCP47 标签，
- *              任何页面脚本 `lang.split('-')` 都会拿到 `zh;q=0.9`）
- * 不带 q 时两边各归各位：header 由内核补成 `zh-CN,zh;q=0.9`，languages 是
- * 干净的 `["zh-CN","zh"]` —— 正好是真 Chrome 的形状。
- */
-function acceptLanguageOf(locale) {
-  const base = String(locale || '').trim().replace(/_/g, '-');
-  if (!base) return '';
-  const primary = base.split('-')[0].toLowerCase();
-  if (!primary || primary === base.toLowerCase()) return `${base},en`;
-  return `${base},${primary}`;
-}
-
 module.exports = {
   buildIdentity,
   parseHostSwitch,
   hostMatches,
   isEnabledByDefault,
-  acceptLanguageOf,
   uaClientHintsOf,
   highEntropyClientHintsOf,
   platformVersionOf,

@@ -122,21 +122,6 @@ describe('browser_identity — UA 与 client hints 同源', () => {
     expect(['Windows', 'macOS', 'Linux']).toContain(plain.metadata.platform);
   });
 
-  it('ID-7: Accept-Language 首选列表不带 q —— CDP 那一个字段同时进 header 和 navigator.languages', () => {
-    // 带 q 的写法会让内核在 header 上叠出 `;q=0.9;q=0.9`，并把 `zh;q=0.9`
-    // 当成一个语言标签塞进 navigator.languages（假 BCP47，站点一拆就穿帮）。
-    expect(id.acceptLanguageOf('zh-CN')).toBe('zh-CN,zh');
-    expect(id.acceptLanguageOf('en-US')).toBe('en-US,en');
-    expect(id.acceptLanguageOf('zh_TW')).toBe('zh-TW,zh');
-    expect(id.acceptLanguageOf('zh')).toBe('zh,en');
-    expect(id.acceptLanguageOf('')).toBe('');
-    for (const v of ['zh-CN', 'en-US', 'zh-TW']) {
-      for (const tag of id.acceptLanguageOf(v).split(',')) {
-        expect(/^[a-zA-Z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(tag), `不是合法 BCP47：${tag}`).toBe(true);
-      }
-    }
-  });
-
   it('ID-8: 导航用的 critical hints 与真 Chrome 同形，值来自同一份 metadata', () => {
     const built = id.buildIdentity({ platform: 'win32', chromeVersion: '130.0.6723.191', release: '10.0.19045', arch: 'x64' });
     const h = id.uaClientHintsOf(built.metadata);

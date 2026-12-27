@@ -71,6 +71,14 @@ const MAC_TRAFFIC_LIGHT_POS = { x: 18, y: 14 };
 // is initialized during ready, so setting it after loses persistence.
 app.setPath('userData', config.userDataDir);
 
+// SharedWorker / ServiceWorker 不继承 per-webContents 或 CDP 会话的 UA，
+// Chromium 为它们取浏览器进程的 fallback UA。不设这一层时，页面是
+// `BFace/x Chrome/156.0.0.0`，而共享/服务工作线程仍是 Electron 默认的
+// `… Chrome/156.0.8078.109 Electron/45.5.0` —— Turnstile 因此报 600010
+// （2026-12-27 实测：真 Chrome 156 通过，本机 SharedWorker 探针复现两套 UA）。
+// 必须赶在第一个 webContents 创建前设置，且身份层关闭时不改内核默认。
+if (config.identityEnabled) app.userAgentFallback = config.userAgent;
+
 // === 错误日志：必须在 ready 之前就绪 ===
 // 早期异常（模块初始化、窗口创建）恰恰是最常见的一类，等 ready 再初始化就等于
 // 漏掉最关键的那一段。目录放在 userData 下（可写、可预期）：~/.ai-browser/logs/

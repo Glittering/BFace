@@ -7956,13 +7956,19 @@ class PageManager {
     }
   }
 
-  /** `Network.setUserAgentOverride` 的唯一参数表：主帧与每个子帧共用同一份。 */
+  /**
+   * `Network.setUserAgentOverride` 的唯一参数表：主帧与每个子帧共用同一份。
+   *
+   * 不覆盖 acceptLanguage：CDP 的 acceptLanguage 只改当前 document（及经同一条
+   * override 覆盖的 iframe），dedicated Worker 的 navigator.languages 仍由浏览器
+   * 默认值决定。2026-12-27 实测 macOS zh-CN 下覆盖成 `zh-CN,zh` 后，页面/iframe
+   * languages 变成 ["zh-CN","zh"]，Worker 却是 ["zh-CN","zh-Hans-CN"]；Turnstile
+   * 卡在 loading 后报 600010。去掉覆盖、页面回到与 Worker 相同的默认值后，
+   * Turnstile 通过并弹出 Import Date。因此身份层只覆盖 UA 与 UA-CH，语言保持内核默认。
+   */
   _identityOverrideParams() {
-    let locale = '';
-    try { locale = app.getLocale(); } catch (_) { /* app 未就绪：Accept-Language 走内核默认 */ }
     return {
       userAgent: config.identity.userAgent,
-      acceptLanguage: identityUtil.acceptLanguageOf(locale),
       userAgentMetadata: config.identity.metadata,
     };
   }
@@ -7974,7 +7980,14 @@ class PageManager {
    * 实测 Electron 45 只有前者能改到 OOPIF 的 `navigator.userAgentData` 与 JS UA
    * （webContents UA 只改网络请求头；session.setUserAgent 在 window 建立前设也
    * 不作用于 OOPIF）。`waitForDebuggerOnStart` 使子帧在脚本执行前暂停，等我们
-   * 把 override 装好再放行；`filter: iframe` 保持范围最小（不碰 worker 等）。
+   * 把 override 装好再放行。
+   *
+   * 不能加 `filter: [{ type: 'iframe' }]`：实测 Electron 45 即使 filter 排除了
+   * worker，新建 Web Worker 仍会被 `waitForDebuggerOnStart` 暂停，而且不会发
+   * `Target.attachedToTarget`；客户端收不到会话就无从放行，页面所有 Worker 永久
+   * 挂起（Turnstile 的 challenge worker 因此无法运行）。所以这里不设 filter，
+   * 由 `_onIdentityTargetAttached` 立即放行所有非 iframe 目标——暂停谁就必须
+   * 负责放行谁。
    *
    * `sessionId` 为空串/undefined = 主目标会话；子会话用来递归处理「iframe 里的
    * 再一层 OOPIF」。发送失败只落账，不影响页面（子帧仍会用内核默认身份）。
@@ -7985,7 +7998,6 @@ class PageManager {
       autoAttach: true,
       waitForDebuggerOnStart: true,
       flatten: true,
-      filter: [{ type: 'iframe' }],
     };
     let p;
     try {
@@ -8014,8 +8026,9 @@ class PageManager {
     const sessionId = params && params.sessionId;
     if (typeof sessionId !== 'string' || sessionId === '') return;
     const targetInfo = (params && params.targetInfo) || {};
-    if (targetInfo.type && targetInfo.type !== 'iframe') {
-      // filter 只说 iframe；若内核仍送来别的目标，也绝不能让它停在等待调试器状态。
+    if (targetInfo.type !== 'iframe') {
+      // 没设 filter：worker 等新建目标也会被附上并在 waiting 时暂停。它们不需要
+      // 身份 override，但必须立即放行，否则页面 Worker 会永久挂起。
       if (params.waitingForDebugger === true) this._resumeIdentityTarget(tabId, entry, sessionId);
       return;
     }

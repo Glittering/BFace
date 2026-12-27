@@ -5525,9 +5525,11 @@ describe('ER-010B Phase A：CDP 生命周期（T-ATT）', () => {
     const entry = pm._cdpTabs.get(tid);
     const attachCalls = router.calls.filter((c) => c.method === 'Target.setAutoAttach');
     expect(attachCalls).toHaveLength(1);
+    // 不能 filter iframe：Electron 45 会把 filter 外的新建 Worker 也暂停却不发
+    // attachedToTarget，客户端无从放行。全量 auto-attach，非 iframe 目标由
+    // _onIdentityTargetAttached 立即放行（见 17d）。
     expect(attachCalls[0].params).toEqual({
       autoAttach: true, waitForDebuggerOnStart: true, flatten: true,
-      filter: [{ type: 'iframe' }],
     });
     expect(attachCalls[0].sessionId).toBeUndefined();
     // 重复调用 _applyIdentity 绝不重复开自动附加
@@ -5639,6 +5641,42 @@ describe('ER-010B Phase A：CDP 生命周期（T-ATT）', () => {
     const nowait = calls.filter((c) => c.sessionId === 'sid-nowait');
     expect(nowait.filter((c) => c.method === 'Network.setUserAgentOverride')).toHaveLength(1);
     expect(nowait.filter((c) => c.method === 'Runtime.runIfWaitingForDebugger')).toHaveLength(0);
+  });
+
+  it('ER10B-PM-17d OOPIF 身份：全量 auto-attach 下 worker 被附上即放行；不注入 override/递归 attach', async () => {
+    const tid = pm.newTab('https://er10b17d.example/');
+    const view = pm.tabs.get(tid);
+    const wc = view.webContents;
+    dropEntry(pm, tid);
+    const router = installRouter(view);
+    pm._applyIdentity(tid, view);
+    await new Promise((r) => setTimeout(r, 20));
+    const entry = pm._cdpTabs.get(tid);
+    const fn = entry.listenerFn;
+    const attachCall = router.calls.find((c) => c.method === 'Target.setAutoAttach');
+    expect(attachCall.params.filter).toBeUndefined();
+
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-worker', targetInfo: { type: 'worker' }, waitingForDebugger: true,
+    }, '');
+    await new Promise((r) => setTimeout(r, 20));
+    const worker = router.calls.filter((c) => c.sessionId === 'sid-worker');
+    expect(worker.map((c) => c.method)).toEqual(['Runtime.runIfWaitingForDebugger']);
+    expect(entry.identitySessions?.has('sid-worker')).not.toBe(true);
+
+    // 未知类型同样不能停在等待调试器状态
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-other', targetInfo: {}, waitingForDebugger: true,
+    }, '');
+    await new Promise((r) => setTimeout(r, 20));
+    const other = router.calls.filter((c) => c.sessionId === 'sid-other');
+    expect(other.map((c) => c.method)).toEqual(['Runtime.runIfWaitingForDebugger']);
+  });
+
+  it('ER10B-PM-17e 身份覆盖不携带 acceptLanguage：页面 languages 必须与 worker 同源', () => {
+    const params = pm._identityOverrideParams();
+    expect(Object.keys(params).sort()).toEqual(['userAgent', 'userAgentMetadata']);
+    expect(params.acceptLanguage).toBeUndefined();
   });
 
   it('ER10B-PM-18 network-first 晋升（T-ATT-34/72/74）：arm:false 入场不武装零 enable；Ready 在位晋升同一 entry；warm 零新命令；同 wc 拒绝第二个 entry', async () => {
