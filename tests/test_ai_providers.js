@@ -52,10 +52,10 @@ function makeFakePage({ url, statuses, tabId = 1, cookies }) {
 }
 
 describe('AI 搜索平台定义', () => {
-  it('AI-1 支持 DeepSeek、豆包、千问与 ChatGPT，默认 DeepSeek', () => {
+  it('AI-1 支持 DeepSeek、豆包、千问、ChatGPT 与元宝，默认 DeepSeek', () => {
     expect(ai.DEFAULT_AI_ID).toBe('deepseek');
     const list = ai.listAiProviders();
-    expect(list.map((p) => p.id).sort()).toEqual(['chatgpt', 'deepseek', 'doubao', 'qwen']);
+    expect(list.map((p) => p.id).sort()).toEqual(['chatgpt', 'deepseek', 'doubao', 'qwen', 'yuanbao']);
     const ds = ai.getAiProvider('deepseek');
     expect(ds.name).toBe('DeepSeek');
     expect(ds.chatUrl).toBe('https://chat.deepseek.com/');
@@ -95,11 +95,32 @@ describe('AI 搜索平台定义', () => {
     expect(gpt.sendSelectors).toContain('button[aria-label="发送"]');
     expect(gpt.agentReply.idAttributes).toEqual(['id', 'data-dil-message-id']);
     expect(gpt.agentUi.headerAnchorSelectors).toContain('header [data-app-shell-header-slot="start"]');
+    const yb = ai.getAiProvider('yuanbao');
+    expect(yb.name).toBe('元宝');
+    expect(yb.chatUrl).toBe('https://yuanbao.tencent.com/chat/');
+    expect(yb.icon).toContain('<img');
+    expect(yb.icon).toContain('assets/ai-yuanbao.png');
+    expect(yb.color).toMatch(/^#/);
+    expect(list.find((p) => p.id === 'yuanbao').agent).toBe(true);
+    expect(yb.inputSelectors).toContain('#searchbar-editor .ql-editor[contenteditable="true"]');
+    expect(yb.sendSelectors).toEqual(['#yuanbao-send-btn']);
+    expect(yb.trustedInput).toBe(true);
+    expect(yb.agentReply).toMatchObject({
+      message: '.agent-chat__list__item--ai',
+      userMessage: '.agent-chat__list__item--human',
+      text: '.hyc-content-md',
+      id: '[data-conv-id]',
+      idAttributes: ['data-conv-id'],
+      generating: '.agent-chat__list__item--ai[data-conv-outputting="true"]',
+    });
+    expect(yb.agentUi.headerSelector).toBe('.agent-dialogue__tool');
+    expect(yb.agentUi.headerAnchorSelectors).toContain('.agent-dialogue__tool__download');
     const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-deepseek.svg'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-doubao.png'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-qwen.png'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-chatgpt.svg'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'src', 'renderer', 'assets', 'ai-yuanbao.png'))).toBe(true);
   });
 
   it('AI-2 非法 id 回退默认，大小写不敏感', () => {
@@ -108,6 +129,7 @@ describe('AI 搜索平台定义', () => {
     expect(ai.normalizeAiId('DeepSeek')).toBe('deepseek');
     expect(ai.normalizeAiId('DOUBAO')).toBe('doubao');
     expect(ai.normalizeAiId('QWEN')).toBe('qwen');
+    expect(ai.normalizeAiId('YuanBao')).toBe('yuanbao');
     expect(ai.getAiProvider('kimi')).toBeNull();
   });
 
@@ -139,6 +161,13 @@ describe('AI 搜索平台定义', () => {
     expect(ai.getAgentProviderForUrl('https://chatgpt.com/share/abc')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://chatgpt.com.evil.test/')).toBeNull();
     expect(ai.getAgentProviderForUrl('https://chatgpt.com/auth/login')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com/chat/')?.id).toBe('yuanbao');
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com/chat')?.id).toBe('yuanbao');
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com/chat/naQivTmsDa')?.id).toBe('yuanbao');
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com/chat/naQivTmsDa/0TDrBD9SXD6')?.id).toBe('yuanbao');
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com/chat/naQivTmsDa?yb_channel=3003')?.id).toBe('yuanbao');
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com/login')).toBeNull();
+    expect(ai.getAgentProviderForUrl('https://yuanbao.tencent.com.evil.test/chat/')).toBeNull();
   });
 });
 
@@ -388,6 +417,28 @@ describe('页面注入脚本', () => {
     send.disabled = false;
     expect(window.eval(script)).toBe('filled');
     expect(window.__aiBrowserAsk['chatgpt\u0000' + prompt]).toBeTruthy();
+  });
+
+  it('AI-6g 元宝：Quill 走可信输入，只按 #yuanbao-send-btn 的坐标点击发送', () => {
+    const dom = new JSDOM(
+      '<div id="searchbar-editor"><div class="ql-editor" contenteditable="true"></div></div>' +
+        '<div id="yuanbao-send-btn" aria-label="发送">发送</div>',
+      { url: 'https://yuanbao.tencent.com/chat/naQivTmsDa', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const ed = window.document.querySelector('.ql-editor');
+    const btn = window.document.querySelector('#yuanbao-send-btn');
+    patchRect(ed);
+    patchRect(btn);
+    const script = ai.buildAutoSendScript('yuanbao', '只说收到');
+
+    expect(window.eval(script)).toBe('need_type');
+    ed.textContent = '只说收到';
+    expect(window.eval(script)).toBe('filled');
+    const key = 'yuanbao\u0000只说收到';
+    window.__aiBrowserAsk[key].armedAt = Date.now() - 500;
+    expect(window.eval(script)).toBe('click:50,15');
+    expect(window.document.querySelector('.ql-editor').textContent).toBe('只说收到');
   });
 
   it('AI-7 登录页返回 login_required', () => {
@@ -1054,5 +1105,29 @@ describe('自动发送编排（askAi）', () => {
     expect(calls.eval.join('\n')).toContain('"trustedInput":true');
     expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
     expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 60 && e.y === 70)).toBe(true);
+  });
+
+  it('AI-37 元宝未登录：从地址栏打开、可信输入后按 #yuanbao-send-btn 发送，不走登录门禁', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://www.baidu.com/',
+      statuses: ['need_type', 'filled', 'filled', 'click:70,30'],
+    });
+    const notes = [];
+    const r = await askAi({
+      pageManager,
+      provider: mkProvider('yuanbao'),
+      text: '你好 元宝',
+      notify: (m) => notes.push(m),
+      wait: async () => {},
+    });
+    expect(r).toEqual({ ok: true, sent: true, via: 'button' });
+    expect(notes).toEqual([]);
+    expect(calls.navigate[0]).toEqual(['https://yuanbao.tencent.com/chat/', 1]);
+    expect(calls.typed).toEqual(['你好 元宝']);
+    expect(calls.eval.join('\n')).toContain('#yuanbao-send-btn');
+    expect(calls.eval.join('\n')).toContain('"loginSelectors":[]');
+    expect(calls.eval.join('\n')).toContain('"trustedInput":true');
+    expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
+    expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 70 && e.y === 30)).toBe(true);
   });
 });

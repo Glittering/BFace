@@ -296,14 +296,17 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
 | `browse_shell` | **Not a browser tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output). No sandbox. The in-browser Web AI needs the per-session system toggle before it may call this. |
 
-### In-page Web AI listener (Doubao / DeepSeek / Qwen / ChatGPT)
+### In-page Web AI listener (Doubao / DeepSeek / Qwen / ChatGPT / Yuanbao)
 
-Open a Doubao, DeepSeek, Qwen, or ChatGPT chat, click the **BFace 双面** button in its header, then **开始监听**, then **注入提示词**.
+Open a Doubao, DeepSeek, Qwen, ChatGPT, or Yuanbao chat, click the **BFace 双面** button in its header, then **开始监听**, then **注入提示词**.
 **开始监听** only prepares the listener and never sends the prompt automatically; **注入提示词** only works while listening.
 The preload mounts the control in an isolated world and the main process keeps one session per
 tab: it reads new assistant replies, runs tools, and feeds results back until **停止监听** or the
-tab is closed. Each provider has its own DOM adapter; switching conversations revokes the
-**操作双面** and **操作电脑** permissions. A sign-in/risk-check detour on the same provider origin
+tab is closed. Each provider has its own DOM adapter. The **操作双面** and **操作电脑** switches
+belong to the user and the tab: switching conversations does not flip them off. A switch remains
+effective until the user turns it off; switching still aborts an in-flight shell and closes the
+computer helper so old-chat side effects do not leak into the new chat. A sign-in/risk-check detour
+on the same provider origin
 is not a conversation switch; the session keeps listening when it returns to the same chat.
 The panel's **发送间隔** fields set a minimum and maximum delay in seconds (at most two
 decimal places): before each send BFace waits a value sampled from that range in 0.01s steps.
@@ -317,7 +320,7 @@ Steps that depend on previous output stay in separate turns; in-page logic still
 
 ### Computer use (in-page Web AI)
 
-The **操作电脑** switch in the BFace panel (Doubao / DeepSeek / Qwen / ChatGPT chat pages) grants one chat tab desktop control. BFace ships its
+The **操作电脑** switch in the BFace panel (Doubao / DeepSeek / Qwen / ChatGPT / Yuanbao chat pages) grants one chat tab desktop control. BFace ships its
 own tiny macOS helper (`native/computer_use_macos.swift`; Accessibility + Quartz) — no DSH and no
 external MCP server. From a source checkout run `npm run build:computer` first; packaging copies
 the binary to `Contents/Resources/computer-use-helper`.
@@ -334,11 +337,12 @@ app selected by the latest `activate`/`tree` is still frontmost; otherwise they 
 Doubao, DeepSeek, Qwen, and ChatGPT all send `screenshot` back as an attachment on the current
 conversation: the first two use the chat page's file input, Qwen goes through its
 「添加附件」→「上传图片」 menu, and ChatGPT uses its hidden image input. A failed attachment upload is reported explicitly in the tool
-result and is never shown as attached.
+result and is never shown as attached. Yuanbao does not yet attach screenshots automatically (the result says `attachment_unsupported`).
 
-The switch is off by default, scoped to a conversation, and independent of **操作双面**. Switching
-to another conversation revokes both switches. Stopping the listener, disabling **操作双面**, or
-closing the tab cancels an in-flight shell; stopping or switching conversations also closes the
+**操作双面** and **操作电脑** are independent per-tab switches, both on by default; the user can
+turn either off at any time. Switching conversations keeps the user's switch choices but aborts an
+in-flight shell and closes the computer helper. Stopping the listener, disabling **操作双面**, or
+closing the tab also cancels an in-flight shell; stopping or switching conversations closes the
 computer helper. Grant BFace / Electron Accessibility and Screen Recording on first use. macOS
 only for now.
 

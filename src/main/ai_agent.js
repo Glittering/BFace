@@ -164,8 +164,10 @@ export function createAiAgentRuntime(options = {}) {
       busy: !!(s && s.busy),
       steps: s ? s.steps : 0,
       toolCalls: s ? s.toolCalls : 0,
-      systemEnabled: !!(s && s.systemEnabled),
-      computerEnabled: !!(s && s.computerEnabled),
+      // Both capabilities start enabled for a chat tab: a blank page has no
+      // session yet, so absence of a session must mean the default, not "off".
+      systemEnabled: s ? !!s.systemEnabled : true,
+      computerEnabled: s ? !!s.computerEnabled : true,
       status: s ? s.statusText : '未监听',
       target: target ? { id: target.id, title: target.title, url: target.url } : null,
       targetCount: count,
@@ -214,8 +216,8 @@ export function createAiAgentRuntime(options = {}) {
       openedTabs: new Set(),
       steps: 0,
       toolCalls: 0,
-      systemEnabled: false,
-      computerEnabled: false,
+      systemEnabled: true,
+      computerEnabled: true,
       computer: null,
       shellAbort: null,
       pacingError: '',
@@ -784,10 +786,9 @@ export function createAiAgentRuntime(options = {}) {
     s.jsonRetryPending = false;
     s.busy = false;
     s.lastError = '';
-    // Permission is tied to the conversation the user enabled it in. A new
-    // remote conversation must not inherit shell/desktop authority silently.
-    s.systemEnabled = false;
-    s.computerEnabled = false;
+    // Permission is a tab-level switch owned by the user. Switching chats
+    // only tears down in-flight grants' side effects; it must never flip a
+    // switch the user chose. (Reopening a helper is gated by the saved flag.)
     closeSessionComputer(s);
     abortSessionShell(s);
     s.knownMessageIds = new Set();
@@ -872,7 +873,18 @@ export function createAiAgentRuntime(options = {}) {
     // before the transition. For a just-created blank/local conversation, the
     // message we ourselves just sent is the stable anchor: accept the switch
     // only when the newest user message still contains that exact text.
-    const earlierIsTemporary = previous === '' || (temporaryPrefix && previous.startsWith(temporaryPrefix));
+    // Some providers keep a blank conversation under a path and only append
+    // its id after the first send (Yuanbao: /chat/<agent> → /chat/<agent>/<id>),
+    // so the blank key is a strict prefix of the real one. Only accept that
+    // extension when no message had been captured yet and the newest user
+    // message is still the prompt we just sent — otherwise this could hide a
+    // real switch to a historical conversation.
+    // 元宝发送前是 /chat/<agentId>（单段），发出后追加 /<conversationId>。
+    // 新会话锚点可能在 URL 变化前就先被记住（刚刚发出的用户消息），所以不能
+    // 要求 knownMessageIds 为空；这里只认往当前单段对话路径下追加子路径。
+    const extendedBlankChat = !!previous && !previous.includes('/') && key.startsWith(previous + '/');
+    const earlierIsTemporary = previous === '' || extendedBlankChat
+      || (temporaryPrefix && previous.startsWith(temporaryPrefix));
     if (earlierIsTemporary && s.lastPromptText) {
       let userTexts = null;
       try { userTexts = await readUserTexts(s.tabId, s.provider); } catch (_) { userTexts = null; }

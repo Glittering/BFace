@@ -279,7 +279,7 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(node.querySelector('.tab-flag').title).toBe('点击取消静音');
   });
 
-  it('TB-32: 地址栏 AI 按钮列出 DeepSeek、豆包、千问、ChatGPT，竖排浮框与地址栏同一悬停区，点击发送输入内容', async () => {
+  it('TB-32: 地址栏 AI 按钮列出 DeepSeek、豆包、千问、ChatGPT、元宝，竖排浮框与地址栏同一悬停区，点击发送输入内容', async () => {
     const { window, doc, sent, handlers } = h;
     await flush();
     const btn = doc.getElementById('aiBtn');
@@ -296,7 +296,8 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     const db = card.querySelector('.ai-opt[data-ai="doubao"]');
     const qwen = card.querySelector('.ai-opt[data-ai="qwen"]');
     const gpt = card.querySelector('.ai-opt[data-ai="chatgpt"]');
-    expect(card.querySelectorAll('.ai-opt[data-ai]').length).toBe(4);
+    const yb = card.querySelector('.ai-opt[data-ai="yuanbao"]');
+    expect(card.querySelectorAll('.ai-opt[data-ai]').length).toBe(5);
     expect(card.querySelector('.ai-opt[data-agent]')).toBeNull();
     expect(card.querySelector('.ai-sep')).toBeNull();
     expect(card.textContent).not.toContain('操作浏览器');
@@ -308,6 +309,8 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(qwen.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(gpt.querySelector('.ai-cap').textContent).toBe('支持监听');
     expect(gpt.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
+    expect(yb.querySelector('.ai-cap').textContent).toBe('支持监听');
+    expect(yb.querySelector('.ai-cap').classList.contains('is-listen')).toBe(true);
     expect(deep.classList.contains('is-on')).toBe(true);
     expect(deep.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-deepseek.svg');
     expect(db.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-doubao.png');
@@ -316,11 +319,13 @@ describe('tab bar 渲染与滚动（jsdom）', () => {
     expect(qwen.textContent).toContain('千问');
     expect(gpt.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-chatgpt.svg');
     expect(gpt.textContent).toContain('ChatGPT');
+    expect(yb.querySelector('.ai-logo img').getAttribute('src')).toContain('assets/ai-yuanbao.png');
+    expect(yb.textContent).toContain('元宝');
 
     // 悬停按钮展开竖排浮框：临时加高标签栏视图
     wrap.dispatchEvent(new window.MouseEvent('mouseenter'));
     expect(wrap.classList.contains('is-open')).toBe(true);
-    expect(sent).toContainEqual(['tabbar:menu', { open: true, height: 224 }]);
+    expect(sent).toContainEqual(['tabbar:menu', { open: true, height: 258 }]);
 
     // 鼠标移进地址栏/选项区域不会关闭；离开整个悬停区后延时收回
     intent.dispatchEvent(new window.MouseEvent('mouseenter'));

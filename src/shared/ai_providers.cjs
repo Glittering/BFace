@@ -1,6 +1,6 @@
 // shared/ai_providers.cjs — 地址栏 AI 搜索支持的平台（纯数据 + 页面注入脚本）。
 //
-// 目前支持 DeepSeek、豆包、千问与 ChatGPT，默认 DeepSeek。UI、持久化与自动发送共用这一份定义，
+// 目前支持 DeepSeek、豆包、千问、ChatGPT 与元宝，默认 DeepSeek。UI、持久化与自动发送共用这一份定义，
 // 避免"界面显示一个、实际发去另一个"。
 'use strict';
 
@@ -185,6 +185,42 @@ const PROVIDERS = [
       sidebarSelector: 'nav',
       // 登录态 header 的 start slot 紧贴左缘，insertAfter 后控件会贴住页面边界。
       hostGapLeft: 12,
+    },
+  },
+  {
+    id: 'yuanbao',
+    name: '元宝',
+    color: '#2D7EFF',
+    icon: '<img src="assets/ai-yuanbao.png" alt="" draggable="false">',
+    chatUrl: 'https://yuanbao.tencent.com/chat/',
+    // 未登录的新对话是 /chat/<agent>，首次发送后才追加会话 id：
+    // /chat/<agent>/<conversation>。
+    chatPathPattern: '^/(?:$|chat(?:/[^/]+)*/?$)',
+    inputSelectors: [
+      '#searchbar-editor .ql-editor[contenteditable="true"]',
+      'div.ql-editor[contenteditable="true"]',
+      'textarea',
+    ],
+    // 发送控件是 div（不是 button），没有 role，只能按它自己的稳定 id 找。
+    sendSelectors: ['#yuanbao-send-btn'],
+    // Quill 只认真实输入事件：execCommand 不会让编辑器模型更新发送按钮。
+    trustedInput: true,
+    // 元宝未登录也能匿名聊天；不能把顶栏常驻的「登录」当作门禁。
+    loginTip: '元宝需要先登录：请登录后再点一次 AI 按钮发送',
+    agentReply: {
+      message: '.agent-chat__list__item--ai',
+      userMessage: '.agent-chat__list__item--human',
+      text: '.hyc-content-md',
+      id: '[data-conv-id]',
+      idAttributes: ['data-conv-id'],
+      generating: '.agent-chat__list__item--ai[data-conv-outputting="true"]',
+    },
+    agentUi: {
+      // 元宝顶栏是右侧悬浮的工具栏；插到工具栏内、紧跟其直接子节点「下载
+      // 电脑版」之后，作为工具栏的 flex 子项参与排列。
+      headerSelector: '.agent-dialogue__tool',
+      headerAnchorSelectors: ['.agent-dialogue__tool__download'],
+      sidebarSelector: '.yb-nav-fixed',
     },
   },
 ];

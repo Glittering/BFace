@@ -287,50 +287,50 @@ describe('豆包标题栏内 BFace 控件', () => {
     controller.destroy();
   });
 
-  it('UI-6 操作双面开关默认关，只发送 system_on/system_off，不发送命令内容', () => {
+  it('UI-6 操作双面开关默认开，只发送 system_off/system_on，不发送命令内容', () => {
     const { dom, fake, mounted } = makeUi();
     click(dom, mounted.elements.trigger);
     expect(mounted.elements.systemToggle.textContent.trim()).toBe('操作双面');
-    expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('true');
     expect(mounted.elements.systemToggle.title).toContain('用户权限');
 
     click(dom, mounted.elements.systemToggle);
-    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_on' } });
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_off' } });
     fake.emit('ai:agent-ui-state', {
       providerId: 'doubao', listening: true, injected: true, busy: false,
-      steps: 1, toolCalls: 1, systemEnabled: true, status: '监听中',
+      steps: 1, toolCalls: 1, systemEnabled: false, status: '监听中',
       target: null, targetCount: 0,
     });
     expect(mounted.elements.systemToggle.textContent.trim()).toBe('操作双面');
-    expect(mounted.elements.systemToggle.classList.contains('is-on')).toBe(true);
-    expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(mounted.elements.systemToggle.classList.contains('is-on')).toBe(false);
+    expect(mounted.elements.systemToggle.getAttribute('aria-pressed')).toBe('false');
 
     click(dom, mounted.elements.systemToggle);
-    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_off' } });
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'system_on' } });
     mounted.destroy();
   });
 
-  it('UI-7 操作电脑开关独立、默认关，只向主进程发送开关意图', () => {
+  it('UI-7 操作电脑开关独立、默认开，只向主进程发送开关意图', () => {
     const { dom, fake, mounted } = makeUi();
     click(dom, mounted.elements.trigger);
     expect(mounted.elements.computerToggle.textContent.trim()).toBe('操作电脑');
-    expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('true');
     expect(mounted.elements.computerToggle.title).toContain('截图');
 
     click(dom, mounted.elements.computerToggle);
-    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_on' } });
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_off' } });
     fake.emit('ai:agent-ui-state', {
       providerId: 'doubao', listening: true, injected: true, busy: false,
-      steps: 1, toolCalls: 1, computerEnabled: true, status: '监听中',
+      steps: 1, toolCalls: 1, computerEnabled: false, status: '监听中',
       target: null, targetCount: 0,
     });
     expect(mounted.elements.computerToggle.textContent.trim()).toBe('操作电脑');
-    expect(mounted.elements.computerToggle.classList.contains('is-on')).toBe(true);
-    expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(mounted.elements.computerToggle.classList.contains('is-on')).toBe(false);
+    expect(mounted.elements.computerToggle.getAttribute('aria-pressed')).toBe('false');
     expect(mounted.elements.systemToggle.textContent.trim()).toBe('操作双面');
 
     click(dom, mounted.elements.computerToggle);
-    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_off' } });
+    expect(fake.sent.at(-1)).toEqual({ channel: 'ai:agent-ui', payload: { action: 'computer_on' } });
     mounted.destroy();
   });
 

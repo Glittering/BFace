@@ -792,6 +792,52 @@ json
       { id: 'm2', text: '第二答', streaming: false },
     ]);
   });
+
+  it('A-2j 元宝：data-conv-id 作为消息 id，.hyc-content-md 为 AI 正文，data-conv-outputting 判定流式', async () => {
+    const dom = new JSDOM(
+      '<div class="agent-chat__list">' +
+        '<div class="agent-chat__list__item agent-chat__list__item--human" data-conv-id="0TDrBD9SXD6_1" data-conv-status="running" data-conv-outputting="true">' +
+          '<div class="hyc-content-text"><p>第一问</p></div>' +
+        '</div>' +
+        '<div class="agent-chat__list__item agent-chat__list__item--ai" data-conv-id="0TDrBD9SXD6_2" data-conv-status="running" data-conv-outputting="true">' +
+          '<div class="hyc-content-md"><p>第一答</p></div>' +
+        '</div>' +
+        '<div class="agent-chat__list__item agent-chat__list__item--human" data-conv-id="0TDrBD9SXD6_3" data-conv-status="finished" data-conv-outputting="false">' +
+          '<div class="hyc-content-text"><p>第二问</p></div>' +
+        '</div>' +
+        '<div class="agent-chat__list__item agent-chat__list__item--ai" data-conv-id="0TDrBD9SXD6_4" data-conv-status="running" data-conv-outputting="true">' +
+          '<div class="hyc-content-md"><p>第二答</p></div>' +
+        '</div>' +
+      '</div>',
+      { url: 'https://yuanbao.tencent.com/chat/naQivTmsDa/0TDrBD9SXD6', runScripts: 'dangerously' }
+    );
+    const doc = dom.window.document;
+    const wc = {
+      getURL: () => dom.window.location.href,
+      isDestroyed: () => false,
+      executeJavaScript: (js) => dom.window.eval(js),
+    };
+    const pageManager = { tabs: new Map([[2, { webContents: wc }]]) };
+    const provider = ai.getAiProvider('yuanbao');
+
+    expect(await readAgentMessageIds(pageManager, 2, provider))
+      .toEqual(['0TDrBD9SXD6_1', '0TDrBD9SXD6_2', '0TDrBD9SXD6_3', '0TDrBD9SXD6_4']);
+    expect(await readAgentReplies(pageManager, 2, provider)).toEqual([
+      { id: '0TDrBD9SXD6_2', text: '第一答', streaming: true },
+      { id: '0TDrBD9SXD6_4', text: '第二答', streaming: true },
+    ]);
+    expect(await readAgentUserTexts(pageManager, 2, provider)).toEqual(['第一问', '第二问']);
+
+    for (const row of doc.querySelectorAll('.agent-chat__list__item--ai')) {
+      row.setAttribute('data-conv-status', 'finished');
+      row.setAttribute('data-conv-outputting', 'false');
+      row.querySelector('.hyc-content-md').classList.add('hyc-content-md-done');
+    }
+    expect(await readAgentReplies(pageManager, 2, provider)).toEqual([
+      { id: '0TDrBD9SXD6_2', text: '第一答', streaming: false },
+      { id: '0TDrBD9SXD6_4', text: '第二答', streaming: false },
+    ]);
+  });
 });
 
 describe('网页操作工具（复用 PageManager）', () => {
@@ -1358,30 +1404,28 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-23 shell 默认拒绝；会话显式开启后可执行，关闭后再次拒绝', async () => {
+  it('A-23 shell 默认允许；显式关闭后拒绝，重新开启后可执行', async () => {
     const h = makeHarness();
-    expect(h.state().systemEnabled).toBe(false);
+    expect(h.state().systemEnabled).toBe(true);
     h.autoReply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
     h.beginListening(h.chat);
-    await until(() => h.sent.some((x) => x.text.includes('system_disabled')), 'disabled shell result');
-    expect(h.toolCalls).toHaveLength(0);
-
-    expect(h.runtime.handleUi(h.chat, { action: 'system_on' })).toEqual({ ok: true });
-    expect(h.state().systemEnabled).toBe(true);
-    h.reply(h.chat, '{"tool":"shell","args":{"command":"echo hi"}}');
-    await until(() => h.toolCalls.length === 1, 'enabled shell dispatched');
+    await until(() => h.sent.some((x) => x.text.includes('SHELL_OK')), 'default-enabled shell result sent back');
+    expect(h.toolCalls).toHaveLength(1);
     expect(h.toolCalls[0].action.name).toBe('shell');
     expect(h.toolCalls[0].targetTab).toBeNull(); // host, not a page
-    await until(() => h.sent.some((x) => x.text.includes('SHELL_OK')), 'shell result sent back');
 
     h.runtime.handleUi(h.chat, { action: 'system_off' });
     expect(h.state().systemEnabled).toBe(false);
     h.reply(h.chat, '{"tool":"shell","args":{"command":"echo again"}}');
-    await until(
-      () => h.sent.filter((x) => x.text.includes('system_disabled')).length >= 2,
-      'second disabled shell result'
-    );
+    await until(() => h.sent.some((x) => x.text.includes('system_disabled')), 'disabled shell result');
+    await wait(20);
     expect(h.toolCalls).toHaveLength(1);
+
+    expect(h.runtime.handleUi(h.chat, { action: 'system_on' })).toEqual({ ok: true });
+    expect(h.state().systemEnabled).toBe(true);
+    h.reply(h.chat, '{"tool":"shell","args":{"command":"echo third"}}');
+    await until(() => h.toolCalls.length === 2, 're-enabled shell dispatched');
+    await until(() => h.sent.filter((x) => x.text.includes('SHELL_OK')).length === 2, 're-enabled shell result sent back');
     h.runtime.dispose();
   });
 
@@ -1452,13 +1496,20 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-27 computer 默认关闭：返回 computer_disabled，且不启动电脑助手进程', async () => {
+  it('A-27 computer 默认允许；显式关闭后返回 computer_disabled，且不启动新电脑助手进程', async () => {
     const h = makeHarness();
+    expect(h.state().computerEnabled).toBe(true);
     h.autoReply(h.chat, '{"tool":"computer","args":{"action":"list"}}');
     h.beginListening(h.chat);
-    await until(() => h.sent.length >= 2 && h.sent.at(-1).text.includes('computer_disabled'), 'disabled computer');
-    expect(h.computerCalls).toHaveLength(0);
+    await until(() => h.computerCalls.filter((x) => !x.__close).length === 1, 'default-enabled computer');
+    expect(h.state().computerEnabled).toBe(true);
+
+    h.runtime.handleUi(h.chat, { action: 'computer_off' });
     expect(h.state().computerEnabled).toBe(false);
+    const afterClose = h.computerCalls.length;
+    h.reply(h.chat, '{"tool":"computer","args":{"action":"list"}}');
+    await until(() => h.sent.some((x) => x.text.includes('computer_disabled')), 'disabled computer');
+    expect(h.computerCalls).toHaveLength(afterClose);
     h.runtime.dispose();
   });
 
@@ -1606,7 +1657,7 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-33 切到另一个对话会撤销本机命令/电脑操作授权并关闭 helper', async () => {
+  it('A-33 切到另一个对话保留用户授权，只关闭 helper 和清空基线', async () => {
     const h = makeHarness();
     h.beginListening(h.chat);
     await until(() => h.sent.length === 1, 'initial prompt sent');
@@ -1620,8 +1671,8 @@ describe('常驻会话状态机', () => {
     h.reply(h.chat, '旧对话回答', { id: 'other-history' });
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-other');
     await until(() => h.state().status.includes('切换'), 'other conversation detected');
-    expect(h.state().systemEnabled).toBe(false);
-    expect(h.state().computerEnabled).toBe(false);
+    expect(h.state().systemEnabled).toBe(true);
+    expect(h.state().computerEnabled).toBe(true);
     expect(h.computerCalls.some((x) => x.__close)).toBe(true);
     h.runtime.dispose();
   });
@@ -1711,7 +1762,7 @@ describe('常驻会话状态机', () => {
     h.runtime.dispose();
   });
 
-  it('A-38 停监听后 SPA 切到别的对话：hello 会同步并撤销旧授权，不等用户再操作', async () => {
+  it('A-38 停监听后 SPA 切到别的对话：hello 会同步状态但保留用户授权', async () => {
     const h = makeHarness();
     h.runtime.handleUi(h.chat, { action: 'system_on' });
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
@@ -1722,8 +1773,9 @@ describe('常驻会话状态机', () => {
     h.reply(h.chat, '别的对话里的旧回答', { id: 'other-conversation-id' });
     h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-other');
     h.runtime.handleUi(h.chat, { action: 'hello' });
-    await until(() => h.state().systemEnabled === false && h.state().computerEnabled === false,
-      'idle navigation resync');
+    await until(() => h.state().status.includes('切换'), 'idle navigation resync');
+    expect(h.state().systemEnabled).toBe(true);
+    expect(h.state().computerEnabled).toBe(true);
     expect(h.state().status).toContain('切换');
     expect(h.toolCalls).toHaveLength(0);
     h.runtime.dispose();
@@ -1768,6 +1820,30 @@ describe('常驻会话状态机', () => {
     expect(session.computerEnabled).toBe(true);
     expect(session.injected).toBe(true);
     expect(h.state().status).not.toContain('切换');
+    h.runtime.dispose();
+  });
+
+  it('A-47 元宝首条发送后 /chat/<agent> 追加会话 id，带标记的提示词仍认作同一对话并继续消费回复', async () => {
+    const h = makeHarness();
+    h.wc(h.chat)._setURL('https://yuanbao.tencent.com/chat/naQivTmsDa');
+    h.runtime.handleUi(h.chat, { action: 'computer_on' });
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 1, 'Yuanbao prompt sent');
+    const prompt = h.sent[0].text;
+
+    h.setMessageIds(h.chat, ['0TDrBD9SXD6_1']);
+    h.setUserTexts(h.chat, [prompt]);
+    h.wc(h.chat)._setURL('https://yuanbao.tencent.com/chat/naQivTmsDa/0TDrBD9SXD6');
+    const session = h.runtime._sessions.get(h.chat);
+    await until(() => session.lastChatKey === 'naQivTmsDa/0TDrBD9SXD6', 'Yuanbao conversation id accepted');
+    expect(session.injected).toBe(true);
+    expect(session.systemEnabled).toBe(true);
+    expect(session.computerEnabled).toBe(true);
+    expect(h.state().status).not.toContain('切换');
+
+    h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: '0TDrBD9SXD6_2' });
+    await until(() => h.toolCalls.length === 1, 'Yuanbao reply consumed after URL change');
+    expect(h.toolCalls[0].action.name).toBe('read_page');
     h.runtime.dispose();
   });
 

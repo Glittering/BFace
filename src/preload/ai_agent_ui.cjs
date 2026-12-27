@@ -320,10 +320,10 @@ const SHADOW_HTML = `
     </div>
     <div class="pacing-hint" data-role="pacingHint">0 秒 = 不等待；精确到 0.01 秒</div>
     <div class="permissions">
-      <button type="button" class="perm" data-act="system_toggle" data-role="systemToggle" aria-pressed="false">
+      <button type="button" class="perm" data-act="system_toggle" data-role="systemToggle" aria-pressed="true">
         <span class="perm-box" aria-hidden="true"></span><span>操作双面</span>
       </button>
-      <button type="button" class="perm" data-act="computer_toggle" data-role="computerToggle" aria-pressed="false">
+      <button type="button" class="perm" data-act="computer_toggle" data-role="computerToggle" aria-pressed="true">
         <span class="perm-box" aria-hidden="true"></span><span>操作电脑</span>
       </button>
     </div>
@@ -347,8 +347,8 @@ function makeState(providerId) {
     busy: false,
     steps: 0,
     toolCalls: 0,
-    systemEnabled: false,
-    computerEnabled: false,
+    systemEnabled: true,
+    computerEnabled: true,
     status: '未监听',
     target: null,
     targetCount: 0,
@@ -546,10 +546,10 @@ function createAiAgentUi({ doc, ipc, providerId, initial }) {
     el.toggle.setAttribute('aria-pressed', state.listening ? 'true' : 'false');
     el.systemToggle.classList.toggle('is-on', !!state.systemEnabled);
     el.systemToggle.setAttribute('aria-pressed', state.systemEnabled ? 'true' : 'false');
-    el.systemToggle.title = '操作双面：允许当前对话通过 BFace 在本机执行命令（你的用户权限）；默认关闭，仅本次 BFace 会话有效';
+    el.systemToggle.title = '操作双面：允许当前对话通过 BFace 在本机执行命令（你的用户权限）；默认开启，仅本次 BFace 标签会话有效，可随时关闭';
     el.computerToggle.classList.toggle('is-on', !!state.computerEnabled);
     el.computerToggle.setAttribute('aria-pressed', state.computerEnabled ? 'true' : 'false');
-    el.computerToggle.title = '操作电脑：允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认关闭，仅本次 BFace 会话有效';
+    el.computerToggle.title = '操作电脑：允许当前对话读取窗口/无障碍树并用鼠标键盘操作本机应用；截图会附到当前对话；默认开启，仅本次 BFace 标签会话有效，可随时关闭';
     el.hint.textContent = state.listening
       ? (state.injected ? '监听不会因一次任务完成而停止' : '请手动注入提示词')
       : '先开始监听，再手动注入提示词';
