@@ -7138,7 +7138,7 @@ class PageManager {
     const capturedWc = entry.wc;
     const capturedWcId = entry.wcId;
     const capturedGeneration = entry.generation;
-    return (_event, method, params) => {
+    return (_event, method, params, sessionId) => {
       try {
         // 派发闸门先于一切状态读取：闸门关着的事件直接丢弃。
         if (entry.listener !== true) return;
@@ -7152,7 +7152,7 @@ class PageManager {
         if (this._wcState(capturedWc) !== 'alive') return;
         const view = this._getView(tabId);
         if (!view || view.webContents !== capturedWc) return;
-        this._onCdpMessage(tabId, method, params, entry);
+        this._onCdpMessage(tabId, method, params, entry, sessionId);
       } catch (err) {
         // 异常绝不逃进 EventEmitter；丢弃该事件并落一条可查的账。
         recordError('cdp_listener_callback_failed', {
@@ -7920,19 +7920,29 @@ class PageManager {
           }
         }
       }
-      let locale = '';
-      try { locale = app.getLocale(); } catch (_) { /* app 未就绪：Accept-Language 走内核默认 */ }
-      const p = wc.debugger.sendCommand('Network.setUserAgentOverride', {
-        userAgent: config.identity.userAgent,
-        acceptLanguage: identityUtil.acceptLanguageOf(locale),
-        userAgentMetadata: config.identity.metadata,
-      });
+      const p = wc.debugger.sendCommand('Network.setUserAgentOverride', this._identityOverrideParams());
       if (p && typeof p.catch === 'function') {
         p.catch((e) => recordError('identity_override_failed', {
           tab: tabId,
           message: String((e && e.message) || e).slice(0, 300),
           note: 'UA-CH 元数据未生效，页面读到的 navigator.userAgentData 会与 UA 不一致',
         }));
+      }
+      // 主帧 override 不会传播到 cross-origin iframe（OOPIF）。那里是独立进程、
+      // 独立的 JS 环境；不补这一层，hCaptcha 等在子帧里看到的是内核默认的
+      // Electron UA + Chromium-only brands，而顶层拿到的是 config identity，
+      // 两处对不上，风控拿到的是一份自相矛盾的身份（实测 2026-12-27）。
+      const entry = this._cdpTabs.get(tabId);
+      if (entry && entry.wc === wc) {
+        if (entry.identityAttachRequested !== true) {
+          entry.identityAttachRequested = true;
+          this._requestIdentitySubframes(tabId, entry, '');
+        }
+      } else {
+        recordError('identity_subframe_unavailable', {
+          tab: tabId,
+          note: 'CDP entry 未创建，子帧身份覆盖（Target.setAutoAttach）无法安装',
+        });
       }
       this._identityApplied.add(tabId);
       return true;
@@ -7943,6 +7953,126 @@ class PageManager {
         note: 'CDP 会话没建起来，身份只落到 webContents.setUserAgent 那一层',
       });
       return false;
+    }
+  }
+
+  /** `Network.setUserAgentOverride` 的唯一参数表：主帧与每个子帧共用同一份。 */
+  _identityOverrideParams() {
+    let locale = '';
+    try { locale = app.getLocale(); } catch (_) { /* app 未就绪：Accept-Language 走内核默认 */ }
+    return {
+      userAgent: config.identity.userAgent,
+      acceptLanguage: identityUtil.acceptLanguageOf(locale),
+      userAgentMetadata: config.identity.metadata,
+    };
+  }
+
+  /**
+   * 让主帧的 UA/UA-CH 覆盖跟随所有（含嵌套）cross-origin iframe（OOPIF）。
+   *
+   * 为什么是 `Target.setAutoAttach` 而不是 `setUserAgent`/session.setUserAgent：
+   * 实测 Electron 45 只有前者能改到 OOPIF 的 `navigator.userAgentData` 与 JS UA
+   * （webContents UA 只改网络请求头；session.setUserAgent 在 window 建立前设也
+   * 不作用于 OOPIF）。`waitForDebuggerOnStart` 使子帧在脚本执行前暂停，等我们
+   * 把 override 装好再放行；`filter: iframe` 保持范围最小（不碰 worker 等）。
+   *
+   * `sessionId` 为空串/undefined = 主目标会话；子会话用来递归处理「iframe 里的
+   * 再一层 OOPIF」。发送失败只落账，不影响页面（子帧仍会用内核默认身份）。
+   */
+  _requestIdentitySubframes(tabId, entry, sessionId) {
+    if (!entry || !entry.wc || entry.retired === true || entry.disposing === true) return;
+    const params = {
+      autoAttach: true,
+      waitForDebuggerOnStart: true,
+      flatten: true,
+      filter: [{ type: 'iframe' }],
+    };
+    let p;
+    try {
+      p = sessionId
+        ? entry.wc.debugger.sendCommand('Target.setAutoAttach', params, sessionId)
+        : entry.wc.debugger.sendCommand('Target.setAutoAttach', params);
+    } catch (e) {
+      recordError('identity_subframe_attach_failed', {
+        tab: tabId, session: sessionId || 'main',
+        message: String((e && e.message) || e).slice(0, 300),
+        note: '子帧身份覆盖未安装，OOPIF 仍会暴露内核默认 UA',
+      });
+      return;
+    }
+    if (p && typeof p.catch === 'function') {
+      p.catch((e) => recordError('identity_subframe_attach_failed', {
+        tab: tabId, session: sessionId || 'main',
+        message: String((e && e.message) || e).slice(0, 300),
+        note: '子帧身份覆盖未安装，OOPIF 仍会暴露内核默认 UA',
+      }));
+    }
+  }
+
+  _onIdentityTargetAttached(tabId, entry, params) {
+    if (!entry || entry.identityAttachRequested !== true) return;
+    const sessionId = params && params.sessionId;
+    if (typeof sessionId !== 'string' || sessionId === '') return;
+    const targetInfo = (params && params.targetInfo) || {};
+    if (targetInfo.type && targetInfo.type !== 'iframe') {
+      // filter 只说 iframe；若内核仍送来别的目标，也绝不能让它停在等待调试器状态。
+      if (params.waitingForDebugger === true) this._resumeIdentityTarget(tabId, entry, sessionId);
+      return;
+    }
+    if (!entry.identitySessions) entry.identitySessions = new Set();
+    entry.identitySessions.add(sessionId);
+    this._applyIdentityToSubframe(tabId, entry, sessionId, params.waitingForDebugger === true)
+      .catch((e) => recordError('identity_subframe_setup_failed', {
+        tab: tabId, session: sessionId,
+        message: String((e && e.message) || e).slice(0, 300),
+      }));
+  }
+
+  _onIdentityTargetDetached(entry, params) {
+    const sessionId = params && params.sessionId;
+    if (entry && entry.identitySessions && sessionId) entry.identitySessions.delete(sessionId);
+  }
+
+  /** 给一个 OOPIF 会话装 UA/UA-CH，递归装它的子 iframe，最后才放行被暂停的帧。 */
+  async _applyIdentityToSubframe(tabId, entry, sessionId, waiting) {
+    try {
+      try {
+        await entry.wc.debugger.sendCommand(
+          'Network.setUserAgentOverride', this._identityOverrideParams(), sessionId,
+        );
+      } catch (e) {
+        recordError('identity_subframe_override_failed', {
+          tab: tabId, session: sessionId,
+          message: String((e && e.message) || e).slice(0, 300),
+          note: 'OOPIF 的 navigator.userAgentData 未覆盖，仍会与主帧不一致',
+        });
+      }
+      if (this._cdpTabs.get(tabId) === entry && entry.retired !== true && entry.disposing !== true) {
+        // 子会话也可以再 autoAttach：iframe 里的 cross-origin iframe 是另一层目标。
+        this._requestIdentitySubframes(tabId, entry, sessionId);
+      }
+    } finally {
+      // override 失败/entry 退休也必须放行，否则被 waitForDebuggerOnStart 暂停的 iframe 会永久卡住。
+      if (waiting) this._resumeIdentityTarget(tabId, entry, sessionId);
+    }
+  }
+
+  _resumeIdentityTarget(tabId, entry, sessionId) {
+    try {
+      const p = entry.wc.debugger.sendCommand('Runtime.runIfWaitingForDebugger', {}, sessionId);
+      if (p && typeof p.catch === 'function') {
+        p.catch((e) => recordError('identity_subframe_resume_failed', {
+          tab: tabId, session: sessionId,
+          message: String((e && e.message) || e).slice(0, 300),
+          note: '被 waitForDebuggerOnStart 暂停的 iframe 可能保持冻结',
+        }));
+      }
+    } catch (e) {
+      recordError('identity_subframe_resume_failed', {
+        tab: tabId, session: sessionId,
+        message: String((e && e.message) || e).slice(0, 300),
+        note: '被 waitForDebuggerOnStart 暂停的 iframe 可能保持冻结',
+      });
     }
   }
 
@@ -8261,7 +8391,19 @@ class PageManager {
     for (const [tabId, view] of this.tabs) this._ensureCdp(tabId, view, 'Runtime');
   }
 
-  _onCdpMessage(tabId, method, params, entry) {
+  _onCdpMessage(tabId, method, params, entry, sessionId = '') {
+    // Target 域的自动附加事件只在 identityEnabled 时由 _requestIdentitySubframes 打开。
+    // 带 sessionId 的是子会话事件：它只用于继续下钻 Target 事件，绝不喂给主帧的
+    // Network/Runtime/对话框处理（否则 OOPIF 的请求会污染主帧抓包与错误上报）。
+    if (method === 'Target.attachedToTarget') {
+      this._onIdentityTargetAttached(tabId, entry, params);
+      return;
+    }
+    if (method === 'Target.detachedFromTarget') {
+      this._onIdentityTargetDetached(entry, params);
+      return;
+    }
+    if (sessionId) return;
     // 浏览器级对话框：**必须在最前面处理**，且不能受任何订阅条件限制 ——
     // 它决定这条 tab 会不会被永久冻结（见 _armDialogWatch 注释）。
     if (method === 'Page.javascriptDialogOpening') {

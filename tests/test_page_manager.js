@@ -4926,8 +4926,8 @@ describe('ER-010A 动作分支 handle-preparation 调用矩阵', () => {
 //     缺省               → Promise.resolve({})
 function makeRouter(handlers = {}) {
   const calls = [];
-  const fn = (method, params) => {
-    calls.push({ method, params });
+  const fn = (method, params, sessionId) => {
+    calls.push({ method, params, sessionId });
     const h = handlers[method];
     if (!h) return Promise.resolve({});
     if (typeof h !== 'function') return h;
@@ -5512,6 +5512,133 @@ describe('ER-010B Phase A：CDP 生命周期（T-ATT）', () => {
     expect(wc.debugger.attachCalls).toBe(1);
     expect(wc.debugger.listeners).toHaveLength(2);
     expect(router.calls.filter((c) => c.method === 'Page.enable')).toHaveLength(1);
+  });
+
+  it('ER10B-PM-17b OOPIF 身份：setAutoAttach 只发一次；子帧 attach → 覆盖 → 递归 → 放行；子会话事件不进入主帧处理', async () => {
+    const tid = pm.newTab('https://er10b17b.example/');
+    const view = pm.tabs.get(tid);
+    const wc = view.webContents;
+    dropEntry(pm, tid);
+    const router = installRouter(view);
+    pm._applyIdentity(tid, view);
+    await new Promise((r) => setTimeout(r, 20));
+    const entry = pm._cdpTabs.get(tid);
+    const attachCalls = router.calls.filter((c) => c.method === 'Target.setAutoAttach');
+    expect(attachCalls).toHaveLength(1);
+    expect(attachCalls[0].params).toEqual({
+      autoAttach: true, waitForDebuggerOnStart: true, flatten: true,
+      filter: [{ type: 'iframe' }],
+    });
+    expect(attachCalls[0].sessionId).toBeUndefined();
+    // 重复调用 _applyIdentity 绝不重复开自动附加
+    pm._applyIdentity(tid, view);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(router.calls.filter((c) => c.method === 'Target.setAutoAttach')).toHaveLength(1);
+
+    const mainOverride = router.calls.find((c) => c.method === 'Network.setUserAgentOverride');
+    expect(mainOverride.sessionId).toBeUndefined();
+    expect(mainOverride.params.userAgent).toBeTruthy();
+    expect(mainOverride.params.userAgentMetadata).toBeTruthy();
+    const fn = entry.listenerFn;
+    const callsFor = (sid) => router.calls.filter((c) => c.sessionId === sid);
+
+    // 主会话的 attachedToTarget（Electron 给主会话事件传空串 sessionId）
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-1', targetInfo: { type: 'iframe' }, waitingForDebugger: true,
+    }, '');
+    await new Promise((r) => setTimeout(r, 20));
+    const child1 = callsFor('sid-1');
+    const iOverride1 = child1.findIndex((c) => c.method === 'Network.setUserAgentOverride');
+    const iAttach1 = child1.findIndex((c) => c.method === 'Target.setAutoAttach');
+    const iResume1 = child1.findIndex((c) => c.method === 'Runtime.runIfWaitingForDebugger');
+    expect(iOverride1).toBeGreaterThanOrEqual(0);
+    expect(iAttach1).toBeGreaterThan(iOverride1);
+    expect(iResume1).toBeGreaterThan(iAttach1);
+    expect(child1[iOverride1].params).toEqual(mainOverride.params);
+    expect(child1[iAttach1].params).toEqual(attachCalls[0].params);
+    expect(entry.identitySessions.has('sid-1')).toBe(true);
+
+    // 子会话（sid-1）上再报 attachedToTarget → 递归覆盖嵌套 OOPIF
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-2', targetInfo: { type: 'iframe' }, waitingForDebugger: true,
+    }, 'sid-1');
+    await new Promise((r) => setTimeout(r, 20));
+    const child2 = callsFor('sid-2');
+    expect(child2.find((c) => c.method === 'Network.setUserAgentOverride')).toBeTruthy();
+    expect(child2.find((c) => c.method === 'Target.setAutoAttach')).toBeTruthy();
+    expect(child2.find((c) => c.method === 'Runtime.runIfWaitingForDebugger')).toBeTruthy();
+
+    // 子会话的网络/对话框事件绝不进主帧调度
+    const netSpy = vi.spyOn(pm, '_onNetworkCdpMessage');
+    const dialogSpy = vi.spyOn(pm, '_handleDialogOpening');
+    fn({}, 'Network.requestWillBeSent', { requestId: 'c1', request: { url: 'https://child.example/' } }, 'sid-1');
+    fn({}, 'Page.javascriptDialogOpening', { message: 'child-dialog' }, 'sid-1');
+    expect(netSpy).not.toHaveBeenCalled();
+    expect(dialogSpy).not.toHaveBeenCalled();
+    netSpy.mockRestore();
+    dialogSpy.mockRestore();
+
+    fn({}, 'Target.detachedFromTarget', { sessionId: 'sid-1' }, '');
+    expect(entry.identitySessions.has('sid-1')).toBe(false);
+  });
+
+  it('ER10B-PM-17c OOPIF 身份：先 await 子帧 override 再放行；override 失败也必须放行；非等待帧不调 runIfWaiting', async () => {
+    const tid = pm.newTab('https://er10b17c.example/');
+    const view = pm.tabs.get(tid);
+    const wc = view.webContents;
+    dropEntry(pm, tid);
+    let releaseOverride;
+    const calls = [];
+    wc.debugger.sendCommand = (method, params, sessionId) => {
+      calls.push({ method, params, sessionId });
+      if (method === 'Network.setUserAgentOverride' && sessionId === 'sid-slow') {
+        return new Promise((resolve) => { releaseOverride = resolve; });
+      }
+      if (method === 'Network.setUserAgentOverride' && sessionId === 'sid-fail') {
+        return Promise.reject(new Error('override rejected'));
+      }
+      return Promise.resolve({});
+    };
+    pm._applyIdentity(tid, view);
+    await new Promise((r) => setTimeout(r, 20));
+    const entry = pm._cdpTabs.get(tid);
+    const fn = entry.listenerFn;
+
+    // override 在途中：不得提前 resume（否则首段脚本读到旧身份）
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-slow', targetInfo: { type: 'iframe' }, waitingForDebugger: true,
+    }, '');
+    await new Promise((r) => setTimeout(r, 20));
+    const whilePending = calls.filter((c) => c.sessionId === 'sid-slow');
+    expect(whilePending.map((c) => c.method)).toEqual(['Network.setUserAgentOverride']);
+    releaseOverride({});
+    await new Promise((r) => setTimeout(r, 20));
+    const slow = calls.filter((c) => c.sessionId === 'sid-slow');
+    const iOverride = slow.findIndex((c) => c.method === 'Network.setUserAgentOverride');
+    const iAttach = slow.findIndex((c) => c.method === 'Target.setAutoAttach');
+    const iResume = slow.findIndex((c) => c.method === 'Runtime.runIfWaitingForDebugger');
+    expect(iOverride).toBe(0);
+    expect(iAttach).toBeGreaterThan(iOverride);
+    expect(iResume).toBeGreaterThan(iAttach);
+
+    // override 失败：仍然递归 attach 并 resume，不把 iframe 永久挂起
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-fail', targetInfo: { type: 'iframe' }, waitingForDebugger: true,
+    }, '');
+    await new Promise((r) => setTimeout(r, 20));
+    const failed = calls.filter((c) => c.sessionId === 'sid-fail');
+    expect(failed.filter((c) => c.method === 'Network.setUserAgentOverride')).toHaveLength(1);
+    expect(failed.filter((c) => c.method === 'Target.setAutoAttach')).toHaveLength(1);
+    expect(failed.filter((c) => c.method === 'Runtime.runIfWaitingForDebugger')).toHaveLength(1);
+
+    // 非等待帧（waitingForDebugger:false）仍覆盖身份，但不发多余的 resume
+    fn({}, 'Target.attachedToTarget', {
+      sessionId: 'sid-nowait', targetInfo: { type: 'iframe' }, waitingForDebugger: false,
+    }, '');
+    await new Promise((r) => setTimeout(r, 20));
+    const nowait = calls.filter((c) => c.sessionId === 'sid-nowait');
+    expect(nowait.filter((c) => c.method === 'Network.setUserAgentOverride')).toHaveLength(1);
+    expect(nowait.filter((c) => c.method === 'Runtime.runIfWaitingForDebugger')).toHaveLength(0);
   });
 
   it('ER10B-PM-18 network-first 晋升（T-ATT-34/72/74）：arm:false 入场不武装零 enable；Ready 在位晋升同一 entry；warm 零新命令；同 wc 拒绝第二个 entry', async () => {
