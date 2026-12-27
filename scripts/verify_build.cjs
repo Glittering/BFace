@@ -63,8 +63,12 @@ if (!parsed) {
 const [, platform, arch] = parsed;
 let appPath = null;
 let asarPath = null;
+let appDirName = null;
 {
-  const appDirName = fs.readdirSync(distDir).find((n) => n.endsWith(`-${platform}-${arch}`));
+  const preferred = `${pkg.productName || 'BFace'}-${platform}-${arch}`;
+  appDirName = fs.existsSync(path.join(distDir, preferred))
+    ? preferred
+    : fs.readdirSync(distDir).find((n) => n.endsWith(`-${platform}-${arch}`));
   if (!appDirName) {
     fail(`dist/ 里没有 *-${platform}-${arch} 目录`);
     process.exit(1);
@@ -91,7 +95,7 @@ if (!fs.existsSync(asarPath)) {
     ? path.join(appPath, 'Contents', 'MacOS', 'BFace')
     : path.join(
       distDir,
-      fs.readdirSync(distDir).find((n) => n.endsWith(`-${platform}-${arch}`)),
+      appDirName,
       platform === 'win32' ? 'BFace.exe' : 'BFace',
     );
   if (!fs.existsSync(bin)) {
@@ -102,6 +106,19 @@ if (!fs.existsSync(asarPath)) {
     if (platform === 'darwin') {
       const r = require('node:child_process').spawnSync('lipo', ['-archs', bin], { encoding: 'utf8' });
       got = (r.stdout || '').trim();
+    } else if (platform === 'win32') {
+      // Windows 本机没有 Unix 的 file 命令，直接读 PE 头里的 Machine 字段。
+      try {
+        const fd = fs.openSync(bin, 'r');
+        const buf = Buffer.alloc(4096);
+        const n = fs.readSync(fd, buf, 0, buf.length, 0);
+        fs.closeSync(fd);
+        const pe = n >= 64 ? buf.readUInt32LE(0x3c) : 0;
+        if (pe + 6 <= n && buf.toString('latin1', pe, pe + 4) === 'PE\0\0') {
+          const machine = buf.readUInt16LE(pe + 4);
+          got = machine === 0x8664 ? 'x86_64' : machine === 0xaa64 ? 'arm64' : machine === 0x14c ? 'ia32' : `0x${machine.toString(16)}`;
+        }
+      } catch { /* 交给下面的架构断言报错 */ }
     } else {
       const r = require('node:child_process').spawnSync('file', ['-b', bin], { encoding: 'utf8' });
       const out = r.stdout || '';

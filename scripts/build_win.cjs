@@ -110,11 +110,14 @@ function build(packager) {
     // 用 ditto 而不是 zip：ditto 是系统自带，且能显式关掉资源分支与扩展属性
     // （--norsrc/--noextattr），不会把 ._xxx / __MACOSX 带进 Windows 用户的包。
     const zipPath = path.join(OUT_DIR, `BFace-${pkg.version}-win32-x64-portable.zip`);
-    const d = require('node:child_process').spawnSync('ditto', [
-      '-c', '-k', '--norsrc', '--noextattr', '--keepParent', out, zipPath,
-    ], { stdio: 'inherit' });
+    // Windows 本机没有 ditto（那是 macOS 自带命令），改用系统自带 bsdtar 打 zip。
+    const zipCmd = process.platform === 'win32' ? 'tar.exe' : 'ditto';
+    const zipArgs = process.platform === 'win32'
+      ? ['-a', '-c', '-f', zipPath, '-C', OUT_DIR, path.basename(out)]
+      : ['-c', '-k', '--norsrc', '--noextattr', '--keepParent', out, zipPath];
+    const d = require('node:child_process').spawnSync(zipCmd, zipArgs, { stdio: 'inherit' });
     if (d.status !== 0) {
-      console.error('[build:win] 便携 zip 打包失败（ditto）');
+      console.error(`[build:win] 便携 zip 打包失败（${zipCmd}）`);
       process.exit(1);
     }
     console.log(`[build:win] 便携 zip：${zipPath}（${(fs.statSync(zipPath).size / 1024 / 1024).toFixed(1)} MB）`);
