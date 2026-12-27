@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -38,6 +39,22 @@ describe('release metadata stays aligned across registries', () => {
     expect(releaseScript).toContain('waitForNpmVersion(PKG_NAME, to)');
     expect(releaseScript).toContain("['publish']");
   });
+});
+
+describe('release notes argument validation', () => {
+  const missing = path.join(root, '.planning', '__missing_release_notes__.md');
+  for (const [label, argv] of [
+    ['--notes=path', [`--notes=${missing}`]],
+    ['--notes path', ['--notes', missing]],
+  ]) {
+    it(`${label} 文件不存在时立即失败，不带着 --generate-notes 假绿发布`, () => {
+      const r = spawnSync(process.execPath, ['scripts/release.cjs', 'patch', '--dry', ...argv], {
+        cwd: root, encoding: 'utf8',
+      });
+      expect(r.status).toBe(1);
+      expect(`${r.stdout || ''}${r.stderr || ''}`).toContain('发版说明文件不存在或未提供');
+    });
+  }
 });
 
 describe('release loop is complete (每个渠道都必须被脚本覆盖)', () => {

@@ -28,11 +28,21 @@ const args = process.argv.slice(2);
 const dry = args.includes('--dry');
 const bumpKind = args.find((a) => ['patch', 'minor', 'major'].includes(a)) || 'patch';
 const notesIdx = args.indexOf('--notes');
-const notesArg = notesIdx >= 0 ? args[notesIdx + 1] : null;
+const notesEq = args.find((a) => a.startsWith('--notes='));
+const notesArg = notesEq
+  ? notesEq.slice('--notes='.length)
+  : (notesIdx >= 0 ? args[notesIdx + 1] : null);
 // --notes 既接受仓库内相对路径，也接受绝对路径（写手稿时通常放在 /tmp）。
 // path.join(ROOT, '/tmp/x') 会拼出 ROOT/tmp/x 这种不存在的路径，所以先判绝对。
 const notesPath = notesArg ? (path.isAbsolute(notesArg) ? notesArg : path.join(ROOT, notesArg)) : null;
 const notesFile = notesPath && fs.existsSync(notesPath) ? notesPath : null;
+// 2026-12-27 踩坑：`--notes=path` 曾因只识别空格形式而被静默忽略，gh release
+// 落回 --generate-notes —— GitHub Release 正文只剩一行 Full Changelog，
+// 而整套发布仍然“成功”。参数给了但读不到文件必须当场失败，不能猜。
+if (args.some((a) => a === '--notes' || a.startsWith('--notes=')) && !notesFile) {
+  console.error(`✗ --notes 指定的发版说明文件不存在或未提供：${notesArg || '(空)'}`);
+  process.exit(1);
+}
 // 全量测试 4 分钟起，发版时默认只跑"会拦住错误发版"的那几个：
 // 版本一致性、导入完整性、schema 预算。其余靠 CI / 平时。
 const fullTests = args.includes('--full-test');
