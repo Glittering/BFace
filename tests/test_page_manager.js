@@ -8676,3 +8676,179 @@ describe('S4 getTree compact 入口 — DOM 读树出口', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// S5：瞬时遮罩有界等待（click 前置命中测试）
+// ---------------------------------------------------------------------------
+describe('click transient mask bounded wait', () => {
+  const setupMaskClick = () => {
+    vi.spyOn(pm, '_targetAwareGate').mockResolvedValue('legacy');
+    vi.spyOn(pm, '_ensureAxHandles').mockResolvedValue({});
+    vi.spyOn(pm, '_focusWindow').mockImplementation(() => {});
+    vi.spyOn(pm, '_awaitOpenedTab').mockResolvedValue(null);
+    vi.spyOn(pm, '_observeActionTextSurface').mockResolvedValue(null);
+  };
+  const occluded = (extra = {}) => ({
+    status: 'blocked',
+    reason: 'hit_test_miss_or_occluded',
+    hit_test: {
+      status: 'occluded',
+      point: { x: 10, y: 20 },
+      target: { data_ai_id: 'e:1', tag: 'BUTTON' },
+      hit: { tag: 'DIV', class_name: 'v-spin-wrapper-masking' },
+      blocker: { tag: 'DIV', class_name: 'v-spin-wrapper-masking' },
+      ...extra,
+    },
+  });
+  const dispatched = () => ({
+    status: 'dispatched',
+    clicked_via: 'cdp-click',
+    hit_test: {
+      status: 'reachable',
+      point: { x: 10, y: 20 },
+      target: { data_ai_id: 'e:1', tag: 'BUTTON' },
+      hit: { tag: 'BUTTON', class_name: 'btn' },
+      blocker: null,
+    },
+  });
+
+  it('MW-1: 首次命中被 .v-spin-wrapper-masking 挡住、约 150ms 后消失 → 同一调用成功，记录等待且只派发一次', async () => {
+    const tid = pm.newTab('https://s5-mw1.example/');
+    setupMaskClick();
+    const calls = [];
+    vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => {
+      calls.push(Date.now());
+      return calls.length === 1 ? occluded() : dispatched();
+    });
+    const t0 = Date.now();
+    const res = await pm._executeActionInner('click', 'e:1', {}, tid);
+    const elapsed = Date.now() - t0;
+    expect(res).toMatchObject({ success: true, clicked_via: 'cdp-click', click_outcome: 'dispatched' });
+    expect(calls.length).toBe(2);
+    expect(res.actionability_wait_ms).toBeGreaterThanOrEqual(100);
+    expect(res.actionability_wait_ms).toBeLessThanOrEqual(200);
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it('MW-2: 遮罩持续超过 600ms → 返回 click_blocked，含 blocker 证据，总等待 ≤600ms', async () => {
+    const tid = pm.newTab('https://s5-mw2.example/');
+    setupMaskClick();
+    let calls = 0;
+    vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => { calls++; return occluded(); });
+    const t0 = Date.now();
+    const res = await pm._executeActionInner('click', 'e:1', {}, tid);
+    const elapsed = Date.now() - t0;
+    expect(res).toMatchObject({ success: false, click_outcome: 'blocked' });
+    expect(res.error).toMatch(/click_blocked/);
+    expect(res.hit_test.blocker.class_name).toBe('v-spin-wrapper-masking');
+    expect(res.actionability_wait_ms).toBeLessThanOrEqual(600);
+    expect(res.actionability_wait_ms).toBeGreaterThanOrEqual(480);
+    expect(calls).toBe(6);
+    expect(elapsed).toBeLessThan(1000);
+  });
+
+  it('MW-3: 普通 modal/overlay（无白名单信号）挡住 → 立即 click_blocked，不等待、不重试', async () => {
+    const tid = pm.newTab('https://s5-mw3.example/');
+    setupMaskClick();
+    let calls = 0;
+    const modalHit = occluded({
+      hit: { tag: 'DIV', class_name: 'modal-overlay' },
+      blocker: { tag: 'DIV', class_name: 'modal-overlay' },
+    });
+    vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => { calls++; return modalHit; });
+    const t0 = Date.now();
+    const res = await pm._executeActionInner('click', 'e:1', {}, tid);
+    const elapsed = Date.now() - t0;
+    expect(res).toMatchObject({ success: false, click_outcome: 'blocked' });
+    expect(res.error).toMatch(/click_blocked/);
+    expect(res.hit_test.blocker.class_name).toBe('modal-overlay');
+    expect(calls).toBe(1);
+    expect(res.actionability_wait_ms).toBeUndefined();
+    expect(elapsed).toBeLessThan(80);
+  });
+
+  it('MW-4: aria-busy/role=progressbar/class 三种信号可识别（含遮挡链）；spinnerless/mask 等不触发', async () => {
+    const tm = await import('../src/shared/transient_mask.cjs');
+    const hit = (blocker, chain) => ({ status: 'occluded', blocker, ...(chain ? { blocker_chain: chain } : {}) });
+    expect(tm.hasTransientBlockerSignal(hit({ aria_busy: 'true' }))).toBe(true);
+    expect(tm.hasTransientBlockerSignal(hit({ role: 'progressbar' }))).toBe(true);
+    expect(tm.hasTransientBlockerSignal(hit({ class_name: 'v-spin-wrapper-masking' }))).toBe(true);
+    expect(tm.hasTransientBlockerSignal(hit({ class_name: 'plain' }, [{ class_name: 'plain' }, { class_name: 'el-loading-mask' }]))).toBe(true);
+    expect(tm.hasTransientBlockerSignal(hit({ class_name: 'spinnerless' }))).toBe(false);
+    expect(tm.hasTransientBlockerSignal(hit({ class_name: 'mask' }))).toBe(false);
+    expect(tm.hasTransientBlockerSignal(hit({ aria_busy: 'false' }))).toBe(false);
+    expect(tm.hasTransientBlockerSignal(hit({ role: 'button' }))).toBe(false);
+    expect(tm.hasTransientBlockerSignal({ status: 'reachable', blocker: null })).toBe(false);
+
+    // 集成：遮挡链祖先带 loading 信号也应等待后成功
+    const tid = pm.newTab('https://s5-mw4.example/');
+    setupMaskClick();
+    const chainHit = occluded({
+      hit: { tag: 'SPAN', class_name: 'label' },
+      blocker: { tag: 'SPAN', class_name: 'label' },
+      blocker_chain: [{ tag: 'SPAN', class_name: 'label' }, { tag: 'DIV', class_name: 'v-spin-wrapper-masking' }],
+    });
+    const seq = [chainHit, dispatched()];
+    let calls = 0;
+    vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => seq[Math.min(calls++, seq.length - 1)]);
+    const res = await pm._executeActionInner('click', 'e:1', {}, tid);
+    expect(res).toMatchObject({ success: true, click_outcome: 'dispatched' });
+    expect(calls).toBe(2);
+    expect(res.actionability_wait_ms).toBeGreaterThanOrEqual(100);
+
+    // 阴性：不匹配的 class 不触发等待
+    const tid2 = pm.newTab('https://s5-mw4-neg.example/');
+    const negHit = occluded({
+      hit: { tag: 'DIV', class_name: 'spinnerless' },
+      blocker: { tag: 'DIV', class_name: 'spinnerless' },
+    });
+    let negCalls = 0;
+    vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => { negCalls++; return negHit; });
+    const res2 = await pm._executeActionInner('click', 'e:1', {}, tid2);
+    expect(res2).toMatchObject({ success: false, click_outcome: 'blocked' });
+    expect(negCalls).toBe(1);
+    expect(res2.actionability_wait_ms).toBeUndefined();
+  });
+
+  it('MW-5: 剩余 deadline 小于 600ms 时等待不超过剩余预算，结束后返回失败语义', async () => {
+    const tid = pm.newTab('https://s5-mw5.example/');
+    setupMaskClick();
+    let calls = 0;
+    vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => { calls++; return occluded(); });
+    const t0 = Date.now();
+    const res = await pm._executeActionInner('click', 'e:1', { timeout_ms: 260 }, tid);
+    const elapsed = Date.now() - t0;
+    expect(res.success).toBe(false);
+    expect(res.click_outcome).toBe('blocked');
+    expect(res.error).toMatch(/click_blocked/);
+    expect(res.actionability_wait_ms).toBeLessThanOrEqual(260);
+    expect(res.actionability_wait_ms).toBeGreaterThanOrEqual(150);
+    expect(calls).toBeLessThanOrEqual(4);
+    expect(elapsed).toBeLessThan(450);
+  });
+
+  it('MW-6: 只在派发前命中测试阶段重试；已发出 mouseMoved 后命中失败不再重试、不产生双点击', async () => {
+    const tid = pm.newTab('https://s5-mw6.example/');
+    const view = pm.tabs.get(tid);
+    const router = installRouter(view);
+    setupMaskClick();
+    vi.spyOn(pm, '_owningFrameFor').mockResolvedValue(null);
+    const reachable = { status: 'reachable', point: { x: 10, y: 20 }, hit: { data_ai_id: 'e:1', tag: 'BUTTON' } };
+    const afterMove = {
+      status: 'occluded', point: { x: 10, y: 20 },
+      hit: { tag: 'DIV', class_name: 'v-spin-wrapper-masking' },
+      blocker: { tag: 'DIV', class_name: 'v-spin-wrapper-masking' },
+    };
+    const evalSpy = vi.spyOn(pm, 'evaluate')
+      .mockResolvedValueOnce({ x: 10, y: 20 })
+      .mockResolvedValueOnce(reachable)
+      .mockResolvedValueOnce(afterMove);
+    const res = await pm._executeActionInner('click', 'e:1', {}, tid);
+    expect(res).toMatchObject({ success: false, click_outcome: 'partial_or_unknown' });
+    expect(res.error).toMatch(/click_dispatch_unknown/);
+    expect(evalSpy).toHaveBeenCalledTimes(3);
+    const inputs = router.calls.filter((c) => c.method === 'Input.dispatchMouseEvent');
+    expect(inputs.map((c) => c.params.type)).toEqual(['mouseMoved']);
+    expect(res.actionability_wait_ms).toBeUndefined();
+  });
+});

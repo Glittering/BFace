@@ -67,6 +67,12 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
                    border-radius: 20px; background: #2563eb; cursor: pointer; }
   #visual-handle .sprite { position: absolute; left: 13px; top: 14px; width: 14px; height: 12px;
                    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxMiIgdmlld0JveD0iMCAwIDE0IDEyIj48cGF0aCBkPSJNMiA2aDEwTTggMmw0IDQtNCA0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg=="); }
+  #mwbtn, #mwmodalbtn { position: absolute; left: 20px; width: 150px; height: 36px; }
+  #mwbtn { top: 20px; }
+  #mwmodalbtn { top: 70px; }
+  #mwmask, #mwmodal { position: absolute; left: 20px; width: 150px; height: 36px; z-index: 10; }
+  #mwmask { top: 20px; display: none; background: rgba(37, 99, 235, 0.35); }
+  #mwmodal { top: 70px; background: rgba(120, 53, 15, 0.45); }
 </style>
 </head><body>
 <div id="dragbox" role="group" aria-label="draggable box"><div id="handle" class="handle" data-handlepos="right"></div></div>
@@ -85,8 +91,12 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
 <div id="padterm" tabindex="0" style="white-space:pre"></div>
 <div id="termsurf" tabindex="0"><div><span>&gt;</span><span> </span><span>l</span><span>s</span><span> </span><span>-</span><span>l</span><span>a</span></div><div><span>t</span><span>o</span><span>t</span><span>a</span><span>l</span><span> </span><span>4</span><span>2</span></div></div>
 <div id="echoterm" tabindex="0" style="white-space:pre">ready</div>
+<button id="mwbtn" onclick="window.__log.mwClicks=(window.__log.mwClicks||0)+1">MW-CLICK</button>
+<div id="mwmask" class="loading-spinner"></div>
+<button id="mwmodalbtn" onclick="window.__log.mwModalClicks=(window.__log.mwModalClicks||0)+1">MW-MODAL</button>
+<div id="mwmodal" class="modal-overlay"></div>
 <script>
-  window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [], atClicks: 0 };
+  window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [], atClicks: 0, mwClicks: 0, mwModalClicks: 0 };
   (function () {
     var el = document.getElementById('echoterm');
     var buf = '';
@@ -203,6 +213,11 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
     if (e.key === 'Delete') { var v = document.getElementById('victim'); if (v) v.remove(); }
     if (e.key === 'Escape') { document.getElementById('keylog').textContent = 'ESCAPED'; }
   });
+  window.__mwArm = function () {
+    var m = document.getElementById('mwmask');
+    m.style.display = 'block';
+    setTimeout(function () { m.style.display = 'none'; }, 200);
+  };
 </script>
 </body></html>`;
 
@@ -293,8 +308,10 @@ async function main() {
   const pressFieldId = await aiId("pressfield");
   const termSurfId = await aiId("termsurf");
   const atId = await aiId("atbtn");
-  console.log("fixture ids:", JSON.stringify({ boxId, dropId, coveredId, victimId, visualHandleId, pressFieldId, termSurfId, atId }));
-  if (!boxId || !dropId || !coveredId || !victimId || !visualHandleId || !pressFieldId || !termSurfId || !atId) {
+  const mwId = await aiId("mwbtn");
+  const mwModalId = await aiId("mwmodalbtn");
+  console.log("fixture ids:", JSON.stringify({ boxId, dropId, coveredId, victimId, visualHandleId, pressFieldId, termSurfId, atId, mwId, mwModalId }));
+  if (!boxId || !dropId || !coveredId || !victimId || !visualHandleId || !pressFieldId || !termSurfId || !atId || !mwId || !mwModalId) {
     console.error("!! fixture 元素未全部进入语义树，无法继续（窗口尺寸 / 语义剪枝可能变了）");
     guard.killAll();
     process.exit(1);
@@ -636,6 +653,30 @@ async function main() {
     !cpHasLayout && !!cpAtNode && String(cpAtNode.label || "").includes("AT-CLICK")
       && !!(cpClick && cpClick.success === true) && afterCp === beforeCp + 1,
     JSON.stringify({ cpHasLayout, node: cpAtNode, click: cpClick, beforeCp, afterCp }));
+
+  // ---- S5 瞬时加载遮罩有界等待 ---------------------------------------------
+  console.log("\n[S5 瞬时遮罩有界等待]");
+  await ev("window.__mwArm()", tab);
+  const mwT0 = Date.now();
+  const mwRes = (await b.call("ui.act", { action: "click", target: mwId, tab })).result;
+  const mwElapsed = Date.now() - mwT0;
+  await sleep(120);
+  const mwClicks = await ev("window.__log.mwClicks", tab);
+  check("MW-E2E-1 .loading-spinner 约 200ms 后消失：单次 click 调用有界等待后成功且只触发一次",
+    !!(mwRes && mwRes.success === true && Number(mwRes.actionability_wait_ms) >= 120
+      && mwElapsed >= 180 && mwElapsed < 1200 && mwClicks === 1),
+    JSON.stringify({ res: mwRes, elapsed: mwElapsed, clicks: mwClicks }));
+
+  const mwModalT0 = Date.now();
+  const mwModalRes = (await b.call("ui.act", { action: "click", target: mwModalId, tab })).result;
+  const mwModalElapsed = Date.now() - mwModalT0;
+  const mwModalClicks = await ev("window.__log.mwModalClicks", tab);
+  check("MW-E2E-2 永久 .modal-overlay：立即 click_blocked、不等待、不穿透",
+    !!(mwModalRes && mwModalRes.success === false && mwModalRes.click_outcome === "blocked"
+      && /click_blocked/.test(String(mwModalRes.error || ""))
+      && mwModalRes.actionability_wait_ms === undefined
+      && mwModalElapsed < 600 && mwModalClicks === 0),
+    JSON.stringify({ res: mwModalRes, elapsed: mwModalElapsed, clicks: mwModalClicks }));
 
   // ---- A. 语义树里的动作可发现性 ------------------------------------------
   console.log("\n[A 动作可发现性]");
