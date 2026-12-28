@@ -72,12 +72,13 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
   <div id="visual-handle"><span class="sprite"></span></div>
 </div>
 <button id="victim">DELETE-ME</button>
+<button id="atbtn" style="position:absolute;left:460px;top:620px;width:120px;height:36px" onclick="window.__log.atClicks=(window.__log.atClicks||0)+1">AT-CLICK</button>
 <div id="keylog">none</div>
 <div id="wheellog">none</div>
 <input id="pressfield" type="text" aria-label="press field">
 <div id="termsurf" tabindex="0"><div><span>&gt;</span><span> </span><span>l</span><span>s</span><span> </span><span>-</span><span>l</span><span>a</span></div><div><span>t</span><span>o</span><span>t</span><span>a</span><span>l</span><span> </span><span>4</span><span>2</span></div></div>
 <script>
-  window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [] };
+  window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [], atClicks: 0 };
   // 终端类控件（xterm / DSM 容器终端）靠 keypress/keydown 读字符；记下可打印键真的产生了 keypress。
   document.getElementById('termsurf').addEventListener('keypress', function (e) {
     if (e.key && e.key.length === 1) window.__log.kp.push(e.key);
@@ -528,6 +529,26 @@ async function main() {
     !!k8 && k8.success === false && /not editable/i.test(k8.error || "")
       && /press/i.test((k8.error || "") + " " + (k8.hint || "")) && /keys/i.test((k8.error || "") + " " + (k8.hint || "")),
     JSON.stringify(k8 && { success: k8.success, error: k8.error, hint: k8.hint }));
+
+  // ---- S1 坐标点击（无 target 的 click.at + 同点 drag 点击语义）-----------
+  console.log("\n[S1 坐标点击]");
+  const atRect = await ev("(function(){var r=document.getElementById('atbtn').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()", tab);
+  const cAt1 = (await b.call("ui.act", { action: "click", tab, params: { at: atRect } })).result;
+  await sleep(200);
+  const cAtClicks1 = await ev("window.__log.atClicks", tab);
+  check("C-AT-01 无 target 的 click.at 走 CDP 受信点击并真实触发页面 click，回执带 hit_test",
+    !!(cAt1 && cAt1.success === true && cAt1.clicked_via === "cdp-click" && cAt1.hit_test
+      && cAt1.hit_test.status === "reachable" && cAt1.hit_test.hit && cAt1.hit_test.hit.data_ai_id
+      && cAtClicks1 === 1),
+    JSON.stringify({ res: cAt1, clicks: cAtClicks1 }));
+
+  const cAt2 = (await b.call("ui.act", { action: "drag", tab, params: { from: atRect, to: atRect } })).result;
+  await sleep(200);
+  const cAtClicks2 = await ev("window.__log.atClicks", tab);
+  check("C-DRAG-SAME-01 同点 drag 短路为点击语义（steps<=2、click_semantics=true、真实触发 click）",
+    !!(cAt2 && cAt2.success === true && cAt2.click_semantics === true
+      && Number(cAt2.steps) <= 2 && cAtClicks2 === 2),
+    JSON.stringify({ res: cAt2, clicks: cAtClicks2 }));
 
   // ---- A. 语义树里的动作可发现性 ------------------------------------------
   console.log("\n[A 动作可发现性]");

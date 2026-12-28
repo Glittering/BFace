@@ -49,6 +49,15 @@ describe('hoistActParams()', () => {
     expect(hoistActParams({ action: 'press' }).params).toEqual({});
     expect(hoistActParams(undefined).params).toEqual({});
   });
+
+  it('AP-8: top-level click.at is hoisted instead of silently dropped', () => {
+    const r = hoistActParams({ action: 'click', at: { x: 100, y: 120 } });
+    expect(r.params.at).toEqual({ x: 100, y: 120 });
+    expect(r.hoisted).toContain('at');
+    const nested = hoistActParams({ action: 'click', params: { at: { x: 1, y: 2 } } });
+    expect(nested.params.at).toEqual({ x: 1, y: 2 });
+    expect(nested.hoisted).toEqual([]);
+  });
 });
 
 // ---- WS 契约：平铺参数真的到达 executeAction，且回执说明被提升 ----

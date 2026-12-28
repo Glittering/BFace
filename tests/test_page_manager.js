@@ -8355,3 +8355,116 @@ describe('upload target resolution — ref / CSS / shadow 同一口径', () => {
     expect(calls).toEqual(['Runtime.evaluate']);
   });
 });
+
+
+// ---------------------------------------------------------------------------
+// S1：无 target 的显式坐标点击（click.at）是 CDP 受信点击的一等路径。
+// ---------------------------------------------------------------------------
+describe('S1 坐标点击 — 无 target 的 click.at 一等路径', () => {
+  const hitOk = (id = 'e:9') => ({
+    status: 'reachable',
+    point: { x: 100, y: 120 },
+    target: null,
+    hit: { data_ai_id: id, tag: 'BUTTON', dom_id: '', role: null, aria_label: 'at', title: null, class_name: 'btn' },
+    blocker: null,
+  });
+  const dims = { w: 1000, h: 800 };
+
+  function setupPointOnlyClick(tid, router, overrides = {}) {
+    vi.spyOn(pm, '_targetAwareGate').mockResolvedValue('legacy');
+    const prep = vi.spyOn(pm, '_ensureAxHandles').mockResolvedValue({});
+    vi.spyOn(pm, '_focusWindow').mockImplementation(() => {});
+    vi.spyOn(pm, '_awaitOpenedTab').mockResolvedValue(null);
+    if (overrides.pointResult) {
+      vi.spyOn(pm, '_cdpPointerTarget').mockResolvedValue(overrides.pointResult);
+    }
+    return { prep, router };
+  }
+
+  it('CT-AT-1：目标为空 + at 点（顶层 params 归一后）直接走 CDP 点击并返回 hit_test，不要求 AX 准备', async () => {
+    const tid = pm.newTab('https://s1-at1.example/');
+    const view = pm.tabs.get(tid);
+    const router = installRouter(view);
+    const { prep } = setupPointOnlyClick(tid, router);
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => {
+      if (String(expr).includes('innerWidth')) return dims;
+      return hitOk();
+    });
+
+    const res = await pm._executeActionInner('click', '', { at: { x: 100, y: 120 } }, tid);
+
+    expect(res).toMatchObject({ success: true, clicked_via: 'cdp-click', click_outcome: 'dispatched' });
+    expect(res.hit_test).toBeTruthy();
+    expect(res.hit_test.status).toBe('reachable');
+    expect(res.hit_test.hit.data_ai_id).toBe('e:9');
+    expect(prep).not.toHaveBeenCalled();
+    const inputs = router.calls.filter((c) => c.method === 'Input.dispatchMouseEvent');
+    expect(inputs.map((c) => c.params.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    expect(inputs[1].params).toMatchObject({ x: 100, y: 120, button: 'left' });
+  });
+
+  it('CT-AT-2：嵌套 params.at 与顶层 at 归一后的形状等价', async () => {
+    const tid = pm.newTab('https://s1-at2.example/');
+    const view = pm.tabs.get(tid);
+    const router = installRouter(view);
+    const { prep } = setupPointOnlyClick(tid, router);
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => {
+      if (String(expr).includes('innerWidth')) return dims;
+      return hitOk('e:7');
+    });
+    const { hoistActParams } = await import('../src/shared/act_params.cjs');
+    const h = hoistActParams({ action: 'click', at: { x: 100, y: 120 } });
+    const res = await pm._executeActionInner('click', '', h.params, tid);
+    expect(res.success).toBe(true);
+    expect(res.hit_test.hit.data_ai_id).toBe('e:7');
+    expect(prep).not.toHaveBeenCalled();
+  });
+
+  it('CT-AT-3：target + at 仍做目标命中校验；被遮挡时保持 click_blocked', async () => {
+    const tid = pm.newTab('https://s1-at3.example/');
+    const view = pm.tabs.get(tid);
+    const router = installRouter(view);
+    const prep = vi.spyOn(pm, '_ensureAxHandles').mockResolvedValue({});
+    vi.spyOn(pm, '_targetAwareGate').mockResolvedValue('legacy');
+    vi.spyOn(pm, '_focusWindow').mockImplementation(() => {});
+    vi.spyOn(pm, '_awaitOpenedTab').mockResolvedValue(null);
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => {
+      if (String(expr).includes('innerWidth')) return dims;
+      return { status: 'occluded', point: { x: 100, y: 120 }, target: { data_ai_id: 'e:1' }, hit: { data_ai_id: 'e:2', tag: 'DIV', class_name: 'mask' }, blocker: { data_ai_id: 'e:2', tag: 'DIV', class_name: 'mask' } };
+    });
+    const res = await pm._executeActionInner('click', 'e:1', { at: { x: 100, y: 120 } }, tid);
+    expect(res).toMatchObject({ success: false, click_outcome: 'blocked' });
+    expect(res.error).toMatch(/click_blocked/);
+    expect(res.hit_test.blocker.data_ai_id).toBe('e:2');
+    expect(prep).toHaveBeenCalledTimes(1);
+    expect(router.calls.filter((c) => c.method === 'Input.dispatchMouseEvent')).toHaveLength(0);
+  });
+
+  it('CT-AT-4：at 越界或非有限数明确失败，且不派发任何鼠标事件', async () => {
+    const tid = pm.newTab('https://s1-at4.example/');
+    const view = pm.tabs.get(tid);
+    const router = installRouter(view);
+    setupPointOnlyClick(tid, router);
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => {
+      if (String(expr).includes('innerWidth')) return dims;
+      return hitOk();
+    });
+    const out = await pm._executeActionInner('click', '', { at: { x: 9999, y: 10 } }, tid);
+    expect(out.success).toBe(false);
+    expect(out.error).toMatch(/outside the root viewport/i);
+    expect(router.calls.filter((c) => c.method === 'Input.dispatchMouseEvent')).toHaveLength(0);
+
+    const bad = await pm._executeActionInner('click', '', { at: { x: 'NaN', y: 10 } }, tid);
+    expect(bad.success).toBe(false);
+    expect(bad.error).toMatch(/finite/i);
+    expect(router.calls.filter((c) => c.method === 'Input.dispatchMouseEvent')).toHaveLength(0);
+  });
+
+  it('CT-AT-5：非 click 动作携带 at 不改变其既有路由与行为', async () => {
+    const tid = pm.newTab('https://s1-at5.example/');
+    const pressSpy = vi.spyOn(pm, '_cdpPress').mockResolvedValue({ success: true, pressed: ['Escape'] });
+    const res = await pm._executeActionInner('press', '', { key: 'Escape', at: { x: 1, y: 2 } }, tid);
+    expect(res.success).toBe(true);
+    expect(pressSpy).toHaveBeenCalledTimes(1);
+  });
+});

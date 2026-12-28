@@ -125,3 +125,59 @@ describe('S3b pm_cdp_input', () => {
     expect(events[0].text).toBe('\r');
   });
 });
+
+
+describe('S1 坐标点击 — pm_cdp_input', () => {
+  function pointCtx(events) {
+    const view = {
+      webContents: {
+        debugger: {
+          isAttached: () => true,
+          sendCommand: async (method, params) => { events.push({ method, params }); },
+        },
+      },
+    };
+    const hit = {
+      status: 'reachable', point: { x: 320, y: 240 }, target: null,
+      hit: { data_ai_id: 'e:5', tag: 'BUTTON', dom_id: '', role: null, aria_label: 'run', title: null, class_name: 'btn' },
+      blocker: null,
+    };
+    const ctx = {
+      _canCdp: cdpInputMethods._canCdp,
+      _owningFrameFor: async () => null,
+      _focusWindow: () => {},
+      _getView: () => view,
+      _wcState: () => 'alive',
+      evaluate: async (expr) => {
+        if (String(expr).includes('innerWidth')) return { w: 1000, h: 800 };
+        return hit;
+      },
+      _cdpPointerTarget: cdpInputMethods._cdpPointerTarget,
+      _cdpDrag: cdpInputMethods._cdpDrag,
+    };
+    return { view, ctx };
+  }
+
+  it('C-AT-1：无目标的显式点点击直接派发 mouseMoved/mousePressed/mouseReleased 并带回 hit_test', async () => {
+    const events = [];
+    const { view, ctx } = pointCtx(events);
+    const r = await cdpInputMethods._cdpPointerTarget.call(ctx, view, 'click', '', 1, null, { x: 320, y: 240 });
+    expect(r).toMatchObject({ status: 'dispatched', clicked_via: 'cdp-click' });
+    expect(r.hit_test).toBeTruthy();
+    expect(r.hit_test.hit.data_ai_id).toBe('e:5');
+    expect(events.filter((e) => e.method === 'Input.dispatchMouseEvent').map((e) => e.params.type))
+      .toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    expect(events.find((e) => e.params && e.params.type === 'mousePressed').params).toMatchObject({ x: 320, y: 240, button: 'left' });
+  });
+
+  it('C-DRAG-SAME-1：同点 drag 走点击语义（3 个输入事件、steps<=2、click_semantics=true）', async () => {
+    const events = [];
+    const { view, ctx } = pointCtx(events);
+    const r = await cdpInputMethods._cdpDrag.call(ctx, view, '', { from: { x: 320, y: 240 }, to: { x: 320, y: 240 } }, 1);
+    expect(r.success).toBe(true);
+    expect(r.click_semantics).toBe(true);
+    expect(r.steps).toBeLessThanOrEqual(2);
+    const mouse = events.filter((e) => e.method === 'Input.dispatchMouseEvent').map((e) => e.params.type);
+    expect(mouse).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+  });
+});
