@@ -8642,3 +8642,37 @@ describe('S3 动作回执 observed_text — 文本表面反馈', () => {
     expect(res.observed_text).toMatchObject({ target: 'e:9', preview: 'focused output', length: 14, truncated: false });
   });
 });
+
+describe('S4 getTree compact 入口 — DOM 读树出口', () => {
+  it('TC-PM-1: getTree(compact:true) 省略 attributes/states/bounds 并保留 id/label/actions/children；默认不变', async () => {
+    const tid = pm.newTab('https://s4-compact.example/');
+    const view = pm.tabs.get(tid);
+    const full = {
+      id: 'e:1', role: 'generic', label: '页面', states: ['visible'],
+      bounds: { x: 0, y: 0, width: 800, height: 600 }, attributes: { class: 'root' },
+      children: [
+        {
+          id: 'e:2', role: 'button', label: '保存', actions: ['click'],
+          states: ['visible'], bounds: { x: 1, y: 2, width: 3, height: 4 },
+          attributes: { id: 'save' }, value: '保存', children: [],
+        },
+      ],
+    };
+    const p1 = pm.getTree(false, tid);
+    const e1 = view.webContents.sent.filter(([ch]) => ch === 'ai:extract').pop();
+    electronMock.ipcMain.emit('ai:tree', { sender: view.webContents }, { id: e1[1].id, tree: JSON.parse(JSON.stringify(full)), context: {} });
+    const base = await p1;
+    expect(base.tree).toEqual(full);
+
+    const p2 = pm.getTree(false, tid, { compact: true });
+    const e2 = view.webContents.sent.filter(([ch]) => ch === 'ai:extract').pop();
+    electronMock.ipcMain.emit('ai:tree', { sender: view.webContents }, { id: e2[1].id, tree: JSON.parse(JSON.stringify(full)), context: {} });
+    const compact = await p2;
+    expect(compact.tree).toEqual({
+      id: 'e:1', role: 'generic', label: '页面',
+      children: [
+        { id: 'e:2', role: 'button', label: '保存', actions: ['click'], value: '保存', children: [] },
+      ],
+    });
+  });
+});

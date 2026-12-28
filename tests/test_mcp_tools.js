@@ -289,3 +289,13 @@ describe('MCP tab / group semantics (Bug 2)', () => {
     expect(tasks, 'tasks.md 必须说明 switch 可带 show:true').toContain('show:true');
   });
 });
+
+
+describe('S4 browse_get_tree compact schema', () => {
+  it('TC-MCP-2: 工具 schema 声明 compact（boolean，默认 false，说明省略的字段）', () => {
+    const t = MCP_TOOLS.find((x) => x.name === 'browse_get_tree');
+    expect(t.inputSchema.properties.compact).toMatchObject({ type: 'boolean', default: false });
+    expect(t.inputSchema.properties.compact.description).toMatch(/attributes/);
+    expect(t.inputSchema.properties.compact.description).toMatch(/bounds/);
+  });
+});

@@ -233,3 +233,14 @@ describe('networkParams', () => {
     expect(p.capture_bodies).toBe('api');
   });
 });
+
+
+describe('getTreeParams — browse_get_tree 参数透传（S4 compact）', () => {
+  it('TC-MCP-1: compact:true 透传为 true；不传/false 时不启用紧凑', async () => {
+    const mod = await import('../src/main/mcp_args.js');
+    expect(typeof mod.getTreeParams).toBe('function');
+    expect(mod.getTreeParams({ compact: true })).toEqual({ compact: true });
+    expect(mod.getTreeParams({})).toEqual({ compact: undefined });
+    expect(mod.getTreeParams({ compact: false })).toEqual({ compact: undefined });
+  });
+});

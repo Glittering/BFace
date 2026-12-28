@@ -292,8 +292,9 @@ async function main() {
   const visualHandleId = await aiId("visual-handle");
   const pressFieldId = await aiId("pressfield");
   const termSurfId = await aiId("termsurf");
-  console.log("fixture ids:", JSON.stringify({ boxId, dropId, coveredId, victimId, visualHandleId, pressFieldId, termSurfId }));
-  if (!boxId || !dropId || !coveredId || !victimId || !visualHandleId || !pressFieldId || !termSurfId) {
+  const atId = await aiId("atbtn");
+  console.log("fixture ids:", JSON.stringify({ boxId, dropId, coveredId, victimId, visualHandleId, pressFieldId, termSurfId, atId }));
+  if (!boxId || !dropId || !coveredId || !victimId || !visualHandleId || !pressFieldId || !termSurfId || !atId) {
     console.error("!! fixture 元素未全部进入语义树，无法继续（窗口尺寸 / 语义剪枝可能变了）");
     guard.killAll();
     process.exit(1);
@@ -619,6 +620,22 @@ async function main() {
     !!(cAt2 && cAt2.success === true && cAt2.click_semantics === true
       && Number(cAt2.steps) <= 2 && cAtClicks2 === 2),
     JSON.stringify({ res: cAt2, clicks: cAtClicks2 }));
+
+  // ---- S4 紧凑树仍可据 ref 操作 --------------------------------------------
+  console.log("\n[S4 紧凑树]");
+  const cpRes = (await b.call("ui.get_tree", { tab, compact: true })).result;
+  const cpFlat = [];
+  (function walk(n) { if (!n) return; cpFlat.push(n); for (const c of n.children || []) walk(c); })(cpRes && cpRes.tree);
+  const cpHasLayout = cpFlat.some((n) => "attributes" in n || "states" in n || "bounds" in n);
+  const cpAtNode = cpFlat.find((n) => n.id === atId);
+  const beforeCp = await ev("window.__log.atClicks", tab);
+  const cpClick = (await b.call("ui.act", { action: "click", target: atId, tab })).result;
+  await sleep(200);
+  const afterCp = await ev("window.__log.atClicks", tab);
+  check("C-CP-01 compact 树省略 attributes/states/bounds，保留节点且可据 ref 点击",
+    !cpHasLayout && !!cpAtNode && String(cpAtNode.label || "").includes("AT-CLICK")
+      && !!(cpClick && cpClick.success === true) && afterCp === beforeCp + 1,
+    JSON.stringify({ cpHasLayout, node: cpAtNode, click: cpClick, beforeCp, afterCp }));
 
   // ---- A. 语义树里的动作可发现性 ------------------------------------------
   console.log("\n[A 动作可发现性]");
