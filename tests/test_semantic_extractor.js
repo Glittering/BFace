@@ -1059,7 +1059,7 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
     } finally { host.remove(); }
   });
 
-  it('TS-009: 多行缓冲区树预览取末尾非空行（最新输出），value 仍保持前缀契约', () => {
+  it('TS-009: 多行缓冲区树预览取末尾非空行（最新输出），value 为规范化文本前缀（S2 新契约）', () => {
     const host = document.createElement('div');
     const pad = (s) => s + '\u00a0'.repeat(Math.max(0, 40 - s.length));
     const lines = [
@@ -1082,10 +1082,114 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
       expect(term.label).toContain('ls /feiyue');
       expect(term.label).toContain('README.md');
       expect(term.label.length).toBeLessThanOrEqual(60);
-      // value 契约不变：仍是原值前缀 + 截断留痕
-      expect(term.value.startsWith('old: first command')).toBe(true);
+      // S2 新契约：value 是规范化后的可见文本（去 NBSP 空白行），115 字 < 200 不再截断
+      expect(term.value).toBe('old: first command\nbash: old: command not found\nroot@box:/# ls /feiyue\nREADME.md  leap  wireproxy.log\nroot@box:/#');
+      expect(term.value.includes('\u00a0')).toBe(false);
+      expect(term.value_truncated).toBeUndefined();
+      expect(term.value_fetch_ref).toBeUndefined();
+    } finally { host.remove(); }
+  });
+
+  it('TS-010 DSM 形状夹具：27×81 填充、4 行有效（169 字）→ 单次 get_tree 的 value 直接可读完整输出', () => {
+    const NB = '\u00a0';
+    const valid = [
+      'root@box:/# ls /feiyue',
+      'README.md  leap  leap.json  wireproxy  wireproxy.log',
+      'root@box:/# /feiyue/leap status',
+      'running: hk-x953.appfra.com  proxy=127.0.0.1:7890  allow=lan!',
+    ];
+    const rows = Array.from({ length: 27 }, () => NB.repeat(81));
+    rows[2] = valid[0] + NB.repeat(81 - valid[0].length);
+    rows[5] = valid[1] + NB.repeat(81 - valid[1].length);
+    rows[20] = valid[2] + NB.repeat(81 - valid[2].length);
+    rows[24] = valid[3] + NB.repeat(81 - valid[3].length);
+    const raw = rows.join('\n');
+    expect(raw.length).toBe(2213);
+    const host = document.createElement('div');
+    host.innerHTML = '<div id="dsm-term" tabindex="0">' + rows.map((l) => '<span>' + l + '</span>').join('\n') + '</div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const term = findById(tree, 'dsm-term');
+      expect(term).toBeTruthy();
+      expect(term.role).toBe('text');
+      expect(term.value).toBe(valid.join('\n'));
+      expect(term.value.length).toBe(169);
+      expect(term.value.startsWith('root@box:/# ls /feiyue')).toBe(true);
+      expect(term.value.includes('\u00a0')).toBe(false);
+      expect(term.value_truncated).toBeUndefined();
+      expect(term.value_fetch).toBeUndefined();
+      // 标记供 get_value 识别，且不进入 attributes 输出（TS-014）
+      expect(document.getElementById('dsm-term').getAttribute('data-ai-text-surface')).toBe('1');
+      expect(term.attributes && term.attributes['data-ai-text-surface']).toBeUndefined();
+    } finally { host.remove(); }
+  });
+
+  it('TS-011 规范化后 >200 字时 value_full_length 等于规范化长度而非原始 padding 长度', () => {
+    const NB = '\u00a0';
+    const valid = Array.from({ length: 5 }, (_, i) => ('line' + i).padEnd(60, 'x'));
+    const rows = valid.map((s) => s + NB.repeat(81 - s.length));
+    const host = document.createElement('div');
+    host.innerHTML = '<div id="long-term" tabindex="0">' + rows.map((l) => '<span>' + l + '</span>').join('\n') + '</div>';
+    document.body.appendChild(host);
+    try {
+      const term = findById(extractTree(), 'long-term');
+      expect(term).toBeTruthy();
       expect(term.value_truncated).toBe(true);
-      expect(term.value_fetch_ref).toEqual({ action: 'get_value', target: 'tall-term' });
+      expect(term.value_full_length).toBe(5 * 60 + 4);
+      expect(term.value_full_length).not.toBe(rows.join('\n').length);
+      expect(term.value).toBe(valid.join('\n').slice(0, 200));
+      expect(term.value_fetch_ref).toEqual({ action: 'get_value', target: 'long-term' });
+    } finally { host.remove(); }
+  });
+
+  it('TS-012 空白表面仍无 value、空容器仍不产出（TS-007/TS-008 契约保持）', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div id="blank-keep" tabindex="0">' + '<div><span>&nbsp;</span><span>&nbsp;</span></div>'.repeat(3) + '</div>'
+      + '<div id="empty-keep" tabindex="0"></div>';
+    document.body.appendChild(host);
+    try {
+      const flat = flattenTree(extractTree());
+      const blank = flat.find((n) => n.id === 'blank-keep');
+      expect(blank).toBeTruthy();
+      expect(blank.role).toBe('text');
+      expect(blank.value).toBeUndefined();
+      expect(blank.value_truncated).toBeUndefined();
+      expect(flat.some((n) => n.id === 'empty-keep')).toBe(false);
+    } finally { host.remove(); }
+  });
+
+  it('TS-013 输入框/文本域/可编辑区的 value 语义不变（不做文本表面规范化、不标记）', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<input id="keep-input" value="  padded  ">'
+      + '<textarea id="keep-ta">  line1\n\nline2  </textarea>'
+      + '<div id="keep-ce" contenteditable="true"><p>  editable  </p></div>';
+    document.body.appendChild(host);
+    try {
+      const flat = flattenTree(extractTree());
+      const inp = flat.find((n) => n.id === 'keep-input');
+      const ta = flat.find((n) => n.id === 'keep-ta');
+      const ce = flat.find((n) => n.id === 'keep-ce');
+      expect(inp.value).toBe('  padded  ');
+      expect(ta.value).toBe('  line1\n\nline2  ');
+      expect(document.getElementById('keep-input').getAttribute('data-ai-text-surface')).toBeNull();
+      expect(document.getElementById('keep-ta').getAttribute('data-ai-text-surface')).toBeNull();
+      expect(ce).toBeTruthy();
+      expect(document.getElementById('keep-ce').getAttribute('data-ai-text-surface')).toBeNull();
+    } finally { host.remove(); }
+  });
+
+  it('TS-014 文本表面标记不污染 attributes 输出（native id/class 等照常）', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div id="marker-term" class="xterm" tabindex="0">hello</div>';
+    document.body.appendChild(host);
+    try {
+      const term = findById(extractTree(), 'marker-term');
+      expect(term).toBeTruthy();
+      expect(term.attributes).toBeTruthy();
+      expect(term.attributes['data-ai-text-surface']).toBeUndefined();
+      expect(term.attributes.id).toBe('marker-term');
+      expect(term.attributes.class).toBe('xterm');
     } finally { host.remove(); }
   });
 });

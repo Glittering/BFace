@@ -40,6 +40,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // #covered  中心被 #cover 完全盖住的容器 —— 用来触发 2b 的"抓错元素"警告。
 // #dropzone 落点区，pointerup 落在其范围内才算 drop 成功。
 // #victim  受信按键的删除目标。
+const PAD_LINES = [
+  'root@box:/# ls /feiyue',
+  'README.md  leap  leap.json  wireproxy  wireproxy.log',
+  'root@box:/# /feiyue/leap status',
+  'running: hk-x953.appfra.com  proxy=127.0.0.1:7890  allow=lan!',
+];
 const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>InteractFixture</title>
 <style>
   body { margin: 0; font: 13px sans-serif; }
@@ -76,9 +82,23 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
 <div id="keylog">none</div>
 <div id="wheellog">none</div>
 <input id="pressfield" type="text" aria-label="press field">
+<div id="padterm" tabindex="0" style="white-space:pre"></div>
 <div id="termsurf" tabindex="0"><div><span>&gt;</span><span> </span><span>l</span><span>s</span><span> </span><span>-</span><span>l</span><span>a</span></div><div><span>t</span><span>o</span><span>t</span><span>a</span><span>l</span><span> </span><span>4</span><span>2</span></div></div>
 <script>
   window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [], atClicks: 0 };
+  (function () {
+    var el = document.getElementById('padterm');
+    var lines = ${JSON.stringify(PAD_LINES)};
+    var pad = String.fromCharCode(160);
+    for (var r = 0; r < 27; r++) {
+      var row = document.createElement('div');
+      var span = document.createElement('span');
+      var content = lines[r] || '';
+      span.textContent = content + pad.repeat(Math.max(0, 81 - content.length));
+      row.appendChild(span);
+      el.appendChild(row);
+    }
+  })();
   // 终端类控件（xterm / DSM 容器终端）靠 keypress/keydown 读字符；记下可打印键真的产生了 keypress。
   document.getElementById('termsurf').addEventListener('keypress', function (e) {
     if (e.key && e.key.length === 1) window.__log.kp.push(e.key);
@@ -529,6 +549,31 @@ async function main() {
     !!k8 && k8.success === false && /not editable/i.test(k8.error || "")
       && /press/i.test((k8.error || "") + " " + (k8.hint || "")) && /keys/i.test((k8.error || "") + " " + (k8.hint || "")),
     JSON.stringify(k8 && { success: k8.success, error: k8.error, hint: k8.hint }));
+
+  // ---- S2 文本表面 value 规范化（DSM 同构网格）----------------------------
+  const padId = await aiId("padterm");
+  const padNode = flatK.find((n) => n.id === padId);
+  const padExpected = PAD_LINES.join("\n");
+  check("K-06b 带大量 NBSP 空行的终端网格在树里直接给出 169 字有效输出 value，无前导空行、无截断",
+    !!(padNode && padNode.role === "text" && padNode.value === padExpected
+      && padNode.value.length === 169 && !padNode.value_truncated && !padNode.value.includes("\u00a0")),
+    JSON.stringify(padNode && { id: padNode.id, len: String(padNode.value || "").length, head: String(padNode.value || "").slice(0, 40), truncated: padNode.value_truncated }));
+
+  const gvPad = (await b.call("ui.act", { action: "get_value", target: padId, tab })).result;
+  const gvPadPage = (await b.call("ui.act", { action: "get_value", target: padId, tab, params: { offset: 0, limit: 60 } })).result;
+  const gvPadTail = (await b.call("ui.act", { action: "get_value", target: padId, tab, params: { offset: 60, limit: 200 } })).result;
+  check("K-06c get_value 与树 value 一致；分页按规范化长度（169），两页拼接等于全文",
+    !!(gvPad && gvPad.success === true && gvPad.value === padExpected && gvPad.value_full_length === 169
+      && gvPadPage && gvPadPage.value === padExpected.slice(0, 60)
+      && gvPadPage.value_full_length === 169 && gvPadPage.next_offset === 60
+      && gvPadTail && gvPadTail.value === padExpected.slice(60)
+      && gvPadPage.value + gvPadTail.value === padExpected),
+    JSON.stringify({ gvLen: gvPad && String(gvPad.value || "").length, full: gvPad && gvPad.value_full_length, page: gvPadPage && { len: gvPadPage.returned_length, next: gvPadPage.next_offset } }));
+
+  const gvInput = (await b.call("ui.act", { action: "get_value", target: pressFieldId, tab })).result;
+  check("K-06d 对照：普通输入框的 get_value 不做文本表面规范化（值原样）",
+    !!(gvInput && gvInput.success === true && gvInput.value === "abcHi! 1"),
+    JSON.stringify(gvInput && gvInput.value));
 
   // ---- S1 坐标点击（无 target 的 click.at + 同点 drag 点击语义）-----------
   console.log("\n[S1 坐标点击]");

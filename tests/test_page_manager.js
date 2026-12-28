@@ -8469,3 +8469,74 @@ describe('S1 坐标点击 — 无 target 的 click.at 一等路径', () => {
     expect(pressSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+
+// ---------------------------------------------------------------------------
+// S2：文本表面 value 规范化（get_value 与 extractor 共用同一权威函数）
+// ---------------------------------------------------------------------------
+describe('S2 文本表面 value 规范化 — get_value 一致', () => {
+  const NB = '\u00a0';
+  const valid = [
+    'root@box:/# ls /feiyue',
+    'README.md  leap  leap.json  wireproxy  wireproxy.log',
+    'root@box:/# /feiyue/leap status',
+    'running: hk-x953.appfra.com  proxy=127.0.0.1:7890  allow=lan!',
+  ];
+  const full = valid.join('\n');
+  function rawPad() {
+    const rows = Array.from({ length: 27 }, () => NB.repeat(81));
+    rows[2] = valid[0] + NB.repeat(81 - valid[0].length);
+    rows[5] = valid[1] + NB.repeat(81 - valid[1].length);
+    rows[20] = valid[2] + NB.repeat(81 - valid[2].length);
+    rows[24] = valid[3] + NB.repeat(81 - valid[3].length);
+    return rows.join('\n');
+  }
+  function domWith(html) {
+    const dom = new JSDOM('<!doctype html><body>' + html + '</body>', { runScripts: 'outside-only' });
+    return dom.window;
+  }
+
+  it('GV-TS-1：带标记的文本表面 get_value 返回规范化全文（与 extractor 同结果），无前导 NBSP 空行', async () => {
+    const tid = pm.newTab('https://s2-gv1.example/');
+    const w = domWith('<div id="t" tabindex="0" data-ai-id="e:1" data-ai-text-surface="1"></div>');
+    w.document.getElementById('t').textContent = rawPad();
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => {
+      expect(String(expr)).toContain('data-ai-text-surface');
+      return w.eval(expr);
+    });
+    const res = await pm._executeActionInner('get_value', 'e:1', {}, tid);
+    expect(res.success).toBe(true);
+    expect(res.value).toBe(full);
+    expect(res.value_full_length).toBe(169);
+    expect(res.value_truncated).toBe(false);
+    expect(res.value.includes(NB)).toBe(false);
+  });
+
+  it('GV-TS-2：分页作用在规范化文本上，拼接等于全文', async () => {
+    const tid = pm.newTab('https://s2-gv2.example/');
+    const w = domWith('<div id="t" tabindex="0" data-ai-id="e:1" data-ai-text-surface="1"></div>');
+    w.document.getElementById('t').textContent = rawPad();
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => w.eval(expr));
+    const p1 = await pm._executeActionInner('get_value', 'e:1', { offset: 0, limit: 50 }, tid);
+    expect(p1.value).toBe(full.slice(0, 50));
+    expect(p1.value_full_length).toBe(169);
+    expect(p1.value_truncated).toBe(true);
+    expect(p1.next_offset).toBe(50);
+    const p2 = await pm._executeActionInner('get_value', 'e:1', { offset: p1.next_offset, limit: 200 }, tid);
+    expect(p1.value + p2.value).toBe(full);
+    expect(p2.value_truncated).toBe(false);
+    expect(p2.next_offset).toBeNull();
+  });
+
+  it('GV-TS-3：input/textarea 无标记时 get_value 保持原样（不规范化、不裁空白）', async () => {
+    const tid = pm.newTab('https://s2-gv3.example/');
+    const w = domWith('<input id="inp" data-ai-id="e:2" value="  padded  "><textarea id="ta" data-ai-id="e:3">  line1\n\nline2  </textarea>');
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (expr) => w.eval(expr));
+    const r1 = await pm._executeActionInner('get_value', 'e:2', {}, tid);
+    expect(r1.success).toBe(true);
+    expect(r1.value).toBe('  padded  ');
+    const r2 = await pm._executeActionInner('get_value', 'e:3', {}, tid);
+    expect(r2.success).toBe(true);
+    expect(r2.value).toBe('  line1\n\nline2  ');
+  });
+});
