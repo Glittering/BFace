@@ -848,3 +848,33 @@ worktree 上同样失败、条目完全相同，属既有环境/基线失败，�
 - 真实上传服务器（`/tmp/upload_probe/server.cjs`，multipart + sha256）：表单直写、
   树 ref 点击创建 input、shadow 三场景收到的文件 sha256 与源文件一致；选择器 8MB
   上传 667ms → 109ms；树 ref 点击式上传从 `target not found` 变为成功并收到文件。
+
+---
+
+## 13. 三方案同任务复测（2026-12-28，修复提交 `0eaeef9` 之后）
+
+任务：DSM → Container Manager → 容器 `feiyue-1` → 操作 → 打开终端机 → bash →
+`ls /feiyue`、`/feiyue/leap status`，读出两段结果。
+
+| 维度 | ① BFace MCP 语义树（修复后） | ② 桌面操控 CU（live BFace 窗口） | ③ BFace 自身视觉（MCP 截图+坐标） |
+|---|---|---|---|
+| 通道 | 隐藏隔离实例 · WebSocket MCP | `omni_device_use` · macOS AX + 截图 | 同一隐藏实例 · `ui.screenshot` + `ui.act drag` 同点点击 |
+| 调用/动作 | 24 次 RPC（含 1 次诊断截图；纯净路径 21 次） | 21 个 cell（含解锁、清理旧会话 12 个；终端就绪后核心路径 2 个输入 cell） | 19 次 RPC（8 截图 + 11 动作） |
+| 传输量 | 631 KB（其中 get_tree 9 次 ≈ 400 KB，截图 187 KB；不含截图 444 KB） | AX 树 + 截图由 CU 原生返回；终端 AX 为逐字符 `文本` 节点，状态输出时数千节点并出现 `children_unavailable` 未知区，最终读结果靠截图 | 7.49 MB（首屏截图 5.65 MB，后续局部 187–340 KB ×7） |
+| RPC 耗时合计 | 7.39 s（含 `sleep` 未计） | — | 11.13 s（同点 drag 每次 ≈1.0 s，press 命令 ≈1.0–1.5 s） |
+| 定位方式 | `get_tree` 语义节点（`e:li-10`、`e:tr-68`…），跨页面后 id 会重置 | 混合：AX index 点按钮（`操作`/`打开终端机`/bash/确定），终端正文区域只能坐标点击（[500,500]） | 纯坐标：`drag {from,to 同点}` 已实测可用（`ui.act click at` 仍报 No target） |
+| 结果读取 | C19 树预览尾部已含 `…e.yml leap.json wireproxy wireproxy.log`；C20 `get_value` 读全量；C22 预览含 `bash: leap: command not found`；C24 尾部含 `…bind=0.0.0.0, allow=不限） 运行：在监听`，完整状态行需再 `get_value` | 终端 `typeText('/feiyue/leap status')` 一次送达；截图直读全部行（wireproxy pid=100、hk-x953.appfra.com、7890 bind=0.0.0.0 allow=不限） | 每次按键/命令后需重截图；截图直读全部结果，语义信息为 0（无节点/文字结构） |
+| 失败/重试 | 0 次重试；`space` 小写一次成功（旧版 `unsupported key: space` 已消失）；空白终端立即可见（旧版隐身） | 首次终端会话被隔离实例占用 → 报「bash 已连接到另一个客户端」；关弹窗 + 确认关闭所有终端机 + 新增 bash 后恢复（3 轮清理） | 0 次报错；`drag` 同点点击 14 步耗时约 1 s/次；首屏截图 4.2MB PNG 需压缩后模型可读 |
+
+结论：
+
+1. **MCP 语义树**仍是任务可靠性与 token 效率最优：修复后不再需要盲试 `space`、
+   不再因空白终端消失而多轮等树、预览尾部让"命令是否跑完"一眼可判，调用数从
+   上轮 33 降到纯净 21（-36%），字节从 0.50MB 降到 0.44MB（不含诊断截图）。
+2. **BFace 自身视觉**唯一阻塞点（坐标点击）已被证实可用（`drag` 同点），但每步
+   一次 5.65MB 首屏 / ~200–340KB 局部截图，19 次调用 7.49MB、11s，且没有语义
+   校验（只能人/模型看图），适合作为无法拿到语义树时的降级通道。
+3. **桌面操控 CU**在"能看见真实窗口"的前提下文本输入最快（`typeText` 整句输入），
+   但依赖可见且解锁的桌面、AX 对终端这种字符网格会退化成数千个单字符节点，
+   读结果实际靠截图；且多客户端终端会话会互相踢掉，需要清理。对后台/服务器
+   类自动化，MCP 语义树更稳；CU 的价值在于跨应用与已有桌面会话。
