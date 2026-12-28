@@ -80,21 +80,29 @@ const INFO_FN_JS = 'var info=function(n){if(!n)return null;' +
   'var cls="";try{cls=n.className; if(cls&&typeof cls==="object"&&typeof cls.baseVal==="string")cls=cls.baseVal;}catch(e){cls="";}' +
   'return {data_ai_id:ai,tag:String(n.tagName||"").slice(0,24),dom_id:attr("id",100),' +
     'role:attr("role",64),aria_label:attr("aria-label",120),title:attr("title",120),' +
+    'aria_busy:attr("aria-busy",16),' +
     'class_name:String(cls||"").slice(0,120)};' +
   '};';
+// 遮挡链：命中元素起向上最多 12 层（含 shadow host），每层只带 info() 的
+// 公开字段。只在 occluded 结果上附带，不影响 reachable 回执体积。
+const CHAIN_FN_JS = 'var chain=function(n){var out=[],c=n,g=0;' +
+  'while(c&&g++<12){out.push(info(c));c=c.parentNode||c.host||null;}return out;};';
 
 function hitTestResultExpr(targetExpr, xJs, yJs) {
   return '(function(x,y){' +
     'var point={x:x,y:y};' +
     'var target=' + targetExpr + ';' +
     INFO_FN_JS +
+    CHAIN_FN_JS +
     'if(!target)return {status:"target_missing",point:point,target:null,hit:null};' +
     'if(!Number.isFinite(x)||!Number.isFinite(y))return {status:"unknown",point:point,target:info(target),hit:null};' +
     'var hit=' + deepHitExpr('x', 'y') + ';' +
     'if(!hit)return {status:"unknown",point:point,target:info(target),hit:null};' +
     'var reachable=' + shadowAncestorOfExpr('target', 'hit') + ';' +
     'var hitInfo=info(hit);' +
-    'return {status:reachable?"reachable":"occluded",point:point,target:info(target),hit:hitInfo,blocker:reachable?null:hitInfo};' +
+    'var res={status:reachable?"reachable":"occluded",point:point,target:info(target),hit:hitInfo,blocker:reachable?null:hitInfo};' +
+    'if(!reachable){try{res.blocker_chain=chain(hit);}catch(e){}}' +
+    'return res;' +
   '})(Number(' + xJs + '),Number(' + yJs + '))';
 }
 

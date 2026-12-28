@@ -945,3 +945,11 @@ OUT: LS`，length=22）。
 - **测试**：`test_tree_compact.js` TC-1..4（纯函数语义/不可变/边界/跨 frame）+ TC-WS-1/2（WS 透传与默认字节不变）；`test_page_manager.js` TC-PM-1（DOM 读树出口紧凑/默认不变）；`test_mcp_args.js` TC-MCP-1；`test_mcp_tools.js` TC-MCP-2；`e2e/interact_ws.cjs` C-CP-01（真实 Electron 紧凑树仍可据 ref 点击）。
 - **验收**：目标全绿；全量 vitest 169 files / 2908 passed / 2 skipped；interact 45/45；upload 23/23。真实 DSM 终端树 ≤55% 验收待最终统一实机复测。
 - **预算登记**：新增 schema 参数使 MCP 总字节 18,442（原上限 18,300，原余量仅 25 B），按仓库既有预算规则在 `tests/test_api_budget.js` 记录理由并调至 18,500（新增 1 个可选参数、无新工具、不删旧语义）。
+
+
+### S5 瞬时加载遮罩有界等待（click 不再撞到转圈就盲重试）
+
+- **根因**：DSM 切换页面后短暂出现 `.v-spin-wrapper-masking`，旧实现第一次命中测试被挡即 `click_blocked`，agent 只能盲目再调一次 `ui.act`，多一轮往返；普通 modal 与瞬时遮罩无法区分。
+- **实现**：新增唯一权威 `shared/transient_mask.cjs`（`MAX_TRANSIENT_WAIT_MS=600`、`TRANSIENT_POLL_MS=120`、`hasTransientBlockerSignal`，白名单：`aria-busy="true"` / `role="progressbar"` / class token `(spin|spinner|loading|busy)` 带 `-`/`_` 边界）；`shared/hit_point.cjs` 给 `info` 增加 `aria_busy`，`occluded` 结果附带 `blocker_chain`（最多 12 层）；`page_manager` click 分支仅在 `dispatch.status==='blocked'` 且白名单命中时，在剩余动作预算内（`actionDeadlineMs - 60ms` 余量）等待重试，成功/最终 blocked 回执带 `actionability_wait_ms`；`partial_or_unknown` 不重试。
+- **测试**：`test_page_manager.js` MW-1..6（150ms 消失成功并记录等待、600ms 持续返回 click_blocked、普通 modal 立即失败、三种信号+遮挡链+阴性 class、剩余预算受限、派发后命中失败不重试）；`e2e/interact_ws.cjs` MW-E2E-1（真实 Electron `.loading-spinner` 200ms 消失，wait=240ms 一次点击成功）与 MW-E2E-2（永久 `.modal-overlay` 立即 blocked，不穿透）。
+- **验收**：目标全绿；全量 vitest 169 files / 2915 passed / 2 skipped；interact 47/47；upload 23/23。真实 DSM 导航后撞 `.v-spin-wrapper-masking` 一次成功待最终统一实机复测。

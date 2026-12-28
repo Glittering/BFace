@@ -8813,6 +8813,12 @@ describe('click transient mask bounded wait', () => {
   it('MW-5: 剩余 deadline 小于 600ms 时等待不超过剩余预算，结束后返回失败语义', async () => {
     const tid = pm.newTab('https://s5-mw5.example/');
     setupMaskClick();
+    // actionDeadlineMs 有 1000ms 地板（shared/deadline.js）；用前置 gate 消耗 450ms，
+    // 让点击命中阶段真正只剩约 490ms 预算，验证等待受剩余预算而非仅 600ms 上限约束。
+    pm._targetAwareGate.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 450));
+      return 'legacy';
+    });
     let calls = 0;
     vi.spyOn(pm, '_cdpPointerTarget').mockImplementation(async () => { calls++; return occluded(); });
     const t0 = Date.now();
@@ -8821,10 +8827,12 @@ describe('click transient mask bounded wait', () => {
     expect(res.success).toBe(false);
     expect(res.click_outcome).toBe('blocked');
     expect(res.error).toMatch(/click_blocked/);
-    expect(res.actionability_wait_ms).toBeLessThanOrEqual(260);
-    expect(res.actionability_wait_ms).toBeGreaterThanOrEqual(150);
-    expect(calls).toBeLessThanOrEqual(4);
-    expect(elapsed).toBeLessThan(450);
+    expect(res.actionability_wait_ms).toBeLessThanOrEqual(540);
+    expect(res.actionability_wait_ms).toBeGreaterThanOrEqual(300);
+    expect(res.actionability_wait_ms).toBeLessThan(600);
+    expect(calls).toBeLessThanOrEqual(5);
+    expect(elapsed).toBeGreaterThan(700);
+    expect(elapsed).toBeLessThan(1300);
   });
 
   it('MW-6: 只在派发前命中测试阶段重试；已发出 mouseMoved 后命中失败不再重试、不产生双点击', async () => {

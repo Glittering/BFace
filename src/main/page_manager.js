@@ -136,11 +136,13 @@ import keyDispatchUtil from '../shared/key_dispatch.cjs';
 // 对影子内部的元素恒返回宿主 —— 于是"点击前证明坐标会落在目标上"这道校验
 // 恒为假，点击只能降级成非受信的 el.click()。详见 shared/hit_point.cjs 顶部。
 import hitPointUtil from '../shared/hit_point.cjs';
+import transientMaskUtil from '../shared/transient_mask.cjs';
 
 const { expandValueFetchTree } = valueContract;
 const deepActiveExpr = deepActiveUtil.deepActiveExpr;
 const keyDispatchPlan = keyDispatchUtil.keyDispatchPlan;
 const { hitTestResultExpr, hitInfoExpr, deepHitExpr } = hitPointUtil;
+const { MAX_TRANSIENT_WAIT_MS, TRANSIENT_POLL_MS, hasTransientBlockerSignal } = transientMaskUtil;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4889,11 +4891,29 @@ class PageManager {
         matchedUrl = resolved.matched || params.url;
       }
 
+      // S5：点击前置命中测试被窄白名单瞬时遮罩（loading/spinner/busy 等）挡住时，
+      // 在剩余动作预算内做有界等待并重试命中测试（上限 600ms，轮询 120ms）。
+      // 关键边界：
+      //   - 只重试 dispatch.status === 'blocked'（此时 _cdpPointerTarget 保证尚未
+      //     发出任何输入事件）；一旦进入 partial_or_unknown 立即停止，绝不双点击。
+      //   - 普通 modal/overlay（无瞬时信号）不等待，保持原 click_blocked 语义。
+      //   - 内部预算留 60ms 给返回路径，避免撞上外层 withDeadline 变成 timed_out。
+      const clickBudgetMs = actionDeadlineMs('click', params);
+      const waitDeadlineAt = actionStartedAt + Math.max(0, clickBudgetMs - 60);
+      let actionabilityWaitMs = 0;
       let dispatch;
       try {
-        dispatch = params.at
-          ? await this._cdpPointerTarget(view, 'click', target, tid, targetExpr, params.at)
-          : await this._cdpPointerTarget(view, 'click', target, tid, targetExpr);
+        for (;;) {
+          dispatch = params.at
+            ? await this._cdpPointerTarget(view, 'click', target, tid, targetExpr, params.at)
+            : await this._cdpPointerTarget(view, 'click', target, tid, targetExpr);
+          if (!dispatch || dispatch.status !== 'blocked' || !hasTransientBlockerSignal(dispatch.hit_test)) break;
+          const remaining = Math.min(MAX_TRANSIENT_WAIT_MS - actionabilityWaitMs, waitDeadlineAt - Date.now());
+          if (remaining < 20) break;
+          const step = Math.min(TRANSIENT_POLL_MS, remaining);
+          await new Promise((r) => setTimeout(r, step));
+          actionabilityWaitMs += step;
+        }
       } catch (e) {
         // An unexpected exception from the dispatcher cannot prove that no
         // input escaped. Treat it as unknown and never send a second click.
@@ -4902,6 +4922,7 @@ class PageManager {
           reason: String((e && e.message) || e).slice(0, 160),
         };
       }
+      const waitField = actionabilityWaitMs > 0 ? { actionability_wait_ms: actionabilityWaitMs } : {};
 
       if (dispatch && dispatch.status === 'dispatched') {
         const opened = await this._awaitOpenedTab(tid, params.keep_tab === true, actionStartedAt, params, target);
@@ -4912,6 +4933,7 @@ class PageManager {
           target: target || null,
           ...(matchedUrl ? { matched: matchedUrl } : {}),
           ...(dispatch.hit_test ? { hit_test: dispatch.hit_test } : {}),
+          ...waitField,
           opened_tab: opened,
         };
       }
@@ -4925,6 +4947,7 @@ class PageManager {
           click_outcome: 'blocked',
           error: 'click_blocked: pointer hit test did not reach the requested target (' + reason + ')',
           ...(dispatch.hit_test ? { hit_test: dispatch.hit_test } : {}),
+          ...waitField,
         };
       }
       if (status === 'target_missing') {
@@ -4934,6 +4957,7 @@ class PageManager {
           click_outcome: 'target_missing',
           error: 'target_not_found: ' + reason,
           ...(dispatch.hit_test ? { hit_test: dispatch.hit_test } : {}),
+          ...waitField,
         };
       }
       if (status === 'partial_or_unknown') {
@@ -4944,6 +4968,7 @@ class PageManager {
           retry: 'verify_first',
           error: 'click_dispatch_unknown: input dispatch may have partially applied (' + reason + ')',
           ...(dispatch.hit_test ? { hit_test: dispatch.hit_test } : {}),
+          ...waitField,
         };
       }
       return {
@@ -4951,6 +4976,7 @@ class PageManager {
         clicked_via: 'none',
         click_outcome: 'unavailable_before_dispatch',
         error: 'cdp-unavailable: trusted click was not dispatched (' + reason + ')',
+        ...waitField,
       };
     } else if (action === 'hover') {
       // Hover retains its existing non-transactional behavior; the strict

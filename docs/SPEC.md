@@ -117,6 +117,16 @@ agent ──WS JSON-RPC┘        │                        └── preload (
 `value_truncate` 契约，敏感控件给 `value_sensitive`）。根节点另带
 `focused_element_id`（当前焦点元素的 `data-ai-id`，无对应语义节点时为 `null`）。
 
+**点击瞬时遮罩有界等待（S5）**：click 前置命中测试被**窄白名单瞬时遮罩**挡住时
+（`aria-busy="true"`、`role="progressbar"`、或 class token 命中
+`/(^|[-_])(spin|spinner|loading|busy)([-_]|$)/`，如 `.v-spin-wrapper-masking`），
+在剩余动作预算内做有界等待并重试命中测试：上限 600ms、轮询 120ms，并预留 60ms 返回余量。
+判定唯一权威为 `shared/transient_mask.cjs`；`hit_test` 在 `occluded` 时附带
+`blocker_chain`（命中元素→祖先最多 12 层，含 role/aria_busy/class_name 等原始信号）。
+等待发生在派发任何鼠标事件之前；一旦已派发（`partial_or_unknown`）绝不重试。
+普通 modal/overlay 无白名单信号时立即返回原 `click_blocked`、不等待不穿透。
+发生过等待的 click 回执（成功或仍 blocked）带 `actionability_wait_ms`。
+
 **紧凑读法（`compact:true`）**：`ui.get_tree` / `browse_get_tree` 的可选参数，默认关闭。
 唯一实现为 `shared/tree_observation_ops.js#compactTree`：递归省略纯布局/调试字段
 `attributes`、`states`、`bounds`，保留 `id / role / label / actions / children /
