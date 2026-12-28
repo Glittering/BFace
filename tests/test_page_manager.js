@@ -8540,3 +8540,105 @@ describe('S2 文本表面 value 规范化 — get_value 一致', () => {
     expect(r2.value).toBe('  line1\n\nline2  ');
   });
 });
+
+
+// ---------------------------------------------------------------------------
+// S3：动作回执附带文本表面最新内容（observed_text，best-effort）
+// ---------------------------------------------------------------------------
+describe('S3 动作回执 observed_text — 文本表面反馈', () => {
+  function prepPress(tid, evalImpl) {
+    vi.spyOn(pm, '_inputGate').mockResolvedValue(null);
+    vi.spyOn(pm, '_pageProbe').mockResolvedValue(null);
+    vi.spyOn(pm, '_isDialogWatched').mockReturnValue(true);
+    vi.spyOn(pm, '_cdpPress').mockResolvedValue({ success: true, pressed: ['Enter'] });
+    vi.spyOn(pm, '_awaitOpenedTab').mockResolvedValue(null);
+    vi.spyOn(pm, 'evaluate').mockImplementation(evalImpl);
+  }
+
+  it('OT-1：对文本表面 press 成功后回执含 observed_text（规范化全文末尾 ≤200 码点，无省略号；length/truncated 准确）', async () => {
+    const tid = pm.newTab('https://s3-ot1.example/');
+    const NB = '\u00a0';
+    const lines = ['\u00a0'.repeat(30)];
+    for (let i = 0; i < 4; i++) lines.push(('line' + i + ' ' + 'x'.repeat(70)).slice(0, 60) + NB.repeat(21));
+    const raw = lines.join('\n');
+    const norm = lines.slice(1).map((l) => l.replace(/\u00a0/g, ' ').replace(/[ \t]+$/g, '')).join('\n');
+    prepPress(tid, async () => ({ target: 'e:1', text: raw }));
+    const res = await pm.executeAction('press', 'e:1', { key: 'Enter' }, tid);
+    expect(res.success).toBe(true);
+    expect(res.observed_text).toBeTruthy();
+    expect(res.observed_text.target).toBe('e:1');
+    expect(res.observed_text.length).toBe(Array.from(norm).length);
+    expect(res.observed_text.truncated).toBe(true);
+    expect(res.observed_text.preview).toBe(Array.from(norm).slice(-200).join(''));
+    expect(Array.from(res.observed_text.preview).length).toBe(200);
+    expect(res.observed_text.preview.startsWith('\u2026')).toBe(false);
+    expect(res.observed_text.preview.includes(NB)).toBe(false);
+    expect(res.observed_text.value).toBeUndefined();
+    expect(res.observed_text.text).toBeUndefined();
+  });
+
+  it('OT-2：普通按钮 click / 非文本动作不附带 observed_text（不制造噪声）', async () => {
+    const tid = pm.newTab('https://s3-ot2.example/');
+    vi.spyOn(pm, '_inputGate').mockResolvedValue(null);
+    vi.spyOn(pm, '_pageProbe').mockResolvedValue(null);
+    vi.spyOn(pm, '_isDialogWatched').mockReturnValue(true);
+    vi.spyOn(pm, '_executeActionInner').mockResolvedValue({ success: true, clicked_via: 'cdp-click', click_outcome: 'dispatched' });
+    const evalSpy = vi.spyOn(pm, 'evaluate').mockResolvedValue(null);
+    const clickRes = await pm.executeAction('click', 'e:1', {}, tid);
+    expect(clickRes.success).toBe(true);
+    expect(clickRes.observed_text).toBeUndefined();
+    expect(evalSpy).toHaveBeenCalled();
+
+    const evalSpy2 = vi.spyOn(pm, 'evaluate').mockClear();
+    const other = await pm.executeAction('get_value', 'e:1', {}, tid);
+    expect(other.observed_text).toBeUndefined();
+    expect(evalSpy2).not.toHaveBeenCalled();
+  });
+
+  it('OT-3：文本观测失败（evaluate 抛错/返回空）不改动作成功与 effect_state/retry，只省略 observed_text', async () => {
+    const tid = pm.newTab('https://s3-ot3.example/');
+    prepPress(tid, async () => { throw new Error('read failed'); });
+    const res = await pm.executeAction('press', 'e:1', { key: 'Enter' }, tid);
+    expect(res.success).toBe(true);
+    expect(res.observed_text).toBeUndefined();
+    expect(res.effect_state).toBe('committed');
+    expect(res.retry).toBe('no');
+
+    prepPress(tid, async () => null);
+    const res2 = await pm.executeAction('press', 'e:1', { key: 'Enter' }, tid);
+    expect(res2.success).toBe(true);
+    expect(res2.observed_text).toBeUndefined();
+  });
+
+  it('OT-4：超长输出时 preview ≤200 码点、truncated=true，回执字段总量受控（不塞全文）', async () => {
+    const tid = pm.newTab('https://s3-ot4.example/');
+    const long = 'start-' + 'a'.repeat(300) + '\n' + 'b'.repeat(180) + '😀'.repeat(20);
+    prepPress(tid, async () => ({ target: 'e:1', text: long }));
+    const res = await pm.executeAction('press', 'e:1', { key: 'Enter' }, tid);
+    const norm = long.split('\n').join('\n');
+    expect(res.observed_text.truncated).toBe(true);
+    expect(res.observed_text.length).toBe(Array.from(norm).length);
+    expect(res.observed_text.preview).toBe(Array.from(norm).slice(-200).join(''));
+    expect(Array.from(res.observed_text.preview).length).toBe(200);
+    expect(JSON.stringify(res.observed_text).length).toBeLessThan(1200);
+  });
+
+  it('OT-5：观测读取受独立 deadline 约束（≤约 250ms），不拖垮动作、不返回未完成结果', async () => {
+    const tid = pm.newTab('https://s3-ot5.example/');
+    vi.spyOn(pm, 'evaluate').mockImplementation(() => new Promise(() => {}));
+    const t0 = Date.now();
+    const obs = await pm._observeActionTextSurface(tid, 'press', 'e:1');
+    const elapsed = Date.now() - t0;
+    expect(obs).toBeNull();
+    expect(elapsed).toBeGreaterThanOrEqual(200);
+    expect(elapsed).toBeLessThan(900);
+  });
+
+  it('OT-6：press 无 target 时读取当前焦点的文本表面（target 为空也返回焦点节点 id）', async () => {
+    const tid = pm.newTab('https://s3-ot6.example/');
+    prepPress(tid, async () => ({ target: 'e:9', text: 'focused output' }));
+    const res = await pm.executeAction('press', '', { keys: ['a'] }, tid);
+    expect(res.success).toBe(true);
+    expect(res.observed_text).toMatchObject({ target: 'e:9', preview: 'focused output', length: 14, truncated: false });
+  });
+});

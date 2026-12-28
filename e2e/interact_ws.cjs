@@ -84,8 +84,22 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
 <input id="pressfield" type="text" aria-label="press field">
 <div id="padterm" tabindex="0" style="white-space:pre"></div>
 <div id="termsurf" tabindex="0"><div><span>&gt;</span><span> </span><span>l</span><span>s</span><span> </span><span>-</span><span>l</span><span>a</span></div><div><span>t</span><span>o</span><span>t</span><span>a</span><span>l</span><span> </span><span>4</span><span>2</span></div></div>
+<div id="echoterm" tabindex="0" style="white-space:pre">ready</div>
 <script>
   window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [], atClicks: 0 };
+  (function () {
+    var el = document.getElementById('echoterm');
+    var buf = '';
+    el.addEventListener('keypress', function (e) {
+      if (e.key && e.key.length === 1) buf += e.key;
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        el.textContent = 'root@box:/# ' + buf + '\\nOUT: ' + buf.toUpperCase();
+        buf = '';
+      }
+    });
+  })();
   (function () {
     var el = document.getElementById('padterm');
     var lines = ${JSON.stringify(PAD_LINES)};
@@ -574,6 +588,17 @@ async function main() {
   check("K-06d 对照：普通输入框的 get_value 不做文本表面规范化（值原样）",
     !!(gvInput && gvInput.success === true && gvInput.value === "abcHi! 1"),
     JSON.stringify(gvInput && gvInput.value));
+
+  // ---- S3 动作回执 observed_text -------------------------------------------
+  const echoId = await aiId("echoterm");
+  const k9 = (await b.call("ui.act", { action: "press", target: echoId, tab, params: { keys: ["l", "s", "Enter"] } })).result;
+  await sleep(200);
+  check("K-09 对文本表面 press 的回执直接带 observed_text（预览最新输出 OUT: LS），无需紧跟 get_tree/get_value",
+    !!(k9 && k9.success === true && k9.observed_text
+      && k9.observed_text.target === echoId
+      && String(k9.observed_text.preview || "").includes("OUT: LS")
+      && k9.observed_text.length === 22 && k9.observed_text.truncated === false),
+    JSON.stringify(k9 && { success: k9.success, observed_text: k9.observed_text, pressed: k9.pressed }));
 
   // ---- S1 坐标点击（无 target 的 click.at + 同点 drag 点击语义）-----------
   console.log("\n[S1 坐标点击]");
