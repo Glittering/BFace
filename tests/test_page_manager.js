@@ -8860,3 +8860,68 @@ describe('click transient mask bounded wait', () => {
     expect(res.actionability_wait_ms).toBeUndefined();
   });
 });
+
+
+describe('S6 截图默认字节预算 — PageManager 入口（AB-WS）', () => {
+  const MB = 1024 * 1024;
+  const setupShot = (dataB64) => {
+    const tid = pm.newTab('https://s6-shot.example/');
+    pm._shotFromSurface = vi.fn().mockResolvedValue({
+      source: 'surface',
+      data: dataB64,
+      meta: { width: 10, height: 10, devicePixelRatio: 1 },
+    });
+    pm.evaluate = vi.fn().mockResolvedValue(JSON.stringify({ pwd: false, dpr: 1 }));
+    return tid;
+  };
+
+  it('AB-WS-1: 大 PNG 默认自动转 JPEG（q85→q75 取较小），回执 format/auto_format/bytes 与负载一致', async () => {
+    const big = Buffer.alloc(1100 * 1024, 7);
+    const tid = setupShot(big.toString('base64'));
+    const encSpy = vi.spyOn(pm, '_encodeJpegForAutoBudget')
+      .mockImplementation((buf, q) => {
+        if (q === 85) return Buffer.alloc(1300 * 1024, 1);
+        if (q === 75) return Buffer.alloc(900 * 1024, 2);
+        return null;
+      });
+    const shot = await pm.screenshot(tid, { source: 'surface' });
+    expect(shot.ok).toBe(true);
+    expect(shot.format).toBe('jpeg');
+    expect(shot.auto_format).toBe('jpeg');
+    expect(shot.mime).toBe('image/jpeg');
+    expect(shot.bytes).toBe(900 * 1024);
+    expect(Buffer.byteLength(shot.data, 'base64')).toBe(900 * 1024);
+    expect(encSpy.mock.calls.map((c) => c[1])).toEqual([85, 75]);
+    expect(encSpy.mock.calls[0][0].length).toBe(1100 * 1024);
+  });
+
+  it('AB-WS-2: 小 PNG 保持 png，回执字段与旧行为兼容（无 auto_format、data 原样）', async () => {
+    const small = Buffer.from('small-png-payload');
+    const b64 = small.toString('base64');
+    const tid = setupShot(b64);
+    const encSpy = vi.spyOn(pm, '_encodeJpegForAutoBudget');
+    const shot = await pm.screenshot(tid, { source: 'surface' });
+    expect(shot.ok).toBe(true);
+    expect(shot.format).toBe('png');
+    expect(shot.mime).toBe('image/png');
+    expect(shot.bytes).toBe(small.length);
+    expect(shot.data).toBe(b64);
+    expect(shot.auto_format).toBeUndefined();
+    expect(encSpy).not.toHaveBeenCalled();
+  });
+
+  it('AB-WS-3: 显式 format:"png" 大图原样返回（无损逃生门，不自动转 JPEG）', async () => {
+    const big = Buffer.alloc(1100 * 1024, 9);
+    const b64 = big.toString('base64');
+    const tid = setupShot(b64);
+    const encSpy = vi.spyOn(pm, '_encodeJpegForAutoBudget');
+    const shot = await pm.screenshot(tid, { source: 'surface', format: 'png' });
+    expect(shot.ok).toBe(true);
+    expect(shot.format).toBe('png');
+    expect(shot.mime).toBe('image/png');
+    expect(shot.bytes).toBe(big.length);
+    expect(shot.data).toBe(b64);
+    expect(shot.auto_format).toBeUndefined();
+    expect(encSpy).not.toHaveBeenCalled();
+  });
+});

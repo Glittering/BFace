@@ -12,6 +12,10 @@ import {
   FORMATS,
   SHOT_SOURCES,
   MAX_DATA_URL_CHARS,
+  AUTO_FORMAT_THRESHOLD_BYTES,
+  AUTO_JPEG_QUALITIES,
+  planAutoFormat,
+  applyAutoByteBudget,
 } from '../src/shared/screenshot_opts.cjs';
 
 describe('normalizeScreenshotOpts — defaults', () => {
@@ -288,5 +292,110 @@ describe('joinShotFailures — 每一档的失败理由都要活到回执里', (
     expect(joinShotFailures([{ tier: 'surface', reason: '' }, { tier: 'cdp', reason: 'boom' }])).toBe('[cdp] boom');
     expect(joinShotFailures([null, undefined, '裸字符串'])).toBe('screenshot failed — no tier produced a frame');
     expect(joinShotFailures(undefined)).toBe('screenshot failed — no tier produced a frame');
+  });
+});
+
+
+describe('S6 截图默认字节预算（AB-1..5 纯策略）', () => {
+  const MB = 1024 * 1024;
+  const fakePng = Buffer.from('tiny-png-bytes').toString('base64');
+
+  it('AB-1: PNG ≤ 1MiB 保持 png 且无 auto_format', () => {
+    expect(AUTO_FORMAT_THRESHOLD_BYTES).toBe(MB);
+    expect(planAutoFormat({ format: 'png', formatExplicit: false, bytes: MB }))
+      .toMatchObject({ convert: false, format: 'png', qualities: [] });
+    const enc = [];
+    const r = applyAutoByteBudget({
+      pngBase64: fakePng, format: 'png', formatExplicit: false,
+      encodeJpeg: (buf, q) => { enc.push(q); return Buffer.from('jpeg'); },
+    });
+    expect(r.format).toBe('png');
+    expect(r.auto_format).toBeNull();
+    expect(r.bytes).toBe(Buffer.byteLength(fakePng, 'base64'));
+    expect(r.data).toBe(fakePng);
+    expect(enc).toEqual([]);
+  });
+
+  it('AB-2: >1MiB 且未指定 format → 尝试 jpeg q85→q75 取较小者，回执实际 format/bytes/auto_format', () => {
+    expect(planAutoFormat({ format: 'png', formatExplicit: false, bytes: MB + 1 }))
+      .toMatchObject({ convert: true, format: 'jpeg', qualities: [85, 75] });
+    expect(AUTO_JPEG_QUALITIES).toEqual([85, 75]);
+    const enc = [];
+    const r = applyAutoByteBudget({
+      pngBase64: fakePng, format: 'png', formatExplicit: false, bytes: MB + 1,
+      encodeJpeg: (buf, q) => {
+        enc.push(q);
+        if (q === 85) return Buffer.alloc(1300 * 1024, 1);
+        if (q === 75) return Buffer.alloc(900 * 1024, 2);
+        return null;
+      },
+    });
+    expect(enc).toEqual([85, 75]);
+    expect(r.format).toBe('jpeg');
+    expect(r.auto_format).toBe('jpeg');
+    expect(r.bytes).toBe(900 * 1024);
+    expect(Buffer.byteLength(r.data, 'base64')).toBe(900 * 1024);
+    expect(r.quality).toBe(75);
+
+    // q85 已 ≤1MiB 时不再试 q75
+    const enc2 = [];
+    const r2 = applyAutoByteBudget({
+      pngBase64: fakePng, format: 'png', formatExplicit: false, bytes: MB + 1,
+      encodeJpeg: (buf, q) => { enc2.push(q); return Buffer.alloc(800 * 1024, 3); },
+    });
+    expect(enc2).toEqual([85]);
+    expect(r2).toMatchObject({ format: 'jpeg', auto_format: 'jpeg', bytes: 800 * 1024, quality: 85 });
+
+    // q75 更大时仍取较小者 q85
+    const r3 = applyAutoByteBudget({
+      pngBase64: fakePng, format: 'png', formatExplicit: false, bytes: MB + 1,
+      encodeJpeg: (buf, q) => Buffer.alloc((q === 85 ? 1200 : 1500) * 1024, 4),
+    });
+    expect(r3).toMatchObject({ format: 'jpeg', auto_format: 'jpeg', bytes: 1200 * 1024, quality: 85 });
+
+    // describeShot 透传 auto_format
+    const d = describeShot({ format: 'jpeg', autoFormat: 'jpeg', bytes: 123, mime: 'image/jpeg' });
+    expect(d.auto_format).toBe('jpeg');
+  });
+
+  it('AB-3: 显式 format:"png" 永不自动转换（即使 >1MiB）', () => {
+    expect(planAutoFormat({ format: 'png', formatExplicit: true, bytes: MB * 4 }))
+      .toMatchObject({ convert: false, format: 'png', qualities: [] });
+    let called = 0;
+    const r = applyAutoByteBudget({
+      pngBase64: fakePng, format: 'png', formatExplicit: true, bytes: MB * 4,
+      encodeJpeg: () => { called++; return Buffer.alloc(100); },
+    });
+    expect(called).toBe(0);
+    expect(r).toMatchObject({ format: 'png', auto_format: null, bytes: MB * 4, data: fakePng });
+  });
+
+  it('AB-4: 显式 jpeg/webp 不触发自动策略', () => {
+    for (const fmt of ['jpeg', 'webp']) {
+      expect(planAutoFormat({ format: fmt, formatExplicit: true, bytes: MB * 3 }))
+        .toMatchObject({ convert: false, format: fmt, qualities: [] });
+      expect(planAutoFormat({ format: fmt, formatExplicit: false, bytes: MB * 3 }))
+        .toMatchObject({ convert: false, format: fmt, qualities: [] });
+      let called = 0;
+      const r = applyAutoByteBudget({
+        pngBase64: fakePng, format: fmt, formatExplicit: true, bytes: MB * 3,
+        encodeJpeg: () => { called++; return Buffer.alloc(10); },
+      });
+      expect(called).toBe(0);
+      expect(r).toMatchObject({ format: fmt, auto_format: null, bytes: MB * 3, data: fakePng });
+    }
+  });
+
+  it('AB-5: 阈值集中可配置（常量 + 参数覆盖），边界是严格 > 阈值', () => {
+    expect(AUTO_FORMAT_THRESHOLD_BYTES).toBe(MB);
+    expect(planAutoFormat({ format: 'png', formatExplicit: false, bytes: 300, thresholdBytes: 300 }))
+      .toMatchObject({ convert: false, thresholdBytes: 300 });
+    expect(planAutoFormat({ format: 'png', formatExplicit: false, bytes: 301, thresholdBytes: 300 }))
+      .toMatchObject({ convert: true, thresholdBytes: 300 });
+    expect(normalizeScreenshotOpts({}).opts.format_explicit).toBe(false);
+    expect(normalizeScreenshotOpts({ format: undefined }).opts.format_explicit).toBe(false);
+    expect(normalizeScreenshotOpts({ format: null }).opts.format_explicit).toBe(false);
+    expect(normalizeScreenshotOpts({ format: 'png' }).opts.format_explicit).toBe(true);
+    expect(normalizeScreenshotOpts({ format: 'jpeg' }).opts.format_explicit).toBe(true);
   });
 });

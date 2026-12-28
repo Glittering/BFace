@@ -693,6 +693,30 @@ async function main() {
   check("A-03 对照：不可拖的容器不会被标记 drag（否则 A-01 没有信息量）",
     !(dzNode && (dzNode.actions || []).includes("drag")), JSON.stringify(dzNode && dzNode.actions));
 
+  // ---- S6 截图默认字节预算（真实 Electron 大图）----------------------------
+  console.log("\n[S6 截图默认字节预算]");
+  await ev(`(function(){var c=document.createElement('canvas');c.width=window.innerWidth;c.height=window.innerHeight;` +
+    `c.style.cssText='position:fixed;left:0;top:0;z-index:99999;width:100vw;height:100vh';document.body.appendChild(c);` +
+    `var ctx=c.getContext('2d');var im=ctx.createImageData(c.width,c.height);var s=123456789;` +
+    `for(var i=0;i<im.data.length;i+=4){s=(s*1664525+1013904223)>>>0;im.data[i]=s&255;im.data[i+1]=(s>>>8)&255;im.data[i+2]=(s>>>16)&255;im.data[i+3]=255;}` +
+    `ctx.putImageData(im,0,0);return 'ok';})()`, tab);
+  const shotDefault = (await b.call("ui.screenshot", { tab })).result;
+  const defBytes = shotDefault && shotDefault.bytes;
+  const defDataLen = shotDefault && shotDefault.data ? Buffer.from(shotDefault.data, "base64").length : -1;
+  check("S6-E2E-1 真实大图默认截图自动转 JPEG、bytes≤1MiB 且 data 长度一致",
+    !!(shotDefault && shotDefault.ok === true && shotDefault.format === "jpeg"
+      && shotDefault.auto_format === "jpeg" && defBytes <= 1024 * 1024
+      && defDataLen === defBytes && defBytes > 50 * 1024),
+    JSON.stringify({ ok: shotDefault && shotDefault.ok, format: shotDefault && shotDefault.format, bytes: defBytes, dataLen: defDataLen }));
+
+  const shotPng = (await b.call("ui.screenshot", { tab, format: "png" })).result;
+  const pngBytes = shotPng && shotPng.bytes;
+  const pngDataLen = shotPng && shotPng.data ? Buffer.from(shotPng.data, "base64").length : -1;
+  check("S6-E2E-2 显式 format:'png' 大图不自动转换（>1MiB 且 format=png）",
+    !!(shotPng && shotPng.ok === true && shotPng.format === "png"
+      && shotPng.auto_format === undefined && pngBytes > 1024 * 1024 && pngDataLen === pngBytes),
+    JSON.stringify({ ok: shotPng && shotPng.ok, format: shotPng && shotPng.format, auto: shotPng && shotPng.auto_format, bytes: pngBytes }));
+
   console.log(`\n==== interact PASS=${PASS} FAIL=${FAIL} ====`);
   b.close();
   guard.killAll();
