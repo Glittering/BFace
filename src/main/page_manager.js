@@ -87,6 +87,7 @@ import placeholder from '../shared/placeholder.cjs';
 import { probeCapabilities } from './capability_probe.js';
 import { buildAppModelSource, summarize as summarizeAppModel } from './app_model_source.js';
 import valueContract from '../shared/value_contract.cjs';
+import textSurface from '../shared/text_surface.cjs';
 // 输入成功与否的判定口径（纯函数，独立模块便于单测）。详见文件内注释：
 // 富文本编辑器会把一个语义换行渲染成一串 \n，逐字比对会把成功的输入误判成失败。
 // 截图参数规范化（纯函数）：坏参数在入口就给可读错误，不拖到 CDP 层。
@@ -5113,6 +5114,8 @@ class PageManager {
       + "return {text:o?String(o.value||o.textContent||''):String(el.value||'')};}"
       + "if(el.isContentEditable===true||(el.getAttribute&&el.getAttribute('contenteditable')==='true'))"
       + "return {text:String(el.innerText||el.textContent||'')};"
+      + "if(el.getAttribute&&el.getAttribute('" + textSurface.TEXT_SURFACE_ATTR + "')==='1')"
+      + "return {text:String(el.innerText||el.textContent||''),text_surface:true};"
       + "if(typeof el.value==='string')return {text:el.value};"
       + "return {text:String(el.innerText||el.textContent||'')};"
       + "})()";
@@ -5138,7 +5141,10 @@ class PageManager {
     if (!raw || raw.__miss) return { success: false, error: 'target_not_found: no element with data-ai-id=' + String(target) };
     if (raw.__sensitive) return { success: false, error: 'sensitive_value_not_readable: input[type=' + raw.__sensitive + '] is never exposed' };
     if (typeof raw.text !== 'string') return { success: false, error: 'target_has_no_value' };
-    const sliced = valueContract.getValueResult(raw.text, offset, limit);
+    // 文本表面（树抽取时打标）与 extractor 共用同一个规范化纯函数，
+    // 保证树里的 value 与 get_value 的全文/分页长度口径一致。
+    const fullText = raw.text_surface ? textSurface.normalizeTextSurface(raw.text) : raw.text;
+    const sliced = valueContract.getValueResult(fullText, offset, limit);
     return { success: true, target, ...sliced };
   }
 

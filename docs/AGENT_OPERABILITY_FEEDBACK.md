@@ -901,3 +901,23 @@ worktree 上同样失败、条目完全相同，属既有环境/基线失败，�
   坐标点击触发页面 click 且回执 hit_test 指向 `atbtn`；同点 drag 触发 click 且 steps=1）。
 - **验收**：`npx vitest run` 167 files / 2879 passed / 2 skipped；`interact_ws` 40/40；
   `upload_ws` 23/23；既有 OOPIF 点击精确断言同步为含 `hit_test` 的 `toMatchObject`（additive 字段）。
+
+
+### S2 文本表面 `value` 规范化（去掉 NBSP 空白行填充，树与 `get_value` 同源）
+
+- **根因**：固定高度字符网格用 NBSP 填充空行/行尾，`innerText` 原样输出；`attachNodeValue`
+  和 `_getValue` 各自读原始文本、没有规范化。DSM 实测 `ls /feiyue` 后 `value_full_length=2213`，
+  有效字符仅 169（4 个非空行），前 200 字全是 NBSP/空白，单次 `get_tree` 读不到输出。
+- **实现**：新增 `src/shared/text_surface.cjs`（`normalizeTextSurface`、`surfaceTailPreview`、
+  `TEXT_SURFACE_ATTR`）。extractor 对文本表面打 `data-ai-text-surface="1"`（`extractAttributes`
+  跳过、不污染树输出；非表面会摘除），`label` 预览与 `value` 共用规范化结果；`page_manager._getValue`
+  读到标记后走同一个 `normalizeTextSurface`，分页按规范化长度计。`input/textarea/contenteditable`
+  仍走原路径。
+- **契约更新（有意）**：TS-009 由“value 仍是含 NBSP 的原始前缀 + 截断”更新为“value 是规范化文本，
+  115 字 < 200 不再截断”；文档与测试同步。
+- **测试**：`test_text_surface` TS-N-1..5（27×81/2213 → 169、缩进/CRLF、空白、surrogate、preview）；
+  `test_semantic_extractor` TS-009 更新 + TS-010..014（DSM 形状、full_length、空白表面、输入控件不变、
+  标记不污染 attributes）；`test_page_manager` GV-TS-1..3（get_value 一致、分页拼接、input/textarea 原样）；
+  `e2e/interact_ws.cjs` K-06b/c/d（真实 Electron `.padterm` 169 字值、get_value 分页一致、输入框对照）。
+- **验收**：`npx vitest run` 168 files / 2893 passed / 2 skipped；`interact_ws` 43/43；`upload_ws` 23/23。
+  真实 DSM 复测待最终统一实机验收（当前外部 DSM 登录态/环境可用性见计划风险表）。

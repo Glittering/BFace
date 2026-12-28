@@ -129,10 +129,16 @@ agent ──WS JSON-RPC┘        │                        └── preload (
 `div[tabindex=0]` 仍不产出）、后代只有文字/排版标签且没有任何显式语义信号 →
 聚合为**一个** `role:"text"` 节点，不再下钻逐字符 span：单行 `label` 为前 60 字预览，
 多行（终端/日志缓冲区）取**末尾非空行**（最新输出，≤60，截断留痕 `…`）；`value` 是
-整块可见文字的前缀（≤200 码点，超长走
+**规范化后的可见文本**前缀（≤200 码点，超长走
 `value_truncated/value_full_length/value_fetch_ref`，读全文用
 `ui.act {action:"get_value"}` 分页；空白缓冲区不挂 value），
 `actions:["focus"]`（来自 tabindex）。
+规范化由 `shared/text_surface.cjs#normalizeTextSurface` 单点定义（extractor 的树 value 与
+`get_value` 共用）：CRLF/CR→LF、NBSP→普通空格、去行尾空白（保留行首缩进与内部空格）、
+丢弃纯空白行；固定高度字符网格（27×81 填充、4 行有效）因此从 2213 码点还原为 169 字的
+完整输出，不再被前导 NBSP 空行吃掉 200 字前缀。extractor 在元素上打跨世界标记
+`data-ai-text-surface="1"` 供 `get_value` 识别（不进 `attributes` 输出）；input/textarea/
+contenteditable 不做规范化、不标记、value 语义不变。
 不可聚焦的普通文本容器仍按旧契约把叶子作为独立 `role:"text"` 节点（`actions:[]`）。
 
 **`actions` 是自述契约，不是装饰**：树里广告的每个动作都必须在执行器里真有对应

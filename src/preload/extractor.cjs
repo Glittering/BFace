@@ -3,6 +3,7 @@
 // so it can be unit-tested under jsdom.
 // Exports: extractTree(), extractPageContext()
 var valueContract = require("../shared/value_contract.cjs");
+var textSurface = require("../shared/text_surface.cjs");
 var truncateNodeValue = valueContract.truncateNodeValue;
 var sensitiveInputKind = valueContract.sensitiveInputKind;
 var authWallLib = require("../shared/auth_wall.cjs");
@@ -823,18 +824,7 @@ function extractTree() {
   // 文本表面的树 label 预览：优先末尾的非空行（最新输出），总长 ≤ 60，
   // 截断留痕（前缀 …）。单行文本或短文本返回原文（保持旧行为）。
   function surfaceTailPreview(raw) {
-    var text = String(raw || "");
-    if (text.indexOf("\n") < 0) return "";
-    var lines = text.split(/\r?\n/);
-    var nonEmpty = [];
-    for (var i = 0; i < lines.length; i++) {
-      var ln = lines[i].replace(/\u00a0/g, " ").replace(/\s+$/g, "").replace(/^\s+/g, "");
-      if (ln) nonEmpty.push(ln);
-    }
-    if (!nonEmpty.length) return "";
-    var joined = nonEmpty.join("\n");
-    if (joined.length <= 60) return joined;
-    return "\u2026" + joined.slice(-59);
+    return textSurface.surfaceTailPreview(raw, 60);
   }
 
   function extractLabel(el, meta) {
@@ -1029,7 +1019,7 @@ function extractTree() {
     try {
       for (var ai = 0; ai < el.attributes.length; ai++) {
         var a = el.attributes[ai];
-        if (a.name === "data-ai-id") continue;
+        if (a.name === "data-ai-id" || a.name === textSurface.TEXT_SURFACE_ATTR) continue;
         if (a.name.indexOf("data-") === 0 || a.name.indexOf("aria-") === 0 || a.name === "name" || a.name === "id" || a.name === "class") {
           attrs[a.name] = a.value;
         }
@@ -1145,6 +1135,13 @@ function extractTree() {
     }
 
     var screenReaderOnly = isScreenReaderOnly(el);
+    var surfaceEl = isTextSurface(el);
+    // 给 get_value 留一个跨世界的 DOM 标记（preload 与页面主世界不共享 JS 属性）。
+    // extractAttributes 会跳过该属性，不污染树输出；元素不再是文本表面时移除。
+    try {
+      if (surfaceEl) el.setAttribute(textSurface.TEXT_SURFACE_ATTR, "1");
+      else el.removeAttribute(textSurface.TEXT_SURFACE_ATTR);
+    } catch (e) {}
     var labelMeta = {};
     var label = extractLabel(el, labelMeta);
     var role = inferRole(el);
@@ -1270,12 +1267,11 @@ function extractTree() {
     } else if (el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") {
       var innerText = el.innerText;
       if (innerText && innerText.trim()) attachNodeValue(node, innerText, aiId);
-    } else if (isTextSurface(el)) {
-      // 可聚焦文本表面：value 是整块可见文字，与 label 同源（innerText 优先，
-      // jsdom 等没有 innerText 的环境走 fallback）。截断时读全文走 get_value。
-      // 只有 NBSP 填充的空白缓冲区不挂 value（否则把 200 个 NBSP 当内容）。
-      var surfaceValue = renderedText(el);
-      if (surfaceValue && surfaceValue.trim()) attachNodeValue(node, surfaceValue, aiId);
+    } else if (surfaceEl) {
+      // 可聚焦文本表面：value 是规范化后的可见文本（去 NBSP 空白行/行尾 padding），
+      // 与 get_value 共用 text_surface.normalizeTextSurface；空白缓冲区不挂 value。
+      var surfaceValue = textSurface.normalizeTextSurface(renderedText(el));
+      if (surfaceValue) attachNodeValue(node, surfaceValue, aiId);
     }
     if (Object.keys(attributes).length) node.attributes = attributes;
     if (editorType) node.editor_type = editorType;
