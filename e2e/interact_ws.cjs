@@ -698,8 +698,11 @@ async function main() {
   await ev(`(function(){var c=document.createElement('canvas');c.width=window.innerWidth;c.height=window.innerHeight;` +
     `c.style.cssText='position:fixed;left:0;top:0;z-index:99999;width:100vw;height:100vh';document.body.appendChild(c);` +
     `var ctx=c.getContext('2d');var im=ctx.createImageData(c.width,c.height);var s=123456789;` +
-    `for(var i=0;i<im.data.length;i+=4){s=(s*1664525+1013904223)>>>0;im.data[i]=s&255;im.data[i+1]=(s>>>8)&255;im.data[i+2]=(s>>>16)&255;im.data[i+3]=255;}` +
+    `for(var i=0;i<im.data.length;i+=4){s=(s*1664525+1013904223)>>>0;im.data[i]=128+((s>>>8)%41)-20;` +
+    `s=(s*1664525+1013904223)>>>0;im.data[i+1]=128+((s>>>8)%41)-20;` +
+    `s=(s*1664525+1013904223)>>>0;im.data[i+2]=128+((s>>>8)%41)-20;im.data[i+3]=255;}` +
     `ctx.putImageData(im,0,0);return 'ok';})()`, tab);
+  await sleep(300); // 让合成器把刚画完的 canvas 提交到 surface 帧再截图
   const shotDefault = (await b.call("ui.screenshot", { tab })).result;
   const defBytes = shotDefault && shotDefault.bytes;
   const defDataLen = shotDefault && shotDefault.data ? Buffer.from(shotDefault.data, "base64").length : -1;

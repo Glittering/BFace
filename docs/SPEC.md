@@ -387,6 +387,17 @@ blank-with-dom / view-dead / no-frame`；`blank-*` 与 `view-dead` 算缺陷（�
 缩，输出尺寸与语义不变。**`clip.scale > 1` 仍交给 Chromium** —— 本地放大得不到像素，
 糊掉的放大图比"偶尔一帧"更糟；且它只在调用方显式要放大值时发生，不在任何自动路径上。
 
+**截图默认字节预算（S6，2026-12-28）**：`ui.screenshot` / `browse_screenshot` 未显式指定
+`format` 且首次 PNG 编码字节 **严格大于 1 MiB** 时，自动转 JPEG：先试 q85，仍 >1 MiB 再试
+q75，取较小者；回执如实返回实际 `format:"jpeg"` / `mime:"image/jpeg"` / `bytes` 并带
+`auto_format:"jpeg"`，像素尺寸不变。PNG ≤1 MiB、或显式 `format:"png"`（无损逃生门）、
+显式 `format:"jpeg"/"webp"` 均不自动转换，回执不带 `auto_format`；编码失败回退原 PNG。
+策略唯一实现为 `src/shared/screenshot_opts.cjs`：`AUTO_FORMAT_THRESHOLD_BYTES = 1 MiB`、
+`AUTO_JPEG_QUALITIES = [85, 75]`、`planAutoFormat`、`applyAutoByteBudget`；编码器由
+`page_manager._encodeJpegForAutoBudget` 用 `nativeImage.createFromBuffer(...).toJPEG(q)` 提供。
+真实 DSM 实测：首屏 4.24 MB PNG → 543,690 B JPEG / 725,175 B JSON（阈值 1.2 MB），
+后续 7 张小图保持 PNG；8 张截图总载荷 7.49 MB → 2.57 MB。
+
 ### 截图取帧的两种档位（2026-11-02）
 
 事故：agent 在百度 / dumate 的**后台**标签页上截图，各拿到一句

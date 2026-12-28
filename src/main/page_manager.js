@@ -3092,6 +3092,22 @@ class PageManager {
   //
   // clip / fullPage / webp 只能由 CDP 应答（要视口外的布局、文档坐标或额外编码器），
   // 见 screenshot_opts.canUseSurface —— 那一发就真的会等，这是语义要求不是缺陷。
+  /**
+   * S6 注入点：把 PNG buffer 按指定质量编码为 JPEG（失败返回 null，由策略保留 PNG）。
+   * 独立成方法便于单测注入 fake encoder，不依赖 Electron nativeImage 的真实像素。
+   */
+  _encodeJpegForAutoBudget(pngBuf, quality) {
+    try {
+      const img = nativeImage.createFromBuffer(pngBuf);
+      if (!img || (typeof img.isEmpty === 'function' && img.isEmpty())) return null;
+      if (typeof img.toJPEG !== 'function') return null;
+      const out = img.toJPEG(quality);
+      return Buffer.isBuffer(out) && out.length ? out : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async screenshot(tabId, opts = {}) {
     const tid = tabId !== undefined ? tabId : this.activeTab;
     const view = this._getView(tid);
@@ -3133,7 +3149,17 @@ class PageManager {
     }
     if (!frame) return { ok: false, tab: tid, error: screenshotOpts.joinShotFailures(failures), tiers_tried: tiers };
 
-    const imgData = frame.data;
+    // S6：默认字节预算 —— 未显式指定 format 且 PNG > 1MiB 时自动转 JPEG
+    // （q85→q75 取较小），实际 format/bytes/auto_format 如实进回执；显式 png 不转换。
+    const budget = screenshotOpts.applyAutoByteBudget({
+      pngBase64: frame.data,
+      format: o.format,
+      formatExplicit: o.format_explicit === true,
+      encodeJpeg: (buf, q) => this._encodeJpegForAutoBudget(buf, q),
+    });
+    const imgData = budget.data;
+    const finalFormat = budget.format;
+    const autoFormat = budget.auto_format;
 
     // 一次 evaluate 拿两样东西：可见密码框（截图不脱敏，泄密了得让调用方
     // 知道）和 devicePixelRatio —— 后者因为 CDP 的 clip 是 CSS 像素而输出
@@ -3178,8 +3204,8 @@ class PageManager {
     if (dpr === null && typeof frame.meta.devicePixelRatio === 'number') dpr = frame.meta.devicePixelRatio;
 
     const summary = screenshotOpts.describeShot({
-      format: o.format,
-      mime: 'image/' + (o.format === 'jpeg' ? 'jpeg' : o.format),
+      format: finalFormat,
+      mime: 'image/' + (finalFormat === 'jpeg' ? 'jpeg' : finalFormat),
       bytes: Buffer.byteLength(imgData, 'base64'),
       width: frame.meta.width,
       height: frame.meta.height,
@@ -3188,6 +3214,7 @@ class PageManager {
       passwordProbe: probeSkipped ? 'skipped' : undefined,
       devicePixelRatio: dpr,
       source: frame.source,
+      autoFormat,
     });
     const mime = summary.mime;
     // path：直接把图写到磁盘。写失败要如实报错（不是"截图成功但没文件"）。

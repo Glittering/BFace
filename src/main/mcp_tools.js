@@ -209,13 +209,13 @@ export const MCP_TOOLS = [
   {
     name: 'browse_screenshot',
     title: 'Screenshot the viewport',
-    description: 'Viewport screenshot (base64). Prefer when visuals/overlays matter; returns device_pixel_ratio.',
+    description: 'Viewport screenshot (base64). Prefer when visuals/overlays matter; returns device_pixel_ratio. Large default PNGs auto-convert to JPEG >1MiB.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
         tab: { type: 'integer', description: 'Tab id; omit → session default.' },
-        format: { type: 'string', enum: ['png', 'jpeg', 'webp'], description: 'Image format. Default png. jpeg at quality 85 is ~5x smaller — prefer it for long pages.' },
+        format: { type: 'string', enum: ['png', 'jpeg', 'webp'], description: 'Image format. Default png; explicit png never auto-converts (default >1MiB becomes JPEG q85/75).' },
         quality: { type: 'number', description: '0-100, jpeg/webp only (ignored for png). Default 85 for jpeg.' },
         fullPage: { type: 'boolean', description: 'Capture the full scrollable page, not just the viewport. Cannot be combined with clip.' },
         clip: {

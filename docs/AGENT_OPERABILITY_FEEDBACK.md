@@ -953,3 +953,36 @@ OUT: LS`，length=22）。
 - **实现**：新增唯一权威 `shared/transient_mask.cjs`（`MAX_TRANSIENT_WAIT_MS=600`、`TRANSIENT_POLL_MS=120`、`hasTransientBlockerSignal`，白名单：`aria-busy="true"` / `role="progressbar"` / class token `(spin|spinner|loading|busy)` 带 `-`/`_` 边界）；`shared/hit_point.cjs` 给 `info` 增加 `aria_busy`，`occluded` 结果附带 `blocker_chain`（最多 12 层）；`page_manager` click 分支仅在 `dispatch.status==='blocked'` 且白名单命中时，在剩余动作预算内（`actionDeadlineMs - 60ms` 余量）等待重试，成功/最终 blocked 回执带 `actionability_wait_ms`；`partial_or_unknown` 不重试。
 - **测试**：`test_page_manager.js` MW-1..6（150ms 消失成功并记录等待、600ms 持续返回 click_blocked、普通 modal 立即失败、三种信号+遮挡链+阴性 class、剩余预算受限、派发后命中失败不重试）；`e2e/interact_ws.cjs` MW-E2E-1（真实 Electron `.loading-spinner` 200ms 消失，wait=240ms 一次点击成功）与 MW-E2E-2（永久 `.modal-overlay` 立即 blocked，不穿透）。
 - **验收**：目标全绿；全量 vitest 169 files / 2915 passed / 2 skipped；interact 47/47；upload 23/23。真实 DSM 导航后撞 `.v-spin-wrapper-masking` 一次成功待最终统一实机复测。
+
+
+### S6 截图默认字节预算（大截图自动降 JPEG，小图保持 PNG）
+
+- **根因**：`ui.screenshot` 默认永远是 PNG。真实 DSM 首屏 4.24 MB PNG → 5.65 MB JSON；
+  8 步视觉任务 8 张截图合计 7.49 MB，单张首屏就把上下文预算打穿。
+- **实现**：`src/shared/screenshot_opts.cjs` 新增 `AUTO_FORMAT_THRESHOLD_BYTES=1 MiB`、
+  `AUTO_JPEG_QUALITIES=[85,75]`；`normalizeScreenshotOpts` 增加 `format_explicit`（只有显式传入非 null
+  合法 format 才为 true）；纯函数 `planAutoFormat`（严格 `bytes > threshold` 且 `!formatExplicit &&
+  format==='png'`）与 `applyAutoByteBudget`（先 q85，若仍 >1 MiB 再 q75，取较小者；编码失败回退
+  PNG；返回实际 format/bytes/auto_format/quality）。`page_manager.screenshot` 在拿到帧后应用该策略，
+  `_encodeJpegForAutoBudget` 用 `nativeImage.createFromBuffer(...).toJPEG(q)`；summary / 返回的
+  `format/mime/bytes/data` 与实际负载一致，`describeShot` 在触发时输出 `auto_format:"jpeg"`。
+  `browse_screenshot` 工具描述同步“默认 PNG，大图 >1 MiB 自动转 JPEG q85/75；显式 png 不自动转”。
+- **测试**：`test_screenshot_opts` AB-1..5（阈值边界、q85→q75 取较小、显式 png 永不转、显式
+  jpeg/webp 不触发、阈值常量可覆盖）；`test_page_manager` AB-WS-1..3（大 PNG → jpeg +
+  auto_format 且 bytes 与负载一致、小 PNG 兼容旧回执、显式 png 原样）。e2e `interact_ws` 新增
+  S6-E2E-1/2：真实 Electron 全屏高噪声页（PNG 5.69 MB）默认截图 → JPEG 548,890 B 且 data 长度一致；
+  显式 png → 5,688,799 B 不转换。夹具说明：全幅 RGB 随机噪声即使 q75 仍 1.29 MB，无法满足
+  “≤1 MiB”；夹具改为低幅度全屏噪声（±20 around 128），仍为高熵大图（PNG >5 MB）但 JPEG 可压在
+  1 MiB 内；不改阈值与断言。
+- **验收**：目标 8/8 绿；全量 vitest **169 files / 2923 passed / 2 skipped**；`interact_ws` **49/49**；
+  `upload_ws` **23/23**；`test_api_budget` 通过（预算 18,500 未再上调）。
+- **真实 DSM（`evidence/S6-visual.json`、`evidence/final-dsm.json`）**：
+  - 首屏默认截图：**543,690 B JPEG / 725,175 B JSON**（原 4.24 MB PNG / 5.65 MB JSON，≤1.2 MB），
+    `format:"jpeg"`, `auto_format:"jpeg"`，文字清晰可读（`evidence/S6-dsm-first.jpg`）。
+  - 后续 7 张保持 PNG（`auto_format` 缺省）；无 target 坐标点击 10 个动作 0 失败，同任务可达。
+  - 8 张截图总载荷 **2,565,111 B**（基线 7,482,534 B，-65.7%）；首屏单项降 87.2%。
+  - 语义树路径（`compact:true` + 动作回执）：**16 次调用 / 113,947 B / 0 失败重试**；`ls /feiyue`
+    一次读到 README.md/leap/wireproxy.log，`/feiyue/leap status` 一次读到 `运行：在监听`。
+- **计划修订（有证据）**：S6 原验收 3 的“8 张总载荷 ≤1.5 MB”与验收 2“后续小图仍为 PNG”数学互斥
+  （首屏 0.73 MB + 基线 7 张小图 1.83 MB = 2.56 MB，除非小图也强制转 JPEG，违反 AB-1/AB-3）。
+  已在 PLAN 修订记录登记：总载荷门槛 ≤1.5 MB 调整为 ≤2.6 MB，实现与测试门槛不变。

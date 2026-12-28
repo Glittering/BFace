@@ -36,13 +36,18 @@ function normalizeScreenshotOpts(opts) {
 
   // --- format ---
   let format = DEFAULT_FORMAT;
+  let formatExplicit = false;
   if (src.format !== undefined && src.format !== null) {
     if (typeof src.format !== 'string' || !FORMATS.includes(src.format)) {
       return { ok: false, error: `format must be one of ${FORMATS.join('/')} (got ${JSON.stringify(src.format)})` };
     }
     format = src.format;
+    formatExplicit = true;
   }
   out.format = format;
+  // S6：是否显式指定 format 决定默认字节预算策略能否把大 PNG 自动转 JPEG；
+  // null/undefined 仍按“未提供”处理（见 S-OPT-2），不破坏既有调用方。
+  out.format_explicit = formatExplicit;
 
   // --- quality（仅 jpeg/webp 有意义；png 无损，传了忽略而不是报错）---
   if (src.quality !== undefined && src.quality !== null) {
@@ -238,10 +243,95 @@ function describeShot(meta) {
   // 位图是哪一档取的：surface = 视图自己的合成帧（不进主线程），cdp = 渲染进程
   // 配合截的。调用方据此判断"这张图和屏幕上看到的那一帧是不是同一个东西"。
   if (typeof m.source === 'string') out.source = m.source;
+  // S6：默认 PNG 超阈值被自动降为 JPEG 时如实标记，调用方知道 format 不是自己选的。
+  if (m.autoFormat === 'jpeg') out.auto_format = 'jpeg';
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// S6：截图默认字节预算（唯一阈值与策略）
+// ---------------------------------------------------------------------------
+// 大图 PNG 动辄 4–9 MB（DSM 首屏实测 4.24 MB PNG / 5.65 MB JSON），每轮视觉
+// 调用都在为无损 PNG 付 WS 帧与上下文税。策略：**仅当调用方没有显式指定
+// format** 且首次 PNG > 1 MiB 时，自动转 JPEG：先 q85，仍 >1 MiB 再试 q75，
+// 取两者较小；显式 format（png）永不转换，保留无损逃生门。
+const AUTO_FORMAT_THRESHOLD_BYTES = 1024 * 1024;
+const AUTO_JPEG_QUALITIES = [85, 75];
+
+/**
+ * 纯决策：这次截图是否启用自动 JPEG 预算。
+ * @param {{format?:string, formatExplicit?:boolean, bytes?:number, thresholdBytes?:number}} st
+ * @returns {{convert:boolean, format:string, qualities:number[], thresholdBytes:number}}
+ */
+function planAutoFormat(st) {
+  const s = st && typeof st === 'object' ? st : {};
+  const threshold = Number.isFinite(Number(s.thresholdBytes)) && Number(s.thresholdBytes) > 0
+    ? Number(s.thresholdBytes)
+    : AUTO_FORMAT_THRESHOLD_BYTES;
+  const fmt = typeof s.format === 'string' ? s.format : DEFAULT_FORMAT;
+  const size = Number(s.bytes);
+  const over = Number.isFinite(size) && size > threshold; // 严格 > 阈值
+  if (!over || s.formatExplicit === true || fmt !== 'png') {
+    return { convert: false, format: fmt, qualities: [], thresholdBytes: threshold };
+  }
+  return { convert: true, format: 'jpeg', qualities: AUTO_JPEG_QUALITIES.slice(), thresholdBytes: threshold };
+}
+
+/**
+ * 应用自动字节预算（编码器由调用方注入：主进程传 nativeImage，单测传 fake）。
+ * 返回的实际 data/format/bytes 必须与回执逐项一致；编码失败保留原 PNG。
+ *
+ * @param {{pngBase64:string, format?:string, formatExplicit?:boolean, bytes?:number,
+ *          encodeJpeg?:(pngBuf:Buffer, quality:number)=>Buffer|null, thresholdBytes?:number}} st
+ * @returns {{data:string, format:string, bytes:number, auto_format:string|null, quality:number|null, attempts:Array}}
+ */
+function applyAutoByteBudget(st) {
+  const s = st && typeof st === 'object' ? st : {};
+  const b64 = typeof s.pngBase64 === 'string' ? s.pngBase64 : '';
+  const pngBytes = Number.isFinite(Number(s.bytes)) ? Number(s.bytes) : Buffer.byteLength(b64, 'base64');
+  const fmt = typeof s.format === 'string' ? s.format : DEFAULT_FORMAT;
+  const plan = planAutoFormat({
+    format: fmt,
+    formatExplicit: s.formatExplicit,
+    bytes: pngBytes,
+    thresholdBytes: s.thresholdBytes,
+  });
+  const asOriginal = () => ({ data: b64, format: fmt, bytes: pngBytes, auto_format: null, quality: null, attempts: [] });
+  if (!plan.convert || typeof s.encodeJpeg !== 'function') return asOriginal();
+  let pngBuf;
+  try { pngBuf = Buffer.from(b64, 'base64'); } catch (_) { return asOriginal(); }
+  if (!pngBuf || !pngBuf.length) return asOriginal();
+  const attempts = [];
+  let best = null;
+  for (const q of plan.qualities) {
+    let buf = null;
+    try { buf = s.encodeJpeg(pngBuf, q); } catch (_) { buf = null; }
+    if (buf && !Buffer.isBuffer(buf) && typeof buf.length === 'number') {
+      try { buf = Buffer.from(buf); } catch (_) { buf = null; }
+    }
+    const len = buf && buf.length ? buf.length : 0;
+    attempts.push({ quality: q, bytes: len || null });
+    if (!len) continue;
+    if (!best || len < best.bytes) best = { buf, quality: q, bytes: len };
+    // 先 q85；q85 已 ≤ 阈值就不必再压 q75。
+    if (len <= plan.thresholdBytes) break;
+  }
+  if (!best) return { data: b64, format: 'png', bytes: pngBytes, auto_format: null, quality: null, attempts };
+  return {
+    data: best.buf.toString('base64'),
+    format: 'jpeg',
+    bytes: best.bytes,
+    auto_format: 'jpeg',
+    quality: best.quality,
+    attempts,
+  };
+}
+
 module.exports = {
+  AUTO_FORMAT_THRESHOLD_BYTES,
+  AUTO_JPEG_QUALITIES,
+  planAutoFormat,
+  applyAutoByteBudget,
   FORMATS,
   SHOT_SOURCES,
   DEFAULT_SOURCE,
