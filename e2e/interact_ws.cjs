@@ -74,8 +74,14 @@ const INTERACT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>I
 <button id="victim">DELETE-ME</button>
 <div id="keylog">none</div>
 <div id="wheellog">none</div>
+<input id="pressfield" type="text" aria-label="press field">
+<div id="termsurf" tabindex="0"><div><span>&gt;</span><span> </span><span>l</span><span>s</span><span> </span><span>-</span><span>l</span><span>a</span></div><div><span>t</span><span>o</span><span>t</span><span>a</span><span>l</span><span> </span><span>4</span><span>2</span></div></div>
 <script>
-  window.__log = { down: [], move: [], up: [], drops: [], keys: [], anyDown: [], wheels: [], panDown: [], panUp: [] };
+  window.__log = { down: [], move: [], up: [], drops: [], keys: [], kp: [], anyDown: [], wheels: [], panDown: [], panUp: [] };
+  // 终端类控件（xterm / DSM 容器终端）靠 keypress/keydown 读字符；记下可打印键真的产生了 keypress。
+  document.getElementById('termsurf').addEventListener('keypress', function (e) {
+    if (e.key && e.key.length === 1) window.__log.kp.push(e.key);
+  });
   // 右键拖是画布类应用常见的"平移"绑定；Electron 里右键会弹原生菜单，先挡掉。
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   // 滚轮：ui.scroll 只是 window.scrollBy，对画布类应用无效；画布靠 wheel 事件缩放平移。
@@ -249,8 +255,10 @@ async function main() {
   const coveredId = await aiId("covered");
   const victimId = await aiId("victim");
   const visualHandleId = await aiId("visual-handle");
-  console.log("fixture ids:", JSON.stringify({ boxId, dropId, coveredId, victimId, visualHandleId }));
-  if (!boxId || !dropId || !coveredId || !victimId || !visualHandleId) {
+  const pressFieldId = await aiId("pressfield");
+  const termSurfId = await aiId("termsurf");
+  console.log("fixture ids:", JSON.stringify({ boxId, dropId, coveredId, victimId, visualHandleId, pressFieldId, termSurfId }));
+  if (!boxId || !dropId || !coveredId || !victimId || !visualHandleId || !pressFieldId || !termSurfId) {
     console.error("!! fixture 元素未全部进入语义树，无法继续（窗口尺寸 / 语义剪枝可能变了）");
     guard.killAll();
     process.exit(1);
@@ -472,10 +480,19 @@ async function main() {
   check("K-02 无 target 时按键发给当前焦点（Escape 被页面收到）",
     !!(k2 && k2.success === true) && escText === "ESCAPED", JSON.stringify(escText));
 
-  const k3 = (await b.call("ui.act", { action: "press", tab, params: { keys: ["a", "b", "c"] } })).result;
-  check("K-03 press keys 序列按顺序全部送达",
-    !!(k3 && k3.success === true) && JSON.stringify(k3.pressed) === JSON.stringify(["a", "b", "c"]),
-    JSON.stringify(k3 && k3.pressed));
+  const k3 = (await b.call("ui.act", { action: "press", target: pressFieldId, tab, params: { keys: ["a", "b", "c"] } })).result;
+  await sleep(300);
+  const k3val = await ev("document.getElementById('pressfield').value", tab);
+  check("K-03 press keys 序列按顺序全部送达，并且真的写进了输入框",
+    !!(k3 && k3.success === true) && JSON.stringify(k3.pressed) === JSON.stringify(["a", "b", "c"]) && k3val === "abc",
+    JSON.stringify({ pressed: k3 && k3.pressed, value: k3val }));
+
+  const k3b = (await b.call("ui.act", { action: "press", target: pressFieldId, tab, params: { keys: ["H", "i", "!", " ", "1"] } })).result;
+  await sleep(300);
+  const k3bval = await ev("document.getElementById('pressfield').value", tab);
+  check("K-03b 大写字母/符号/空格/数字也产生真实字符（Shift 位正确时不丢字符）",
+    !!(k3b && k3b.success === true) && k3bval === "abcHi! 1",
+    JSON.stringify({ pressed: k3b && k3b.pressed, value: k3bval }));
 
   const k4 = (await b.call("ui.act", { action: "press", tab, params: { key: "Meta+a" } })).result;
   await sleep(300);
@@ -487,6 +504,30 @@ async function main() {
   const k5 = (await b.call("ui.act", { action: "press", tab, params: { key: "NoSuchKey" } })).result;
   check("K-05 不认识的键名明确报错，而不是发一个错键",
     !!(k5 && k5.success === false && /unsupported key/.test(k5.error || "")), JSON.stringify(k5 && k5.error));
+
+  // 可聚焦文本表面（字符网格终端）：语义树里是一个节点，不是 2000 个字符碎片
+  const treeK = (await b.call("ui.get_tree", { tab })).result;
+  const flatK = [];
+  (function walk(n) { flatK.push(n); for (const c of n.children || []) walk(c); })(treeK.tree || treeK);
+  const termNode = flatK.find((n) => n.id === termSurfId);
+  check("K-06 可聚焦字符网格终端在语义树里聚合成单个 role=text 节点（label 预览 + value + focus）",
+    !!termNode && termNode.role === "text" && (termNode.actions || []).includes("focus")
+      && String(termNode.label || "").includes("ls -la") && String(termNode.value || "").includes("total 42")
+      && !termNode.children,
+    JSON.stringify(termNode && { role: termNode.role, label: termNode.label, value: termNode.value, actions: termNode.actions, children: (termNode.children || []).length }));
+
+  const k7 = (await b.call("ui.act", { action: "press", target: termSurfId, tab, params: { keys: ["x", "y", "1"] } })).result;
+  await sleep(300);
+  const kp = (await logOf(tab)).kp || [];
+  check("K-07 对着终端表面按可打印键会触发页面 keypress（终端式控件据此读字符）",
+    !!(k7 && k7.success === true) && JSON.stringify(kp) === JSON.stringify(["x", "y", "1"]),
+    JSON.stringify({ pressed: k7 && k7.pressed, keypress: kp }));
+
+  const k8 = (await b.call("ui.act", { action: "type", target: termSurfId, tab, params: { text: "abc" } })).result;
+  check("K-08 type 落在文本表面被明确拒绝并给出 press 出路（不是一句无信息的 Not a text input）",
+    !!k8 && k8.success === false && /not editable/i.test(k8.error || "")
+      && /press/i.test((k8.error || "") + " " + (k8.hint || "")) && /keys/i.test((k8.error || "") + " " + (k8.hint || "")),
+    JSON.stringify(k8 && { success: k8.success, error: k8.error, hint: k8.hint }));
 
   // ---- A. 语义树里的动作可发现性 ------------------------------------------
   console.log("\n[A 动作可发现性]");

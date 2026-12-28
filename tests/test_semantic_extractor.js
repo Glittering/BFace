@@ -887,3 +887,146 @@ describe('screen-reader-only semantic text', () => {
     expect(matches).toHaveLength(1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// P0-2：语义权威统一 + 可聚焦文本表面（字符网格终端）
+//
+// 现场（DSM 容器终端）：<div class="terminal" tabindex="0"> 里 27 行 × 81 列
+// 逐字符 <span>。修复前 hasSemanticAncestor 自己复制了一套"什么算语义"的谓词，
+// 比 isSemantic 多出 tabindex>=0 / aria-label / draggable / data-ai-clickable，
+// 于是它宣布"这段文字归祖先所有"，而那个祖先根本不产出节点 —— 整块文本被吞。
+// 同时，即使不被吞，逐字符 span 也不可能以 2000+ 个孤立节点暴露给 agent：
+// 文本表面必须聚合成一个可读、可聚焦、可取全文的语义单元。
+// ---------------------------------------------------------------------------
+describe('P0-2 可聚焦文本表面与语义权威统一', () => {
+  it('TS-001: tabindex 容器里的逐字符 span 终端聚合成一个 role=text 节点（label 预览 + value 全文 + focus）', () => {
+    const host = document.createElement('div');
+    host.innerHTML =
+      '<section aria-label="terminal panel">' +
+      '<div id="grid-term" tabindex="0">' +
+      '<div><span>&gt;</span><span> </span><span>l</span><span>s</span><span> </span><span>-</span><span>l</span><span>a</span></div>' +
+      '<div><span>t</span><span>o</span><span>t</span><span>a</span><span>l</span><span> </span><span>4</span><span>2</span></div>' +
+      '</div></section>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const term = findById(tree, 'grid-term');
+      expect(term).toBeTruthy();
+      expect(term.role).toBe('text');
+      expect(term.actions).toEqual(['focus']);
+      expect(term.label).toContain('ls -la');
+      expect(term.label).toContain('total 42');
+      expect(term.value).toContain('ls -la');
+      expect(term.value).toContain('total 42');
+      expect(term.children).toBeUndefined();
+      // 不再把逐字符 span 暴露成节点
+      const flat = flattenTree(tree);
+      expect(flat.some((n) => n !== term && (n.label === 'l' || n.label === '4' || n.label === '2'))).toBe(false);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('TS-002: 可聚焦容器里有真实语义后代（button）时不聚合；裸文本 span 也不再被吞', () => {
+    const host = document.createElement('div');
+    host.innerHTML =
+      '<div id="focusbox" tabindex="0">' +
+      '<span id="fx-a">状态 A</span><span id="fx-b">状态 B</span>' +
+      '<button id="fx-btn">确认</button></div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const btn = findById(tree, 'fx-btn');
+      expect(btn).toMatchObject({ role: 'button' });
+      const a = findById(tree, 'fx-a');
+      const b = findById(tree, 'fx-b');
+      expect(a).toMatchObject({ role: 'text', label: '状态 A' });
+      expect(b).toMatchObject({ role: 'text', label: '状态 B' });
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('TS-003: 只有 aria-label 或 draggable 的布局容器不再吞掉后代文本', () => {
+    const host = document.createElement('div');
+    host.innerHTML =
+      '<div id="labeled" aria-label="状态摘要"><span id="la-a">在线节点 3</span><span id="la-b">离线节点 1</span></div>' +
+      '<div id="dragcard" draggable="true"><span id="dr-a">卡片 A</span><span id="dr-b">卡片 B</span></div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      expect(findById(tree, 'la-a')).toMatchObject({ role: 'text', label: '在线节点 3' });
+      expect(findById(tree, 'la-b')).toMatchObject({ role: 'text', label: '离线节点 1' });
+      expect(findById(tree, 'dr-a')).toMatchObject({ role: 'text', label: '卡片 A' });
+      expect(findById(tree, 'dr-b')).toMatchObject({ role: 'text', label: '卡片 B' });
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('TS-004: 非聚焦的普通文本容器保持原契约（叶子仍是独立 text 节点，不聚合）', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div><span id="nl-a">docker</span><span id="nl-b">存储空间 1</span></div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      expect(findById(tree, 'nl-a')).toMatchObject({ role: 'text', label: 'docker', actions: [] });
+      expect(findById(tree, 'nl-b')).toMatchObject({ role: 'text', label: '存储空间 1', actions: [] });
+      // 不聚合：没有一个把两段文字合在一起、带全文 value 的 role=text 节点
+      const flat = flattenTree(tree);
+      expect(flat.some((n) => n.role === 'text' && n.value !== undefined
+        && String(n.label || '').includes('docker') && String(n.label || '').includes('存储空间'))).toBe(false);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('TS-005: aria-label 作为文本表面的可访问名；长文本 value 走截断契约并留取全文线索', () => {
+    const host = document.createElement('div');
+    let rows = '';
+    let expected = '';
+    for (let r = 0; r < 10; r++) {
+      rows += '<div>';
+      for (let i = 0; i < 30; i++) {
+        const ch = String.fromCharCode(97 + ((r + i) % 26));
+        rows += '<span>' + ch + '</span>';
+        expected += ch;
+      }
+      rows += '</div>';
+    }
+    host.innerHTML = '<div id="bigterm" tabindex="0" aria-label="容器终端">' + rows + '</div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const term = findById(tree, 'bigterm');
+      expect(term).toBeTruthy();
+      expect(term.role).toBe('text');
+      expect(term.label).toBe('容器终端');
+      expect(term.label_kind).toBe('aria');
+      expect(term.actions).toEqual(['focus']);
+      expect(term.value.length).toBe(200);
+      expect(term.value).toBe(expected.slice(0, 200));
+      expect(term.value_truncated).toBe(true);
+      expect(term.value_full_length).toBe(300);
+      expect(term.value_length_unit).toBe('unicode_code_point');
+      expect(term.value_fetch_ref).toEqual({ action: 'get_value', target: 'bigterm' });
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('TS-006: 字符网格含块字符/纯文本行时照常聚合，不被逐字符剪枝', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div id="styled-term" tabindex="0"><div><span>&#9608;</span><span>x</span><span>y</span></div><div><span>r</span><span>o</span><span>o</span><span>t</span></div></div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const term = findById(tree, 'styled-term');
+      expect(term).toMatchObject({ role: 'text', actions: ['focus'] });
+      expect(term.label).toContain('root');
+      expect(term.children).toBeUndefined();
+    } finally {
+      host.remove();
+    }
+  });
+});

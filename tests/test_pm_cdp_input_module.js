@@ -43,4 +43,69 @@ describe('S3b pm_cdp_input', () => {
     expect(withText.map((p) => p.type)).toEqual(['rawKeyDown', 'char', 'keyUp']);
     expect(withText[1].text).toBe('\r');
   });
+
+  // P0-1：press 的可打印字符（字母/数字/符号/空格）必须在 keyDown 里带 text ——
+  // CDP 只有带 text 的 keyDown 才会落字符（keypress/编辑默认动作）；rawKeyDown 只
+  // 触发 keydown 监听，回车/退格这类有默认动作的键还好，字母数字等于被吞。
+  // 带 Ctrl/Alt/Meta 的组合键是命令不是输入，必须保持无 text。
+  function mockPressCtx() {
+    const events = [];
+    const view = {
+      webContents: {
+        debugger: {
+          isAttached: () => true,
+          sendCommand: async (_method, params) => { events.push(params); },
+        },
+      },
+    };
+    const ctx = {
+      _canCdp: cdpInputMethods._canCdp,
+      _owningFrameFor: async () => null,
+      _focusWindow: () => {},
+      _cdpKey: cdpInputMethods._cdpKey,
+    };
+    return { events, view, ctx };
+  }
+
+  it('_cdpPress：可打印字符逐个走带 text 的 keyDown（key/code/vk 正确），回车/控制键不受影响', async () => {
+    const { events, view, ctx } = mockPressCtx();
+    const r = await cdpInputMethods._cdpPress.call(
+      ctx, view, '', { keys: ['a', 'B', '1', '!', ' '], interval_ms: 20 }, 1
+    );
+    expect(r).toMatchObject({ success: true, pressed: ['a', 'B', '1', '!', ' '] });
+    // 每个键：keyDown + keyUp；keyDown 带 text（与 key 同字符）
+    expect(events.map((p) => p.type)).toEqual([
+      'keyDown', 'keyUp', 'keyDown', 'keyUp', 'keyDown', 'keyUp', 'keyDown', 'keyUp', 'keyDown', 'keyUp',
+    ]);
+    const downs = events.filter((p) => p.type === 'keyDown');
+    expect(downs.map((p) => p.text)).toEqual(['a', 'B', '1', '!', ' ']);
+    expect(downs[0]).toMatchObject({ key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 0 });
+    expect(downs[1]).toMatchObject({ key: 'B', code: 'KeyB', windowsVirtualKeyCode: 66, modifiers: 8, text: 'B' });
+    expect(downs[2]).toMatchObject({ key: '1', code: 'Digit1', windowsVirtualKeyCode: 49, text: '1' });
+    expect(downs[3]).toMatchObject({ key: '!', modifiers: 8, text: '!' });
+    expect(downs[4]).toMatchObject({ key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' });
+  });
+
+  it('_cdpPress：命令修饰键（Ctrl/Alt/Meta）与具名控制键保持 rawKeyDown 不带 text', async () => {
+    const { events, view, ctx } = mockPressCtx();
+    // Ctrl+C 是复制不是写字母 c；Meta+A 是全选
+    for (const [key, modifiers] of [['c', ['Control']], ['a', ['Meta']]]) {
+      events.length = 0;
+      const r = await cdpInputMethods._cdpPress.call(
+        ctx, view, '', { key, modifiers, interval_ms: 20 }, 1
+      );
+      expect(r.success).toBe(true);
+      expect(events.map((p) => p.type)).toEqual(['rawKeyDown', 'keyUp']);
+      expect(events[0].text).toBe('');
+      expect(events[0].modifiers & 7).not.toBe(0);
+    }
+    // Tab/Delete 是无字符的具名键；Enter 仍走 keyDown('\r') 触发默认动作
+    events.length = 0;
+    await cdpInputMethods._cdpPress.call(ctx, view, '', { keys: ['Tab', 'Delete'], interval_ms: 20 }, 1);
+    expect(events.filter((p) => p.type === 'keyDown')).toEqual([]);
+    events.length = 0;
+    await cdpInputMethods._cdpPress.call(ctx, view, '', { key: 'Enter', interval_ms: 20 }, 1);
+    expect(events.map((p) => p.type)).toEqual(['keyDown', 'keyUp']);
+    expect(events[0].text).toBe('\r');
+  });
 });

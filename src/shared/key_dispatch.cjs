@@ -21,8 +21,10 @@
 function keyDispatchPlan(p, opts) {
   const spec = p || {};
   const activating = !!(opts && opts.activate);
-  // 只有 Enter 需要"补"一个默认文本：它的默认动作在 keypress 上。
-  // 其它键（Tab/Delete/方向键）的默认动作在 keydown 上，rawKeyDown 已经够。
+  // spec.text 是键位表（pm_cdp_input.keySpec）给出的"这个键产生的字符"：
+  // 可打印字符键自带 text；Enter 在激活语义下缺省补 '\r'（它的默认动作在
+  // keypress 上）。Tab/Delete/方向键这类无字符键的默认动作在 keydown 上，
+  // rawKeyDown 已经够，不能硬塞 text。
   let text = '';
   if (activating) {
     if (spec.text === undefined) text = spec.key === 'Enter' ? '\r' : '';

@@ -490,21 +490,37 @@ function extractTree() {
   // Promote only text-bearing leaves whose ancestor chain contains no semantic
   // target: this exposes read-only text without duplicating labels already owned
   // by buttons, links, rows or other semantic containers.
+  //
+  // 语义祖先对后代文字的所有权只有一处定义（ownsDescendantText），且先用 isSemantic
+  // 把关。以前 hasSemanticAncestor 复制了一套更宽的谓词（额外收 tabindex>=0 /
+  // aria-label / aria-labelledby / draggable / data-ai-clickable）：它宣布"这段
+  // 文字归祖先所有"，可那个祖先在 isSemantic 眼里根本不产出节点 —— 于是整块
+  // 文字既不进祖先的 label，也不作为子节点出现，凭空消失。现场是 DSM 容器终端
+  // （<div class="terminal" tabindex="0"> 里 27×81 个逐字符 span）；任何带
+  // aria-label / draggable 的裸 div 外壳同样中招。
+  //
+  // 反过来，纯结构容器（section / nav / ul / table / form …）isSemantic 为真
+  // （树里保留它们的节点），但它们不是文本所有者：它们里面的裸文本 leaf 仍要
+  // 露出来（SE-LEAF-001 钉住的契约）。
   var TEXT_OWNING_TAGS = ["a", "button", "label", "p", "li", "option", "summary", "td", "th",
     "h1", "h2", "h3", "h4", "h5", "h6"];
+
+  function ownsDescendantText(el) {
+    if (!isSemantic(el)) return false;
+    if (isTextSurface(el)) return true;
+    if (TEXT_OWNING_TAGS.indexOf(el.tagName.toLowerCase()) >= 0) return true;
+    if (el.hasAttribute("role")) return true;
+    if (typeof el.onclick === "function") return true;
+    if (el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") return true;
+    if (isHumanClickable(el)) return true;
+    return false;
+  }
 
   function hasSemanticAncestor(el) {
     var p = el && el.parentElement;
     while (p && p !== document.body && p !== document.documentElement) {
       if (!isHtmlElement(p) || isHidden(p)) { p = p.parentElement; continue; }
-      var tag = p.tagName.toLowerCase();
-      var tabindex = p.hasAttribute("tabindex") ? Number(p.getAttribute("tabindex")) : -1;
-      if (TEXT_OWNING_TAGS.indexOf(tag) >= 0 || p.hasAttribute("role")
-          || p.hasAttribute("aria-label") || p.hasAttribute("aria-labelledby")
-          || typeof p.onclick === "function" || p.getAttribute("draggable") === "true"
-          || p.hasAttribute("data-ai-clickable") || tabindex >= 0
-          || p.contentEditable === "true" || p.getAttribute("contenteditable") === "true"
-          || isHumanClickable(p)) return true;
+      if (ownsDescendantText(p)) return true;
       p = p.parentElement;
     }
     return false;
@@ -551,8 +567,21 @@ function extractTree() {
     return false;
   }
 
+  // 一次抽取内 DOM 结构不变，谓词结果只算一遍：hasSemanticAncestor 会让同一个
+  // 祖先被每个后代反复询问，isHumanClickable 每次都要读几何 + computedStyle。
+  var semanticMemo = new WeakMap();
+  var surfaceMemo = new WeakMap();
+
   function isSemantic(el) {
     if (!isHtmlElement(el)) return false;
+    var cached = semanticMemo.get(el);
+    if (cached !== undefined) return cached;
+    var result = computeIsSemantic(el);
+    semanticMemo.set(el, result);
+    return result;
+  }
+
+  function computeIsSemantic(el) {
     if (el === document.body || el === document.documentElement) return true;
     if (isHidden(el)) return false;
     // Must precede pure-layout filtering: a screen-reader-only bare span is
@@ -563,6 +592,9 @@ function extractTree() {
     if (el.hasAttribute("role")) return true;
     if (typeof el.onclick === "function") return true;
     if (el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") return true;
+    // 可聚焦文本表面（字符网格终端）：整块是一个文本单元，必须排在
+    // isPureLayout 之前 —— 裸 div 在 isPureLayout 眼里永远是"纯布局"。
+    if (isTextSurface(el)) return true;
     // 必须排在 isPureLayout **之前**：isPureLayout 对裸 div/span 一律返回 true，
     // 放在它后面就永远轮不到。而真正被它误杀的恰好就是这类元素（CSDN 导航项、
     // 百度"设置/下载/辅助"）。role/onclick/contenteditable/aria 这些显式特征
@@ -578,7 +610,67 @@ function extractTree() {
     return true;
   }
 
+  // 可聚焦文本表面 = 一个"整块就是文本"的可聚焦容器，子树里没有任何自己的
+  // 语义目标。典型现场：群晖 Container Manager 的容器终端（DSM 前端统一）——
+  // <div class="terminal" tabindex="0"> 里是 27 行 × 81 列逐字符 <span>，整块
+  // 只有一个焦点、一份文字，没有按钮/输入框。对 agent 来说它就是一个"能看、
+  // 能 focus、能按键、能读全文"的单元：逐 span 展开是 2000+ 个碎片不现实，
+  // 全剪掉又让整块内容从树里消失。所以聚合成一个 role=text 节点：
+  //   label = 前 60 字预览（extractLabel，截断留省略号）
+  //   value = 全文（truncateNodeValue 截断并带 value_fetch_ref，全文用
+  //           ui.act get_value 分页读，读的是 el.innerText）
+  //   actions = inferContainerActions → ['focus']（tabindex 是唯一必需信号）
+  //
+  // 判据只认 DOM 事实、不认类名：div、非隐藏、非可编辑、非可点目标
+  // （cursor:pointer 的卡片有自己的 click 语义，不抢）、显式 tabindex>=0、
+  // 有可见文字，且后代只有文字/排版标签、没有任何显式语义信号（交互标签 /
+  // role / aria-* / onclick / tabindex / draggable / data-ai-clickable …）。
+  // 后代检查只走一次 querySelectorAll('*') 看标签白名单与显式属性，不读
+  // getComputedStyle —— 字符网格有几千个 span，逐个读计算样式会把一次读树
+  // 拖成秒级。
+  var SURFACE_TEXT_TAGS = {
+    span: 1, div: 1, br: 1, wbr: 1, b: 1, strong: 1, i: 1, em: 1, u: 1, s: 1, small: 1,
+    sub: 1, sup: 1, code: 1, pre: 1, mark: 1, kbd: 1
+  };
+
+  function isTextSurface(el) {
+    if (!isHtmlElement(el)) return false;
+    var cached = surfaceMemo.get(el);
+    if (cached !== undefined) return cached;
+    var result = computeIsTextSurface(el);
+    surfaceMemo.set(el, result);
+    return result;
+  }
+
+  function computeIsTextSurface(el) {
+    if (el.tagName.toLowerCase() !== "div") return false;
+    if (isHidden(el) || isScreenReaderOnly(el)) return false;
+    if (el.hasAttribute("role") || typeof el.onclick === "function"
+        || el.hasAttribute("data-ai-clickable") || el.getAttribute("draggable") === "true"
+        || el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") return false;
+    var ti = el.getAttribute("tabindex");
+    if (ti === null || ti === undefined || !(Number(ti) >= 0)) return false;
+    if (isHumanClickable(el)) return false;
+    if (!renderedText(el).trim()) return false;
+    var all;
+    try { all = el.querySelectorAll("*"); } catch (e) { return false; }
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      var tg = String(c.tagName || "").toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(SURFACE_TEXT_TAGS, tg)) return false;
+      // 任何"这个后代自己是个语义目标/可交互/被命名"的显式信号都打断聚合；
+      // 属性与 JS 属性（onclick）两条路都要查 —— 事件监听器挂在属性上是 null。
+      if (typeof c.onclick === "function" || c.hasAttribute("onclick")
+          || c.hasAttribute("role") || c.hasAttribute("aria-label") || c.hasAttribute("aria-labelledby")
+          || c.hasAttribute("tabindex") || c.hasAttribute("data-ai-clickable")
+          || c.getAttribute("draggable") === "true"
+          || c.contentEditable === "true" || c.getAttribute("contenteditable") === "true") return false;
+    }
+    return true;
+  }
+
   function inferRole(el) {
+    if (isTextSurface(el)) return "text";
     if (isTextOnlyLeaf(el)) return "text";
     var tag = el.tagName.toLowerCase();
     if (tag === "button") return "button";
@@ -641,7 +733,10 @@ function extractTree() {
       // 而 <div role=dialog> 只能靠点它里面的确定/取消按钮 —— 那是猜。
       // 弹窗里真正能点的按钮本身就带 ["click","focus"]，所以这里给空数组不损失能力。
       // 与 inferContainerActions 同一条原则：宁可少报，绝不猜一个假动作。
-      case "dialog": case "text": return [];
+      case "dialog": return [];
+      // role=text 有两种来源：只读文本叶子（无任何交互信号 → 仍然 []）和可聚焦
+      // 文本表面（tabindex>=0 → ['focus']）。动作照行为信号推断，不按 role 拍脑袋。
+      case "text": return inferContainerActions(el);
       default:
         if (Object.prototype.hasOwnProperty.call(ARIA_WIDGET_ACTIONS, role)) {
           return ARIA_WIDGET_ACTIONS[role];
@@ -942,6 +1037,20 @@ function extractTree() {
     return false;
   }
 
+  // 把一个文本值按共享截断契约挂到节点上（input/textarea/select、contenteditable、
+  // 可聚焦文本表面共用同一条路：value ≤ 200 码点，截断时带元字段 + 取全文 ref）。
+  function attachNodeValue(node, raw, aiId) {
+    if (raw === undefined || raw === null || raw === "") return;
+    var cut = truncateNodeValue(raw, aiId, 200);
+    node.value = cut.value;
+    if (cut.value_truncated) {
+      node.value_truncated = true;
+      node.value_full_length = cut.value_full_length;
+      node.value_length_unit = cut.value_length_unit;
+      node.value_fetch_ref = cut.value_fetch_ref;
+    }
+  }
+
   function process(el) {
     if (seen.has(el)) return null;
     seen.add(el);
@@ -1127,34 +1236,23 @@ function extractTree() {
         node.value_sensitive = true;
         node.value_sensitive_reason = sensitive;
       } else {
-        var v = el.value;
-        if (v !== undefined && v !== "" && v !== null) {
-          var cut = truncateNodeValue(v, aiId, 200);
-          node.value = cut.value;
-          if (cut.value_truncated) {
-            node.value_truncated = true;
-            node.value_full_length = cut.value_full_length;
-            node.value_length_unit = cut.value_length_unit;
-            node.value_fetch_ref = cut.value_fetch_ref;
-          }
-        }
+        attachNodeValue(node, el.value, aiId);
       }
     } else if (el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") {
       var innerText = el.innerText;
-      if (innerText && innerText.trim()) {
-        var cutCe = truncateNodeValue(innerText, aiId, 200);
-        node.value = cutCe.value;
-        if (cutCe.value_truncated) {
-          node.value_truncated = true;
-          node.value_full_length = cutCe.value_full_length;
-          node.value_length_unit = cutCe.value_length_unit;
-          node.value_fetch_ref = cutCe.value_fetch_ref;
-        }
-      }
+      if (innerText && innerText.trim()) attachNodeValue(node, innerText, aiId);
+    } else if (isTextSurface(el)) {
+      // 可聚焦文本表面：value 是整块可见文字，与 label 同源（innerText 优先，
+      // jsdom 等没有 innerText 的环境走 fallback）。截断时读全文走 get_value。
+      attachNodeValue(node, renderedText(el), aiId);
     }
     if (Object.keys(attributes).length) node.attributes = attributes;
     if (editorType) node.editor_type = editorType;
     if (editorBlocks) node.editor_blocks = editorBlocks;
+
+    // 文本表面的子树按定义只有文字和排版壳（isTextSurface 已逐后代核过），
+    // 它整块就是一个语义单元，不再下钻产出字符碎片。
+    if (isTextSurface(el)) return node;
 
     // Children — 普通子元素 + 影子根（Web Component），见 childrenOf 的注释
     var elChildren = childrenOf(el);

@@ -734,3 +734,67 @@ ui.act { action:'click', target:'e:button-2368' }
 诚实边界：`_uploadViaFrameJs` 与 `stripEmptyShells` 这两处只有 e2e 覆盖
 （upload 18/18、richtext 117/117），**没有**在真实站点上找到影子内部的
 file input / contenteditable 做端到端验证 —— 改法与上面三条同源，但证据强度低一档。
+
+---
+
+## 11. 字符网格终端：读不到文本、press 打不进字符（2026-12-28 已修）
+
+现场：群晖 DSM 的 Container Manager 容器终端（`.terminal` 是 `tabindex="0"` 的
+`div`，里面 27 行 × 81 列 = 2187 个逐字符 `span`）。默认语义树 207 个节点里读不到
+任何终端文字；`ax:true` 的 AX 树 4860 个节点 / 900KB 同样读不到（只有 `ui.evaluate`
+能读）。`press` 按字母回执 `success` + `pressed:["e"]`，终端一个字符都没收到；
+只有 Enter 有效（默认动作在 keydown 上）。
+
+### 11.1 两个根因（都在"谓词不一致 / 信息不足"，不是能力不够）
+
+1. **press 的可打印字符没有 `text`**：`keySpec` 只给 Space 配了 `text`；
+   `keyDispatchPlan` 在 activate 语义下只补 Enter 的 `'\r'`，其它键走 `rawKeyDown`。
+   CDP 的 `rawKeyDown` 刻意不带 `text` → 只派发 keydown、不产生 keypress、
+   不落字符。回执当然 success：事件确实发出去了，只是这个事件在浏览器里等价于
+   "按了个不产字的键"。
+2. **extractor 的文本归属有两套谓词**：`hasSemanticAncestor` 自己复制了一套"什么
+   算语义祖先"，比 `isSemantic` 多出 `tabindex>=0 / aria-label / aria-labelledby /
+   draggable / data-ai-clickable / TEXT_OWNING_TAGS`。它宣布"这些文字归祖先所有"，
+   而那个祖先在 `isSemantic` 眼里根本不产出节点 —— 文字既不进祖先的 label，也不
+   作为子节点出现，整块消失。任何带 `aria-label`/`draggable` 的裸 div 外壳同样中招。
+   就算不吞，2187 个逐字符 span 也不可能逐个摊到树里。
+3. **附带**：`type` 落在可聚焦非可编辑目标上只回一句 `Not a text input`，
+   没有下一步（树里现在能看到 `role:"text"` + `actions:["focus"]` 的终端了，
+   agent 下一个动作最自然就是 type）。
+
+### 11.2 修法与不变量
+
+- 单一权威：`hasSemanticAncestor` → `ownsDescendantText(el)`，先过 `isSemantic(el)`
+  （+ `isTextSurface(el)`），文本所有者只有这一处定义；纯结构容器
+  （section/nav/ul/table/form）仍不是所有者（SE-LEAF-001 契约不变）。
+- 文本表面是一个语义单元：`div[tabindex>=0]`、非可编辑、非可点（cursor:pointer
+  卡片不抢）、有可见文字、后代只有文字/排版标签且无任何显式语义信号 →
+  一个 `role:"text"` 节点：`label` 前 60 字预览、`value` 走 `value_contract`
+  （≤200 码点 + `value_truncated/value_full_length/value_length_unit/
+  value_fetch_ref`，全文用 `get_value` 分页读 innerText）、`actions:["focus"]`、
+  不再下钻。后代检查只走一次 `querySelectorAll('*')` 看标签白名单与显式属性，
+  不做逐个 `getComputedStyle`。
+- `keySpec` 给可打印字符（ASCII 0x20–0x7E 且无 Alt/Ctrl/Meta）补 `text: key`；
+  `keyDispatchPlan` 规则本身未改。
+
+### 11.3 验收证据（真实 Chromium e2e + jsdom 单测）
+
+```
+e2e/interact_ws.cjs（AI_BROWSER_PORT=9431，独立临时 profile）
+PASS K-03  press keys ["a","b","c"] on #pressfield → value "abc"（旧行为 value ""）
+PASS K-03b keys ["H","i","!"," ","1"] → value "abcHi! 1"
+PASS K-06  终端表面对应的树节点：{"role":"text","label":"> ls -la\ntotal 42",
+           "value":"> ls -la\ntotal 42","actions":["focus"],"children":0}
+PASS K-07  press target=终端 keys ["x","y","1"] → 页面 keypress ["x","y","1"]
+           （Chromium 对非可编辑 focusable 元素也派发 keypress，终端式控件据此读字符）
+interact 37/37；readcov 105/105、richtext 125/125、focus 35/35、audit 35/35、
+value 15/15、wrapper 13/13、contract 10/10、input_routing 16/16
+
+vitest：test_semantic_extractor（新增 TS-001..006）、test_pm_cdp_input_module
+（新增 _cdpPress 2 例）、test_act_type_guard（TA-1..3）全绿；全量见提交记录。
+```
+
+诚实边界：DSM 终端本身需要登录态，没在真终端上重放输入；判据是受控页面上的
+真实 Chromium 事件链（keypress 已实测到达 focusable `div`）+ 语义树的真实输出。
+smoke（OF-1/OF-3/RE-1..3）与 app_model（AM-E9c..E20b）在本机 `b0a28a9` 基线
+worktree 上同样失败、条目完全相同，属既有环境/基线失败，与本次改动无关。

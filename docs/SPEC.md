@@ -117,6 +117,20 @@ agent ──WS JSON-RPC┘        │                        └── preload (
 `value_truncate` 契约，敏感控件给 `value_sensitive`）。根节点另带
 `focused_element_id`（当前焦点元素的 `data-ai-id`，无对应语义节点时为 `null`）。
 
+**语义归属只有一套权威**（`isSemantic`）：一个普通文本 leaf 是否被祖先"吞掉"，
+只取决于那个祖先是否真的产出节点且以自身子树文字为名（`ownsDescendantText`：
+按钮/链接/标题/列表项/单元格/显式 role/onclick/contenteditable/可点容器/文本表面）。
+纯结构容器（section/nav/ul/table/form…）和只有 `aria-label`、`draggable`、
+`tabindex` 的布局外壳不算文本所有者 —— 不允许出现"祖先宣布拥有这段文字、
+自己却不产出节点"的空洞（DSM 容器终端的整块文本曾因此凭空消失）。
+
+**可聚焦文本表面**（字符网格终端）：`div[tabindex>=0]`、非可编辑、非可点、有可见
+文字、后代只有文字/排版标签且没有任何显式语义信号 → 聚合为**一个** `role:"text"`
+节点，不再下钻逐字符 span：`label` 是前 60 字预览（带 `…`），`value` 是整块可见
+文字（≤200 码点，超长走 `value_truncated/value_full_length/value_fetch_ref`，
+读全文用 `ui.act {action:"get_value"}` 分页），`actions:["focus"]`（来自 tabindex）。
+不可聚焦的普通文本容器仍按旧契约把叶子作为独立 `role:"text"` 节点（`actions:[]`）。
+
 **`actions` 是自述契约，不是装饰**：树里广告的每个动作都必须在执行器里真有对应
 case。曾出现 `role=dialog` 广告 `["open","close"]` 而两个执行器都没有这两个 case
 （照着做必拿到 `Unknown action`），现由 `audit` 套件的「反虚假广告」检查逐条验。
@@ -151,7 +165,8 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 | action | 实现 |
 |---|---|
 | `click` / `hover` / `drag` / `press` / `wheel` | **CDP 受信输入**（`Input.*`），必要时先解析元素中心点 |
-| `type` / `clear` | CDP 输入（全选走页内程序化选区，**不发受信 Cmd+A** —— 那会弹出 macOS 原生 About 面板） |
+| `press` 的字符语义 | 可打印字符（ASCII 0x20–0x7E，含 Shift 的大小写/符号/空格）在激活语义下走**带 `text` 的 keyDown** → 浏览器派发 keypress 并落字符（input/textarea/contenteditable 插入文字；focusable 的终端式文本表面收到 keypress）；带 Ctrl/Alt/Meta 的组合键是命令，保持无 `text` 的 rawKeyDown；Tab/Delete/方向键等无字符键也不带 `text`；Enter 补 `'\r'` 触发默认动作 |
+| `type` / `clear` | CDP 输入（全选走页内程序化选区，**不发受信 Cmd+A** —— 那会弹出 macOS 原生 About 面板）。`type` 只对 input/textarea/contenteditable 有效：落在不可编辑目标（如 `role:"text"` 的终端表面）时明确拒绝（`success:false`、`error: "... not editable ..."` + `hint` 指向 `action:"press"` + `params:{keys:[...]}`），不谎报成功 |
 | `setContent` | 整篇替换（与 `type` 的追加语义区分） |
 | `scroll_to` / `focus` / `get_value` | 页内执行 |
 | `upload` | 帧内注入 `File`（`DOM.setFileInputFiles` 只够得着顶层文档的 input，跨进程 iframe 进不去；见下） |

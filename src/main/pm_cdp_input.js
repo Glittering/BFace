@@ -112,7 +112,13 @@ function keySpec(name, extraModifiers) {
   // 快捷键判断（e.key === 'A'）会失灵。
   let key = spec.key;
   if ((mod & 8) && /^[a-z]$/.test(key)) key = key.toUpperCase();
-  return { ...spec, key, mod };
+  // 可打印字符（字母/数字/符号/空格）必须自带 text：CDP 只有带 text 的 keyDown
+  // 才会落字符（keypress + 编辑默认动作），rawKeyDown 只派发 keydown 监听器 ——
+  // 对着输入框/终端按字母，回执 success 而页面一个字符都没收到，根因就在这里
+  // （见 shared/key_dispatch.cjs）。带 Alt/Ctrl/Meta 的组合键是命令而非输入
+  // （Ctrl+C、Meta+A 不能往输入框里写字母），保持无 text；Shift 组合照常带 text。
+  const printable = key.length === 1 && key >= ' ' && key <= '~' && !(mod & 7);
+  return { ...spec, key, mod, ...(printable ? { text: key } : {}) };
 }
 
 class CdpInputMethods {

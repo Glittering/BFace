@@ -118,7 +118,20 @@ function doType(el, text) {
     if (el.querySelector && el.querySelector("[contenteditable=true]")) {
       el = el.querySelector("[contenteditable=true]");
     } else {
-      return { success: false, error: "Not a text input" };
+      // 「不是输入框」不是一个动作 —— 报错必须带下一步。可聚焦文本表面（终端
+      // 字符网格等）在语义树里 role=text + actions:['focus']，agent 看得到也
+      // focus 得了，最容易顺手 type；但浏览器只往 input/textarea/contenteditable
+      // 里写字符，对不可编辑目标 type 永远做不到。终端式控件靠 keypress/keydown
+      // 读字符，受信通路是 action='press' + keys（带 text 的 keyDown 会派发
+      // keypress，e2e/interact_ws K-07 实测）。
+      return {
+        success: false,
+        error: "Not a text input: target is not editable, nothing was typed. "
+          + "For a focusable text surface (e.g. a terminal grid), focus it and send characters with "
+          + "ui.act action='press', params:{keys:['l','s',' ','-','l','a']}. "
+          + "action='type' only works on input / textarea / contenteditable.",
+        hint: "action='type' requires an editable target; use action='press' with params:{keys:[...]} for focusable text surfaces"
+      };
     }
   }
 
