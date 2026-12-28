@@ -221,6 +221,13 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 零鼠标事件。`at` 顶层与 `params` 嵌套都接受（`ACTION_KEYS` 提升）；`drag {from==to}` 在左键无修饰键时
 短路为同一点击语义（回执 `click_semantics:true, steps:1`，只发 3 个输入事件），不再 14 步空转。
 
+**动作回执的文本表面反馈（`observed_text`）**：`press` / `click` 成功且目标（`press` 无 target
+时为当前焦点 `document.activeElement`，或目标的文本表面祖先）是带 `data-ai-text-surface="1"`
+标记的文本表面时，`executeAction` 回执附加 `observed_text:{target, preview, length, truncated}`：
+`preview` 是规范化全文末尾最多 200 码点（无省略号），`length` 为规范化全文长度，`truncated = length > 200`。
+读取受独立 250ms deadline 约束；任何失败/超时只省略该字段，不改变动作成功与否、`effect_state`、`retry`；
+普通按钮/非文本目标不附带该字段。
+
 **`ui.scroll` 只做 `window.scrollBy`**，对画布无效 —— 画布要用
 `ui.act{action:'wheel'}`（`ctrl+滚轮`=缩放，`Meta+0`=复位）。
 

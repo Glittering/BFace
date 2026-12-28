@@ -4637,6 +4637,13 @@ class PageManager {
         const w = await this._wrapperHint(tid, target).catch(() => null);
         if (w) out = { ...out, wrapper: w, effect_hint: wrapperHintText(w) };
       }
+      // 文本表面动作（press / click）的轻量反馈：把规范化全文的末尾摘要放进回执，
+      // agent 不必紧跟一次 get_tree/get_value 才知道最新输出。best-effort：读取失败
+      // 或超时只省略字段，绝不改变动作成功与否 / effect_state / retry。
+      if (out && out.success === true && (action === 'press' || action === 'click')) {
+        const observed = await this._observeActionTextSurface(tid, action, target);
+        if (observed) out = { ...out, observed_text: observed };
+      }
       out = await this._attachActionNotices(out, tid, noticeFloorCursor);
       return addObservationCheck(out);
     } catch (e) {
@@ -4682,6 +4689,44 @@ class PageManager {
         try { view.setVisible(false); } catch (_) { /* 视图已销毁或在切换中 */ }
       }
     }
+  }
+
+  /**
+   * 动作后文本表面反馈（observed_text）：仅当动作作用/聚焦在带文本表面标记的节点上
+   * 时，读取其规范化全文并返回末尾 ≤200 码点的摘要。独立 250ms deadline；
+   * 任何失败都返回 null（best-effort，观测不能拖垮动作）。
+   */
+  async _observeActionTextSurface(tid, action, target) {
+    if (action !== 'press' && action !== 'click') return null;
+    const view = this._getView(tid);
+    if (!view) return null;
+    const targetJs = target ? findRefExpr(JSON.stringify(String(target))) : 'document.activeElement';
+    const js = '(function(){'
+      + 'var el=' + targetJs + ';if(!el)return null;'
+      + 'var c=el,g=0,marker=null;'
+      + 'while(c&&g++<64){try{if(c.getAttribute&&c.getAttribute(' + JSON.stringify(textSurface.TEXT_SURFACE_ATTR) + ')===\'1\'){marker=c;break;}}catch(e){}'
+      + 'c=c.parentNode||c.host||null;}'
+      + 'if(!marker)return null;'
+      + 'var id=null;try{id=marker.getAttribute(' + JSON.stringify('data-ai-id') + ');}catch(e){}'
+      + 'return {target:id,text:String(marker.innerText||marker.textContent||\'\')};'
+      + '})()';
+    let r = null;
+    try {
+      r = await withDeadline(this.evaluate(js, tid), 250, 'observed_text');
+    } catch (_) {
+      return null;
+    }
+    if (!r || typeof r.text !== 'string') return null;
+    const full = textSurface.normalizeTextSurface(r.text);
+    const arr = Array.from(full);
+    const cap = 200;
+    const truncated = arr.length > cap;
+    return {
+      target: (r.target && String(r.target)) || (target ? String(target) : null),
+      preview: truncated ? arr.slice(arr.length - cap).join('') : full,
+      length: arr.length,
+      truncated,
+    };
   }
 
   /**

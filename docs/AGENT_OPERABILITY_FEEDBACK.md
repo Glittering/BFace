@@ -921,3 +921,18 @@ worktree 上同样失败、条目完全相同，属既有环境/基线失败，�
   `e2e/interact_ws.cjs` K-06b/c/d（真实 Electron `.padterm` 169 字值、get_value 分页一致、输入框对照）。
 - **验收**：`npx vitest run` 168 files / 2893 passed / 2 skipped；`interact_ws` 43/43；`upload_ws` 23/23。
   真实 DSM 复测待最终统一实机验收（当前外部 DSM 登录态/环境可用性见计划风险表）。
+
+
+### S3 动作回执 `observed_text`（文本表面最新输出直接回传）
+
+- **根因**：每敲完一条终端命令，agent 必须再发一次 `get_tree`/`get_value` 才知道输出；DSM 预测流程 9 次 `get_tree` ≈ 400 KB。
+- **实现**：`page_manager._observeActionTextSurface` 在 `executeAction` 唯一出口接入（仅 `press`/`click` 成功时）：
+  读取 target（空则当前焦点）向上最近的 `data-ai-text-surface` 节点，经 `text_surface.normalizeTextSurface`
+  后返回 `{target, preview(≤200 码点尾部, 无省略号), length, truncated}`；`withDeadline(…, 250ms)` 包裹，
+  任何异常只返回 null、不改变动作回执的 success/effect_state/retry。
+- **测试**：`test_page_manager` OT-1..6（Tail 预览/长度/truncated、非文本 click 不附带、失败不改动作、
+  emoji 截断与字段体积、250ms 独立 deadline 上界、无 target 读焦点）；`e2e/interact_ws.cjs` K-09
+  （真实 Electron `#echoterm`：一次 press 回执直达 `root@box:/# ls
+OUT: LS`，length=22）。
+- **验收**：`npx vitest run` 168 files / 2899 passed / 2 skipped；`interact_ws` 44/44；`upload_ws` 23/23。
+  真实 DSM 的调用数/字节复测待最终统一实机验收。
