@@ -87,6 +87,11 @@ function findDescExpr(rootJsExpr, selectorJsExpr) {
   return "(function(root,sel){var f=function(r){var e=null;"
     + "try{e=r.querySelector(sel)}catch(x){e=null}"
     + "if(e)return e;"
+    // 根节点自己可能是 shadow host：input[type=file] 就挂在 host 的
+    // shadowRoot 直接子级里，而下面的 querySelectorAll('*') 只扫 light DOM
+    // 后代，不会把 host 自己算进去 —— 先下钻 r.shadowRoot（2026-12-28 实测：
+    // upload 目标是 shadow host #host 时永远报 "no <input type=file> appeared"）。
+    + "if(r&&r.shadowRoot){var h0=f(r.shadowRoot);if(h0)return h0;}"
     + "var a;try{a=r.querySelectorAll('*')}catch(x){return null}"
     + "for(var i=0;i<a.length;i++){var s=a[i].shadowRoot;if(!s)continue;var h=f(s);if(h)return h}"
     + "return null};return f(root)})(" + rootJsExpr + "," + selectorJsExpr + ")";

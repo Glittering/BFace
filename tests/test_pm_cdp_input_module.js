@@ -86,6 +86,22 @@ describe('S3b pm_cdp_input', () => {
     expect(downs[4]).toMatchObject({ key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' });
   });
 
+  it('P0-4：具名按键不区分大小写（space/enter/tab/escape），`space` 与 `Space` 等价落空格', async () => {
+    const { events, view, ctx } = mockPressCtx();
+    const r = await cdpInputMethods._cdpPress.call(
+      ctx, view, '', { keys: ['space', 'enter', 'tab', 'escape'], interval_ms: 20 }, 1
+    );
+    expect(r).toMatchObject({ success: true, pressed: [' ', 'Enter', 'Tab', 'Escape'] });
+    // space：带 text 的 keyDown（落字符）+ keyUp
+    expect(events[0]).toMatchObject({ type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' });
+    expect(events[1].type).toBe('keyUp');
+    // enter：激活语义 keyDown('\r') + keyUp
+    expect(events[2]).toMatchObject({ type: 'keyDown', key: 'Enter', text: '\r' });
+    expect(events[3].type).toBe('keyUp');
+    // tab / escape：无字符具名键保持 rawKeyDown + keyUp
+    expect(events.slice(4).map((p) => p.type)).toEqual(['rawKeyDown', 'keyUp', 'rawKeyDown', 'keyUp']);
+  });
+
   it('_cdpPress：命令修饰键（Ctrl/Alt/Meta）与具名控制键保持 rawKeyDown 不带 text', async () => {
     const { events, view, ctx } = mockPressCtx();
     // Ctrl+C 是复制不是写字母 c；Meta+A 是全选

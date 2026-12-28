@@ -54,6 +54,14 @@ const NAMED_KEYS = {
   '9': { key: '9', code: 'Digit9', vk: 57 },
 };
 
+// 具名键按小写索引：agent 自然写 'space' / 'enter' / 'tab' / 'esc'，而表里是
+// 'Space'/'Enter'… —— 此前大小写敏感，press keys:["l","space"] 直接报
+// unsupported key 并把半个命令留在终端里（2026-12-28 DSM 实测）。
+const NAMED_KEYS_LOWER = Object.keys(NAMED_KEYS).reduce((acc, k) => {
+  acc[k.toLowerCase()] = NAMED_KEYS[k];
+  return acc;
+}, {});
+
 // 修饰键 → CDP modifiers 位掩码（Alt=1, Ctrl=2, Meta=4, Shift=8）。
 function modifierMask(modifiers) {
   let m = 0;
@@ -93,7 +101,7 @@ function keySpec(name, extraModifiers) {
   const combos = parts.slice(0, -1);
   let mod = modifierMask([...(extraModifiers || []), ...combos]);
 
-  let spec = NAMED_KEYS[baseName] || null;
+  let spec = NAMED_KEYS[baseName] || NAMED_KEYS_LOWER[baseName.toLowerCase()] || null;
   if (!spec && /^[a-zA-Z]$/.test(baseName)) {
     const up = baseName.toUpperCase();
     // key 用调用方给的大小写（'a' → 'a'），code 永远指物理键（'KeyA'）。
@@ -119,6 +127,21 @@ function keySpec(name, extraModifiers) {
   // （Ctrl+C、Meta+A 不能往输入框里写字母），保持无 text；Shift 组合照常带 text。
   const printable = key.length === 1 && key >= ' ' && key <= '~' && !(mod & 7);
   return { ...spec, key, mod, ...(printable ? { text: key } : {}) };
+}
+
+// 上传目标的统一解析表达式（主进程拼注入脚本用）：先按 ref（data-ai-id / 原生 id，
+// 穿透 shadow root）找，再按 CSS 选择器候选（由长到短，穿透 shadow root）找。
+// 目标既可能是 get_tree 给出的 ref（e:button-1 / 元素原生 id），也可能是调用方
+// 给的 CSS 选择器 —— 预检、CDP 直写、帧内注入必须用**同一条**定位口径，否则
+// 就会出现"树里明明有这个节点，upload 却说 target not found"（2026-12-28 实测）。
+function uploadTargetElExpr(target) {
+  const t = String(target);
+  const cands = refGuard.selectorAncestors(t);
+  return "(function(){var byRef=" + findRefExpr(JSON.stringify(t)) + ";if(byRef)return byRef;"
+    + "var C=" + JSON.stringify(cands) + ";"
+    + "for(var i=0;i<C.length;i++){var n=null;try{n=" + findDescExpr("document", "C[i]") + ";}catch(e){n=null;}"
+    + "if(n)return n;}"
+    + "return null;})()";
 }
 
 class CdpInputMethods {
@@ -1268,8 +1291,12 @@ class CdpInputMethods {
     // DOM.setFileInputFiles 会直接在目标 input 上写入文件并触发 change（等价于
     // 用户在系统选择器选中）；若再对它 click 会重新唤起系统文件框并清空 files，
     // 导致刚写入的状态被覆盖。由调用方负责先让上传组件就绪。
+    const targetExpr = uploadTargetElExpr(aiId);
     const idRes = await dbg.sendCommand('Runtime.evaluate', {
-      expression: `(function(){var el=${findRefExpr(JSON.stringify(aiId))};return el&&el.__proto__&&el.matches?el.matches('input[type=file],input')?el:null:null;})()`,
+      // 只接受真正的 input[type=file]：此前 matches('input[type=file],input')
+      // 把文本框也塞给 DOM.setFileInputFiles，CDP 报 "Node is not a file input
+      // element"，回执却成了"可能已收到 change"的 selection_unknown（误导）。
+      expression: `(function(){var el=${targetExpr};return el&&el.tagName==='INPUT'&&el.type==='file'?el:null;})()`,
       returnByValue: false,
     });
     const objId = idRes && idRes.result && idRes.result.objectId;
@@ -1295,7 +1322,8 @@ class CdpInputMethods {
     let ver;
     try {
       ver = await dbg.sendCommand('Runtime.evaluate', {
-        expression: `(function(){var f=${findRefExpr(JSON.stringify(aiId))}.files;return f&&f.length>0?{name:f[0].name,size:f[0].size}:null;})()`,
+        // 读回用同一解析口径（ref 或 CSS 选择器都能读回）
+        expression: `(function(){var el=${targetExpr};var f=el&&el.files;return f&&f.length>0?{name:f[0].name,size:f[0].size}:null;})()`,
         returnByValue: true,
       });
     } catch (e) {
@@ -1351,7 +1379,10 @@ class CdpInputMethods {
     let owning = await this._owningFrameFor(view, aiId, tabId);
     let inTop = false;
     if (!owning) {
-      const probe = `(function(){var C=${JSON.stringify(cands)};for(var i=0;i<C.length;i++){try{if(document.querySelector(C[i]))return true;}catch(e){}}return false;})()`;
+      // 预检必须与实际定位同口径：ref（data-ai-id/原生 id）或 CSS 选择器，且都要
+      // 穿透 shadow root。此前只 document.querySelector(选择器)，于是用树 ref
+      // 当 target 的上传（最常见的 agent 用法）永远报 "no element matches"。
+      const probe = `!!(${uploadTargetElExpr(target)})`;
       for (const frame of (view.webContents.mainFrame.framesInSubtree || [])) {
         if (frame === view.webContents.mainFrame) continue;
         try { if (await frame.executeJavaScript(probe)) { owning = frame; break; } }
@@ -1386,10 +1417,8 @@ class CdpInputMethods {
     // 内联 base64 直接走 frame.executeJavaScript —— 不受 WS 侧 evaluate 的
     // 5000 字符守卫约束（那个守卫只拦 ui.evaluate 的 js 参数）。
     const b64 = buf.toString('base64');
-    const refSel = JSON.stringify('[data-ai-id="' + target + '"]');
     const js = `(function(){
 var C=${JSON.stringify(cands)};
-var REF=${refSel};
 var b64=${JSON.stringify(b64)};
 var name=${JSON.stringify(name)};
 var mime=${JSON.stringify(mime)};
@@ -1399,9 +1428,9 @@ function q(sel,root){try{return (root||document).querySelector(sel);}catch(e){re
 // 按 ref 找必须穿透 shadow：上传控件装在 Web Component 里时，顶层 querySelector
 // 拿不到，报出来是 "no-el" —— 看起来像没有上传入口，实际是查询路径够不着。
 var host=null,hostSel=null;
-var byRef=${findRefExpr('REF')};
-if(byRef){host=byRef;hostSel=REF;}
-for(var i=0;i<C.length&&!host;i++){var el=q(C[i]);if(el){host=el;hostSel=C[i];break;}}
+var byRef=${findRefExpr(JSON.stringify(target))};
+if(byRef){host=byRef;hostSel='[data-ai-id]';}
+for(var i=0;i<C.length&&!host;i++){var el=null;try{el=${findDescExpr('document','C[i]')};}catch(e){el=null;}if(el){host=el;hostSel=C[i];break;}}
 if(!host) return {ok:false,err:'no-el'};
 // <label for=...> 的点击会由浏览器直接激活目标 input、绕过 JS 层拦截 → 系统文件框
 // 会真的弹出来。所以遇到 label 先顺着 control 拿 input，拿不到就不点它。
@@ -1513,10 +1542,11 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     if (!res.ok) {
       const err = res.err || 'upload-failed';
       if (err === 'no-file-input') {
+        const hostLabel = (res && res.host_sel && res.host_sel !== '[data-ai-id]') ? res.host_sel : target;
         return {
           success: false,
           method: 'frame-file-inject',
-          error: 'found ' + JSON.stringify((res && res.host_sel) || target)
+          error: 'found ' + JSON.stringify(hostLabel)
             + ' but no <input type=file> appeared after clicking it'
             + ' (clicked: ' + JSON.stringify((res && res.clicked) || []) + ')'
             + ' — pass the element that OPENS the file picker (e.g. the "upload local file" menu item) as target',
@@ -1536,7 +1566,7 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
       //   direct = input 本来就在；click = 点了锚点才创建；
       //   click-descendant = 锚点里再往下探了一层才点出 input。
       resolved_by: res.via || 'direct',
-      host_sel: res.host_sel === refSel ? '[data-ai-id]' : (res.host_sel || null),
+      host_sel: res.host_sel || null,
     };
   }
 

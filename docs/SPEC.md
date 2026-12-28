@@ -124,11 +124,15 @@ agent ──WS JSON-RPC┘        │                        └── preload (
 `tabindex` 的布局外壳不算文本所有者 —— 不允许出现"祖先宣布拥有这段文字、
 自己却不产出节点"的空洞（DSM 容器终端的整块文本曾因此凭空消失）。
 
-**可聚焦文本表面**（字符网格终端）：`div[tabindex>=0]`、非可编辑、非可点、有可见
-文字、后代只有文字/排版标签且没有任何显式语义信号 → 聚合为**一个** `role:"text"`
-节点，不再下钻逐字符 span：`label` 是前 60 字预览（带 `…`），`value` 是整块可见
-文字（≤200 码点，超长走 `value_truncated/value_full_length/value_fetch_ref`，
-读全文用 `ui.act {action:"get_value"}` 分页），`actions:["focus"]`（来自 tabindex）。
+**可聚焦文本表面**（字符网格终端）：`div[tabindex>=0]`、非可编辑、非可点、DOM 中
+有文字内容（含仅 NBSP 填充的空白字符网格——终端刚连上/清屏后不能隐身；真正空的
+`div[tabindex=0]` 仍不产出）、后代只有文字/排版标签且没有任何显式语义信号 →
+聚合为**一个** `role:"text"` 节点，不再下钻逐字符 span：单行 `label` 为前 60 字预览，
+多行（终端/日志缓冲区）取**末尾非空行**（最新输出，≤60，截断留痕 `…`）；`value` 是
+整块可见文字的前缀（≤200 码点，超长走
+`value_truncated/value_full_length/value_fetch_ref`，读全文用
+`ui.act {action:"get_value"}` 分页；空白缓冲区不挂 value），
+`actions:["focus"]`（来自 tabindex）。
 不可聚焦的普通文本容器仍按旧契约把叶子作为独立 `role:"text"` 节点（`actions:[]`）。
 
 **`actions` 是自述契约，不是装饰**：树里广告的每个动作都必须在执行器里真有对应
@@ -165,20 +169,26 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 | action | 实现 |
 |---|---|
 | `click` / `hover` / `drag` / `press` / `wheel` | **CDP 受信输入**（`Input.*`），必要时先解析元素中心点 |
-| `press` 的字符语义 | 可打印字符（ASCII 0x20–0x7E，含 Shift 的大小写/符号/空格）在激活语义下走**带 `text` 的 keyDown** → 浏览器派发 keypress 并落字符（input/textarea/contenteditable 插入文字；focusable 的终端式文本表面收到 keypress）；带 Ctrl/Alt/Meta 的组合键是命令，保持无 `text` 的 rawKeyDown；Tab/Delete/方向键等无字符键也不带 `text`；Enter 补 `'\r'` 触发默认动作 |
+| `press` 的字符语义 | 具名按键大小写不敏感（`space`/`Space`、`enter`/`Enter`、`esc`/`Escape` 等价）；可打印字符（ASCII 0x20–0x7E，含 Shift 的大小写/符号/空格）在激活语义下走**带 `text` 的 keyDown** → 浏览器派发 keypress 并落字符（input/textarea/contenteditable 插入文字；focusable 的终端式文本表面收到 keypress）；带 Ctrl/Alt/Meta 的组合键是命令，保持无 `text` 的 rawKeyDown；Tab/Delete/方向键等无字符键也不带 `text`；Enter 补 `'\r'` 触发默认动作 |
 | `type` / `clear` | CDP 输入（全选走页内程序化选区，**不发受信 Cmd+A** —— 那会弹出 macOS 原生 About 面板）。`type` 只对 input/textarea/contenteditable 有效：落在不可编辑目标（如 `role:"text"` 的终端表面）时明确拒绝（`success:false`、`error: "... not editable ..."` + `hint` 指向 `action:"press"` + `params:{keys:[...]}`），不谎报成功 |
 | `setContent` | 整篇替换（与 `type` 的追加语义区分） |
 | `scroll_to` / `focus` / `get_value` | 页内执行 |
 | `upload` | 帧内注入 `File`（`DOM.setFileInputFiles` 只够得着顶层文档的 input，跨进程 iframe 进不去；见下） |
 
-**upload 的 target**：可以是 ref，也可以是**CSS 选择器**（含带空格的组合选择器，
-`.container-coverimage-box .el-upload__input`）。上传控件常常既没有语义节点、
-也没有原生 id（B站「本地上传」是纯 `div` 菜单项，AX 树里根本没有），只能靠选择器。
+**upload 的 target**：可以是 ref（`data-ai-id` / 原生 id），也可以是**CSS 选择器**
+（含带空格的组合选择器，`.container-coverimage-box .el-upload__input`）。三种解析
+口径（存在性预检、CDP 直写、帧内注入）统一走 `uploadTargetElExpr`：先按 ref
+（穿透 shadow root）找，再按选择器候选（由长到短，同样穿透 shadow root）找。
+顶层文档里 target 直接命中 `input[type=file]`（无论用 ref 还是选择器）时走
+`DOM.setFileInputFiles` 直写，不起 base64、不派发合成 change；非 file input
+（如文本框）不会被送进 CDP（旧行为会拿到误导性的 selection_unknown）。
+`findDescExpr` 也下钻锚点自己的 `shadowRoot`（shadow host 的 input 直接挂在自己
+影子树里时也能找到）。
 
 控件有**三种状态**，工具都处理：
 
 1. target 就是 `input[type=file]` —— 直接写；
-2. target 是容器，input 预挂在里面 —— 取容器里的第一个 file input；
+2. target 是容器，input 预挂在里面（含 shadow root）—— 取容器里的第一个 file input（顶层文档走 CDP 直写）；
 3. 容器里**一个 input 都没有**（组件在"已有文件"状态下把上传区整个卸载了，
    CSDN 的封面就是这样）—— 拿选择器的祖先当锚点，临时接管
    `HTMLInputElement.prototype.click` 把 input"点"出来再写。回执 `resolved_by`

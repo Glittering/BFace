@@ -798,3 +798,53 @@ vitest：test_semantic_extractor（新增 TS-001..006）、test_pm_cdp_input_mod
 真实 Chromium 事件链（keypress 已实测到达 focusable `div`）+ 语义树的真实输出。
 smoke（OF-1/OF-3/RE-1..3）与 app_model（AM-E9c..E20b）在本机 `b0a28a9` 基线
 worktree 上同样失败、条目完全相同，属既有环境/基线失败，与本次改动无关。
+
+
+---
+
+## 12. 第二轮 DSM 实测暴露的缺口（2026-12-28 已修）
+
+用同一套隔离 DSM 登录态在 `feiyue-1` 终端里重放 `ls /feiyue`，语义树方案全流程
+走通（33 次 RPC / 0.50MB），同时量到四个真问题；另用本地真实上传服务器（multipart
+接收 + sha256 比对）测了上传通道，量到三个定位口径分叉的问题。
+
+### 12.1 修复项与根因
+
+1. **`press` 具名键大小写敏感**：`NAMED_KEYS` 只有 `Space`/`Enter`/`Tab`…，
+   agent 自然写 `keys:["l","space","s"]` 会报 `unsupported key: space`，并把半个
+   命令留在终端（实测变成 `leapstatus`）。修法：`keySpec` 查表增加小写索引
+   `NAMED_KEYS_LOWER`，具名键大小写不敏感；单字母大小写语义（`a` vs `A`）不变。
+2. **空白终端在树里隐身**：DSM 终端刚连上时 27×81 个 `.terminal-word` 全是 NBSP，
+   `isTextSurface` 用 `renderedText().trim()` 判空 → 返回 false，整棵树没有终端节点。
+   修法：以**DOM 中是否有文字内容**（`renderedText(el).length > 0`，含 NBSP）为准；
+   真正空的 `div[tabindex=0]` 仍不产出；空白缓冲区不挂 value（不再输出 200 个 NBSP）。
+3. **终端树预览永远像"没更新"**：`label` 取前 60 字，而固定高度缓冲区的新输出永远
+   在底部（80×27 缓冲的 200 字前缀在 `ls` 跑完后一字不差，看起来像动作没生效）。
+   修法：多行文本表面的 `label` 改取**末尾非空行**（≤60，截断留痕 `…`）；`value`
+   契约（原值前缀 ≤200 + `value_fetch`）保持不变。
+4. **上传目标定位口径分叉（upload）**：
+   - `_uploadViaFrameJs` 的存在性预检只用 `document.querySelector(选择器)`，
+     不认树 ref（`data-ai-id`/原生 id）→ agent 用树 ref 点上传控件必报
+     `upload target not found`。修法：新增 `uploadTargetElExpr`（ref → 选择器候选，
+     均穿透 shadow root），预检/注入/CDP 直写共用同一表达式。
+   - `findDescExpr` 不检查 `root.shadowRoot` → 锚点自己是 shadow host 时永远
+     `no <input type=file> appeared`。修法：递归前先下钻 `r.shadowRoot`。
+   - `_uploadViaCdp` 只认 ref 且 `matches('input[type=file],input')` 把文本框也
+     送进 `DOM.setFileInputFiles`（CDP 报错被包成"可能已收到 change"的
+     `selection_unknown`）；CSS 选择器直指已挂载 input 仍走 base64 帧注入
+     （8MB：CDP 直写 91ms vs base64 注入 667ms）。修法：顶层文档直写接受 ref 或
+     CSS 选择器、只认真正的 `input[type=file]`，读回用同一解析口径；非 file 目标
+     返回 null 落到点击路径，给出明确 `no <input type=file> appeared`。
+
+### 12.2 验收证据
+
+- 单测新增：`test_pm_cdp_input_module`（`space`/`enter`/`tab`/`escape` 小写）；
+  `test_semantic_extractor` TS-007（空白字符网格仍产出 role=text、无 value）、
+  TS-008（空 tabindex 容器不产出）、TS-009（多行预览取尾部、value 仍是前缀）；
+  `test_page_manager` U-REF-1 / U-SHADOW-1 / U-CDP-1 / U-CDP-2。
+- 全量 vitest：167 files / 2871 passed / 2 skipped。
+- e2e：`AI_BROWSER_PORT=9333 node e2e/upload_ws.cjs` **23/23 PASS**（新增 U-19..23：
+  树 ref 点击式上传、shadow host 直写、文本框明确报错）；`interact_ws` **38/38 PASS**。
+- 真实上传服务器（`/tmp/upload_probe/server.cjs`，multipart + sha256）：表单直写、
+  树 ref 点击创建 input、shadow 三场景收到的文件 sha256 与源文件一致；选择器 8MB
+  上传 667ms → 109ms；树 ref 点击式上传从 `target not found` 变为成功并收到文件。

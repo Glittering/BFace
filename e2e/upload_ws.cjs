@@ -83,6 +83,34 @@ document.getElementById('rm').addEventListener('click',function(){
   document.getElementById('log').textContent='REMOVED-BY-MISTAKE';});
 </script></body></html>`;
 
+const PAGE_REF = `<!doctype html><html><head><meta charset="utf-8"><title>ref</title>
+<style>.refbox{width:260px;height:120px;border:2px dashed #999;display:flex;align-items:center;justify-content:center;cursor:pointer}</style></head><body>
+<div class="refbox"><span>点击上传</span></div>
+<div id="log">empty</div>
+<script>
+var rb=document.querySelector('.refbox');
+rb.addEventListener('click',function(){
+  if(rb.querySelector('input[type=file]'))return;
+  var i=document.createElement('input'); i.type='file'; i.className='the-input'; i.style.display='none';
+  i.addEventListener('change',function(){var f=i.files&&i.files[0];
+    document.getElementById('log').textContent='got '+(f?f.name+'/'+f.size:'null');});
+  rb.appendChild(i); i.click();
+});
+</script></body></html>`;
+
+const PAGE_SHADOW = `<!doctype html><html><head><meta charset="utf-8"><title>shadow</title></head><body>
+<div id="s_host"></div>
+<div id="log">empty</div>
+<script>
+var sr=document.getElementById('s_host').attachShadow({mode:'open'});
+sr.innerHTML='<input type="file" class="the-input" style="display:none"><button id="sbtn">shadow upload</button>';
+sr.querySelector('input').addEventListener('change',function(){var f=this.files&&this.files[0];
+  document.getElementById('log').textContent='got '+(f?f.name+'/'+f.size:'null');});
+</script></body></html>`;
+
+const PAGE_TEXT = `<!doctype html><html><head><meta charset="utf-8"><title>text</title></head><body>
+<input type="text" id="txt" value="hello"><div id="log">intact</div></body></html>`;
+
 const PAGE_OUTER = (childUrl) => `<!doctype html><html><head><meta charset="utf-8"><title>outer</title></head><body>
 <iframe id="f" src="${childUrl}" width="360" height="300"></iframe>
 <div id="fromframe">(no message)</div>
@@ -101,7 +129,10 @@ function startServer() {
           : p === "/child" ? PAGE_CHILD
             : p === "/trap" ? PAGE_TRAP
               : p === "/outer" ? PAGE_OUTER(`http://localhost:${port}/child`)
-                : "<!doctype html><title>404</title>404";
+                : p === "/ref" ? PAGE_REF
+                  : p === "/shadow" ? PAGE_SHADOW
+                    : p === "/text" ? PAGE_TEXT
+                      : "<!doctype html><title>404</title>404";
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(body);
     });
@@ -197,10 +228,11 @@ async function main() {
     logA === `got ${path.basename(FILE)}/${FILE_SIZE}/image/png`, logA);
 
   const rA2 = await act({ action: "upload", target: "#box .the-input", params: { file: FILE } }, tA);
-  check("U-06 input 已挂载后再传走直写：resolved_by=direct",
-    rA2.success === true && rA2.resolved_by === "direct", JSON.stringify({ ok: rA2.success, by: rA2.resolved_by }));
-  check("U-07 直写路径也如实给 host_sel（用户能看出命中的是哪段）",
-    rA2.host_sel === "#box .the-input", String(rA2.host_sel));
+  check("U-06 input 已挂载后，选择器直指 file input 走 CDP 直写（selection_method=cdp，不再 base64 帧注入）",
+    rA2.success === true && rA2.selection_method === "cdp", JSON.stringify({ ok: rA2.success, method: rA2.selection_method }));
+  check("U-07 CDP 直写回执仍如实标 file_selected / upload_stage（不因换路径而丢字段）",
+    rA2.file_selected === true && rA2.upload_stage === "input_selected" && rA2.upload_completion === "unverified",
+    JSON.stringify({ sel: rA2.file_selected, stage: rA2.upload_stage }));
 
   // ---- B. 跨站 iframe（OOPIF）+ 由容器内的按钮触发 ----------------------
   console.log("\n[B. 跨站 iframe（OOPIF）+ 点击容器内的按钮才挂载]");
@@ -256,6 +288,36 @@ async function main() {
   note("upload 的 target 允许 ref 或 CSS 选择器；选择器会按由长到短的祖先链回退。"
     + "锚点内只点「可见、且类名带 upload/file/replace 等正向词」的子元素，并排除 "
     + "remove/delete/cancel 一类 —— 封面区常驻的「删除封面」误点一次就是数据损失。");
+
+  // ---- F. 树 ref 当 target / shadow host / 非 file input -----------------
+  console.log("\n[F. 树 ref 定位、shadow DOM、非 file 目标]");
+  const tR = (await b.call("ui.new_tab", { url: HOST + "/ref" })).result?.tab;
+  await sleep(1200);
+  const refTree = (await b.call("ui.get_tree", { tab: tR })).result?.tree;
+  const flatNodes = (n, out = []) => { out.push(n); (n.children || []).forEach((c) => flatNodes(c, out)); return out; };
+  const clickNode = flatNodes(refTree).filter((n) => String(n.label || "").trim() === "点击上传" && /^e:/.test(n.id || "")).pop();
+  const rR = await act({ action: "upload", target: clickNode && clickNode.id, params: { file: FILE } }, tR);
+  check("U-19 用树 ref（非原生 id）作 upload target 能命中点击式上传控件（旧：upload target not found）",
+    !!clickNode && /^e:/.test(clickNode.id) && rR.success === true && rR.resolved_by === "click",
+    JSON.stringify({ ref: clickNode && clickNode.id, ok: rR.success, by: rR.resolved_by, err: String(rR.error || "").slice(0, 80) }));
+  check("U-20 ref 命中的组件真的收到文件",
+    (await logOf(tR)) === `got ${path.basename(FILE)}/${FILE_SIZE}`, await logOf(tR));
+
+  const tS = (await b.call("ui.new_tab", { url: HOST + "/shadow" })).result?.tab;
+  await sleep(1200);
+  const rS = await act({ action: "upload", target: "#s_host", params: { file: FILE } }, tS);
+  check("U-21 锚点自己的 shadowRoot 里的 input[type=file] 能找到并写文件（旧：no <input type=file> appeared）",
+    rS.success === true && rS.resolved_by === "direct", JSON.stringify({ ok: rS.success, method: rS.selection_method, by: rS.resolved_by, err: String(rS.error || "").slice(0, 80) }));
+  check("U-22 shadow 里的组件真的收到文件",
+    (await logOf(tS)) === `got ${path.basename(FILE)}/${FILE_SIZE}`, await logOf(tS));
+
+  const tT = (await b.call("ui.new_tab", { url: HOST + "/text" })).result?.tab;
+  await sleep(900);
+  const rT = await act({ action: "upload", target: "#txt", params: { file: FILE } }, tT);
+  check("U-23 目标是文本框：明确报 'no <input type=file> appeared'，不再谎称可能已收到 change",
+    rT.success === false && String(rT.error || "").indexOf("no <input type=file> appeared") >= 0
+      && rT.selection_outcome !== "unknown",
+    JSON.stringify({ ok: rT.success, sel: rT.selection_outcome, err: String(rT.error || "").slice(0, 90) }));
 
   console.log("\n==== upload PASS=" + PASS + " FAIL=" + FAIL + " ====");
   b.close();

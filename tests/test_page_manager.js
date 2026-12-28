@@ -8227,3 +8227,131 @@ describe('页面退后时归还原生临时 UI（PM-TRANSIENTS）', () => {
     expect(releases(c2), '临时揭开不是"页面退后"，不能借机收菜单').toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 上传通道：同一套定位口径（tree ref / CSS 选择器 / shadow DOM）+ CDP 直写边界
+// 2026-12-28 实测暴露的三个真问题（都在"查找口径分叉"，不是能力不够）：
+//   1. 点击式上传的预检只认 document.querySelector：agent 用树里的 ref
+//      （e:button-1 / data-ai-id）作 target 时直接报 "upload target not found"；
+//   2. findDescExpr 不下钻锚点自己的 shadowRoot：宿主 #host 的影子树里明明有
+//      input[type=file]，却报 "no <input type=file> appeared"；
+//   3. CSS 选择器直指已挂载的 input 仍走 base64 帧注入（8MB 667ms vs CDP 91ms），
+//      且把文本框交给 CDP 会得到误导性的 selection_unknown。
+// ---------------------------------------------------------------------------
+describe('upload target resolution — ref / CSS / shadow 同一口径', () => {
+  function setupDom(html) {
+    const dom = new JSDOM('<!doctype html><body>' + html + '</body>', { runScripts: 'outside-only' });
+    const w = dom.window;
+    w.DataTransfer = class {
+      constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; }
+    };
+    w.HTMLInputElement.prototype.click = function () {}; // 不让 jsdom 尝试真的选择文件
+    // jsdom 的 HTMLInputElement.files 只接受真 FileList；单测用普通数组承载即可
+    Object.defineProperty(w.HTMLInputElement.prototype, 'files', {
+      configurable: true,
+      get() { return this.__files || []; },
+      set(value) { this.__files = value; },
+    });
+    return w;
+  }
+
+  it('U-REF-1: 树 ref（data-ai-id，无原生 id）能作为点击式上传的锚点', async () => {
+    const tid = pm.newTab('https://upload-ref-target.example/');
+    const view = pm.tabs.get(tid);
+    view.webContents.mainFrame = { framesInSubtree: [] };
+    vi.spyOn(pm, '_owningFrameFor').mockResolvedValue(null);
+    const w = setupDom('<div data-ai-id="e:button-1" role="button">选择文件</div>');
+    const doc = w.document;
+    w.HTMLInputElement.prototype.click = function () { if (this.type === 'file') this.dispatchEvent(new w.Event('change', { bubbles: true })); };
+    let changes = 0;
+    doc.querySelector('[data-ai-id="e:button-1"]').addEventListener('click', () => {
+      const i = doc.createElement('input');
+      i.type = 'file';
+      i.style.display = 'none';
+      doc.body.appendChild(i);
+      i.addEventListener('change', () => { changes++; });
+      i.click();
+    });
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (js) => w.eval(js));
+
+    const result = await pm._uploadViaFrameJs(view, 'e:button-1', path.join(process.cwd(), 'package.json'), tid);
+
+    expect(result).toMatchObject({ success: true, method: 'frame-file-inject', resolved_by: 'click' });
+    expect(changes).toBe(1);
+    expect(doc.querySelector('input[type=file]').files[0].name).toBe('package.json');
+  });
+
+  it('U-SHADOW-1: 锚点自己的 shadowRoot 里的 input[type=file] 能找到并收到文件', async () => {
+    const tid = pm.newTab('https://upload-shadow-root.example/');
+    const view = pm.tabs.get(tid);
+    view.webContents.mainFrame = { framesInSubtree: [] };
+    vi.spyOn(pm, '_owningFrameFor').mockResolvedValue(null);
+    const w = setupDom('<div id="host"></div>');
+    const host = w.document.getElementById('host');
+    const sr = host.attachShadow({ mode: 'open' });
+    sr.innerHTML = '<input type="file" style="display:none"><button>shadow upload</button>';
+    const inp = sr.querySelector('input');
+    let changes = 0;
+    inp.addEventListener('change', () => { changes++; });
+    vi.spyOn(pm, 'evaluate').mockImplementation(async (js) => w.eval(js));
+
+    const result = await pm._uploadViaFrameJs(view, '#host', path.join(process.cwd(), 'package.json'), tid);
+
+    expect(result).toMatchObject({ success: true, method: 'frame-file-inject', resolved_by: 'direct' });
+    expect(changes).toBe(1);
+    expect(inp.files[0].name).toBe('package.json');
+  });
+
+  it('U-CDP-1: CSS 选择器直指 input[type=file] 走 CDP 直写（不再 base64 注入）', async () => {
+    const tid = pm.newTab('https://upload-cdp-selector.example/');
+    const view = pm.tabs.get(tid);
+    const dom = new JSDOM('<!doctype html><body><input type="file" id="file"></body>', { runScripts: 'outside-only' });
+    const w = dom.window;
+    const input = w.document.getElementById('file');
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      get() { return this.__files || []; },
+      set(v) { this.__files = v; },
+    });
+    const calls = [];
+    const send = vi.fn(async (method, params) => {
+      calls.push(method);
+      if (method === 'Runtime.evaluate') {
+        const r = w.eval(params.expression);
+        return params.returnByValue ? { result: { value: r } } : { result: r ? { objectId: 'file-input-object' } : {} };
+      }
+      if (method === 'DOM.setFileInputFiles') { input.files = [{ name: 'report.csv', size: 42 }]; return {}; }
+      throw new Error('unexpected CDP method: ' + method);
+    });
+    view.webContents.debugger.isAttached = vi.fn(() => true);
+    view.webContents.debugger.sendCommand = send;
+
+    const result = await pm._uploadViaCdp(view, '#file', '/tmp/report.csv', tid);
+
+    expect(result).toMatchObject({ success: true, uploaded: 'report.csv', size: 42 });
+    expect(calls).toEqual(['Runtime.evaluate', 'DOM.setFileInputFiles', 'Runtime.evaluate']);
+  });
+
+  it('U-CDP-2: 非 file input（文本框）不调用 DOM.setFileInputFiles，返回 null 交给点击路径', async () => {
+    const tid = pm.newTab('https://upload-cdp-textbox.example/');
+    const view = pm.tabs.get(tid);
+    const dom = new JSDOM('<!doctype html><body><input type="text" id="t" value="hello"></body>', { runScripts: 'outside-only' });
+    const w = dom.window;
+    const calls = [];
+    const send = vi.fn(async (method, params) => {
+      calls.push(method);
+      if (method === 'Runtime.evaluate') {
+        const r = w.eval(params.expression);
+        return params.returnByValue ? { result: { value: r } } : { result: r ? { objectId: 'wrong-target' } : {} };
+      }
+      throw new Error('DOM.setFileInputFiles must not be called: ' + method);
+    });
+    view.webContents.debugger.isAttached = vi.fn(() => true);
+    view.webContents.debugger.sendCommand = send;
+
+    const result = await pm._uploadViaCdp(view, '#t', '/tmp/report.csv', tid);
+
+    expect(result).toBeNull();
+    expect(calls).toEqual(['Runtime.evaluate']);
+  });
+});

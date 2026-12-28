@@ -651,7 +651,12 @@ function extractTree() {
     var ti = el.getAttribute("tabindex");
     if (ti === null || ti === undefined || !(Number(ti) >= 0)) return false;
     if (isHumanClickable(el)) return false;
-    if (!renderedText(el).trim()) return false;
+    // 空白字符网格（终端刚连上 / 清屏后只有 NBSP 填充）也是一个可聚焦文本缓冲区：
+    // 只要 DOM 里真的有文字节点（含 NBSP），就不能因 trim() 为空而隐身 ——
+    // 2026-12-28 DSM 实测：空白终端在树里完全没有节点，敲出第一个字才出现。
+    // 真正空白的 div[tabindex=0]（无文字节点）仍不产出，避免噪声。
+    var surfaceRaw = renderedText(el);
+    if (!surfaceRaw || !surfaceRaw.length) return false;
     var all;
     try { all = el.querySelectorAll("*"); } catch (e) { return false; }
     for (var i = 0; i < all.length; i++) {
@@ -815,6 +820,23 @@ function extractTree() {
   // 这类节点在真实站点上极其常见（每个图标按钮都挂 aria-label），
   // 所以这不是零点几个百分比的噪声，而是系统性虚高。
   // 节点上只在"不是渲染文字"时才写 label_kind，正常节点不加字段（省 token）。
+  // 文本表面的树 label 预览：优先末尾的非空行（最新输出），总长 ≤ 60，
+  // 截断留痕（前缀 …）。单行文本或短文本返回原文（保持旧行为）。
+  function surfaceTailPreview(raw) {
+    var text = String(raw || "");
+    if (text.indexOf("\n") < 0) return "";
+    var lines = text.split(/\r?\n/);
+    var nonEmpty = [];
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i].replace(/\u00a0/g, " ").replace(/\s+$/g, "").replace(/^\s+/g, "");
+      if (ln) nonEmpty.push(ln);
+    }
+    if (!nonEmpty.length) return "";
+    var joined = nonEmpty.join("\n");
+    if (joined.length <= 60) return joined;
+    return "\u2026" + joined.slice(-59);
+  }
+
   function extractLabel(el, meta) {
     var setKind = function (kind, value) {
       if (meta) meta.kind = kind;
@@ -1126,6 +1148,13 @@ function extractTree() {
     var labelMeta = {};
     var label = extractLabel(el, labelMeta);
     var role = inferRole(el);
+    // 多行文本表面（终端/日志缓冲区）的树预览取末尾非空行：缓冲区是固定高度、
+    // 新输出永远在底部，前缀预览只会显示最早的行、看起来像"树没更新"（DSM 实测）。
+    // value 仍是原值前缀（value_contract 不变），全文/中段走 get_value。
+    if (role === "text" && labelMeta.kind === "text") {
+      var tailPreview = surfaceTailPreview(renderedText(el));
+      if (tailPreview) label = tailPreview;
+    }
     var actions = extractActions(el, role);
     var bounds = extractBounds(el);
     var attributes = extractAttributes(el);
@@ -1244,7 +1273,9 @@ function extractTree() {
     } else if (isTextSurface(el)) {
       // 可聚焦文本表面：value 是整块可见文字，与 label 同源（innerText 优先，
       // jsdom 等没有 innerText 的环境走 fallback）。截断时读全文走 get_value。
-      attachNodeValue(node, renderedText(el), aiId);
+      // 只有 NBSP 填充的空白缓冲区不挂 value（否则把 200 个 NBSP 当内容）。
+      var surfaceValue = renderedText(el);
+      if (surfaceValue && surfaceValue.trim()) attachNodeValue(node, surfaceValue, aiId);
     }
     if (Object.keys(attributes).length) node.attributes = attributes;
     if (editorType) node.editor_type = editorType;

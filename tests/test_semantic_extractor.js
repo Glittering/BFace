@@ -1029,4 +1029,63 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
       host.remove();
     }
   });
+
+  it('TS-007: 只有 NBSP 填充的空白字符网格仍产出 role=text 节点（不因 trim 为空而隐身）', () => {
+    const host = document.createElement('div');
+    let rows = '';
+    for (let r = 0; r < 3; r++) rows += '<div>' + '<span>&nbsp;</span>'.repeat(8) + '</div>';
+    host.innerHTML = '<div id="blank-term" tabindex="0">' + rows + '</div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const term = findById(tree, 'blank-term');
+      expect(term).toBeTruthy();
+      expect(term.role).toBe('text');
+      expect(term.actions).toEqual(['focus']);
+      // 空白缓冲区不该把 200 个 NBSP 塞进 value
+      expect(term.value).toBeUndefined();
+      expect(term.children).toBeUndefined();
+    } finally { host.remove(); }
+  });
+
+  it('TS-008: 没有任何文字内容的空 tabindex 容器不制造文本表面节点', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div id="empty-focus" tabindex="0"></div><div id="empty-kids" tabindex="0"><span></span><span></span></div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const flat = flattenTree(tree);
+      expect(flat.some((n) => n.id === 'empty-focus' || n.id === 'empty-kids')).toBe(false);
+    } finally { host.remove(); }
+  });
+
+  it('TS-009: 多行缓冲区树预览取末尾非空行（最新输出），value 仍保持前缀契约', () => {
+    const host = document.createElement('div');
+    const pad = (s) => s + '\u00a0'.repeat(Math.max(0, 40 - s.length));
+    const lines = [
+      pad('old: first command'),
+      pad('bash: old: command not found'),
+      '\u00a0'.repeat(40),
+      '\u00a0'.repeat(40),
+      pad('root@box:/# ls /feiyue'),
+      pad('README.md  leap  wireproxy.log'),
+      pad('root@box:/# '),
+    ];
+    host.innerHTML = '<div id="tall-term" tabindex="0">' + lines.map((l) => '<span>' + l + '</span>').join('\n') + '</div>';
+    document.body.appendChild(host);
+    try {
+      const tree = extractTree();
+      const term = findById(tree, 'tall-term');
+      expect(term).toBeTruthy();
+      expect(term.role).toBe('text');
+      // 预览来自缓冲区尾部：能看到最新命令与输出
+      expect(term.label).toContain('ls /feiyue');
+      expect(term.label).toContain('README.md');
+      expect(term.label.length).toBeLessThanOrEqual(60);
+      // value 契约不变：仍是原值前缀 + 截断留痕
+      expect(term.value.startsWith('old: first command')).toBe(true);
+      expect(term.value_truncated).toBe(true);
+      expect(term.value_fetch_ref).toEqual({ action: 'get_value', target: 'tall-term' });
+    } finally { host.remove(); }
+  });
 });
