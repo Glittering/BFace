@@ -124,6 +124,16 @@ function waitForNpmVersion(pkgName, version, maxMs = 300000) {
   }
 }
 
+// 验收使用固定端口时，一旦被用户的 ssh/其他进程占用，整个发布会在最后一步
+// 误报「产物验收失败」。macOS 上用 lsof 从 9233 起找空闲 loopback 端口。
+function findFreeLoopbackPort(start = 9233) {
+  for (let port = start; port < start + 80; port++) {
+    const r = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
+    if (r.status !== 0) return port;
+  }
+  return start;
+}
+
 // ---- 0. 前置检查 ----------------------------------------------------------
 step('前置检查');
 const branch = gitOut('rev-parse', '--abbrev-ref', 'HEAD');
@@ -523,6 +533,9 @@ if (!releaseAssets.length) {
         '--data-binary', q(`@${file}`),
         '-o', q('/dev/null'),
         '--progress-bar',
+        // 上行静默卡死时不要让整条流水线无限等；60s 低于 1KB/s 就失败。
+        '--speed-limit', '1024', '--speed-time', '60',
+        '--retry', '2', '--retry-delay', '5',
         `2>${q(progPath)}`,
         '&',
       ].join(' '));
@@ -786,7 +799,9 @@ step('验收已安装的 App（在打包产物上跑，不是 dev 树）');
 if (args.includes('--no-install')) {
   warn('--no-install：跳过产物验收');
 } else if (process.platform === 'darwin') {
-  const vEnv = { ...process.env, AI_BROWSER_PORT: '9233' };
+  const verifyPort = process.env.AI_BROWSER_VERIFY_PORT || String(findFreeLoopbackPort(9233));
+  console.log(`    验收端口：${verifyPort}`);
+  const vEnv = { ...process.env, AI_BROWSER_PORT: verifyPort };
   delete vEnv.ELECTRON_RUN_AS_NODE;
   delete vEnv.NODE_OPTIONS;
   const vr = spawnSync(process.execPath, ['e2e/shipped_ws.cjs'], {
