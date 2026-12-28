@@ -72,20 +72,22 @@ function hitTestExpr(idJs, xJs, yJs) {
 // Structured explanation of the same browser-native hit test. This does not
 // reconstruct CSS stacking or compositor layers: it reports the actual node
 // that Chromium's elementFromPoint/ShadowRoot.elementFromPoint selected.
+const INFO_FN_JS = 'var info=function(n){if(!n)return null;' +
+  'var ai=null,c=n,g=0;' +
+  'while(c&&g++<128){try{var v=c.getAttribute&&c.getAttribute("data-ai-id");if(v){ai=String(v).slice(0,100);break;}}catch(e){}' +
+    'c=c.parentNode||c.host||null;}' +
+  'var attr=function(k,max){try{var v=n.getAttribute&&n.getAttribute(k);return v?String(v).slice(0,max):null;}catch(e){return null;}};' +
+  'var cls="";try{cls=n.className; if(cls&&typeof cls==="object"&&typeof cls.baseVal==="string")cls=cls.baseVal;}catch(e){cls="";}' +
+  'return {data_ai_id:ai,tag:String(n.tagName||"").slice(0,24),dom_id:attr("id",100),' +
+    'role:attr("role",64),aria_label:attr("aria-label",120),title:attr("title",120),' +
+    'class_name:String(cls||"").slice(0,120)};' +
+  '};';
+
 function hitTestResultExpr(targetExpr, xJs, yJs) {
   return '(function(x,y){' +
     'var point={x:x,y:y};' +
     'var target=' + targetExpr + ';' +
-    'var info=function(n){if(!n)return null;' +
-      'var ai=null,c=n,g=0;' +
-      'while(c&&g++<128){try{var v=c.getAttribute&&c.getAttribute("data-ai-id");if(v){ai=String(v).slice(0,100);break;}}catch(e){}' +
-        'c=c.parentNode||c.host||null;}' +
-      'var attr=function(k,max){try{var v=n.getAttribute&&n.getAttribute(k);return v?String(v).slice(0,max):null;}catch(e){return null;}};' +
-      'var cls="";try{cls=n.className; if(cls&&typeof cls==="object"&&typeof cls.baseVal==="string")cls=cls.baseVal;}catch(e){cls="";}' +
-      'return {data_ai_id:ai,tag:String(n.tagName||"").slice(0,24),dom_id:attr("id",100),' +
-        'role:attr("role",64),aria_label:attr("aria-label",120),title:attr("title",120),' +
-        'class_name:String(cls||"").slice(0,120)};' +
-    '};' +
+    INFO_FN_JS +
     'if(!target)return {status:"target_missing",point:point,target:null,hit:null};' +
     'if(!Number.isFinite(x)||!Number.isFinite(y))return {status:"unknown",point:point,target:info(target),hit:null};' +
     'var hit=' + deepHitExpr('x', 'y') + ';' +
@@ -93,6 +95,19 @@ function hitTestResultExpr(targetExpr, xJs, yJs) {
     'var reachable=' + shadowAncestorOfExpr('target', 'hit') + ';' +
     'var hitInfo=info(hit);' +
     'return {status:reachable?"reachable":"occluded",point:point,target:info(target),hit:hitInfo,blocker:reachable?null:hitInfo};' +
+  '})(Number(' + xJs + '),Number(' + yJs + '))';
+}
+
+// 纯坐标命中的结构化结果（没有 target 的 click.at）：只要坐标点有元素可命中
+// 就是 reachable，hit 字段报告实际命中的元素；越界/无元素由调用方按 unknown 处理。
+function hitPointResultExpr(xJs, yJs) {
+  return '(function(x,y){' +
+    'var point={x:x,y:y};' +
+    INFO_FN_JS +
+    'if(!Number.isFinite(x)||!Number.isFinite(y))return {status:"unknown",point:point,target:null,hit:null,blocker:null};' +
+    'var hit=' + deepHitExpr('x', 'y') + ';' +
+    'if(!hit)return {status:"unknown",point:point,target:null,hit:null,blocker:null};' +
+    'return {status:"reachable",point:point,target:null,hit:info(hit),blocker:null};' +
   '})(Number(' + xJs + '),Number(' + yJs + '))';
 }
 
@@ -108,4 +123,4 @@ function hitInfoExpr(xJs, yJs) {
     'return {el:(e.tagName||"")+" "+(typeof e.className==="string"?e.className:"").slice(0,60),id:id};})()';
 }
 
-module.exports = { deepHitExpr, hitTestExpr, hitTestElementExpr, hitTestResultExpr, hitInfoExpr, shadowAncestorOfExpr, MAX_DEPTH };
+module.exports = { deepHitExpr, hitTestExpr, hitTestElementExpr, hitTestResultExpr, hitPointResultExpr, hitInfoExpr, shadowAncestorOfExpr, MAX_DEPTH };

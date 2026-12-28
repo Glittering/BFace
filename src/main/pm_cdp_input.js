@@ -18,7 +18,7 @@ const findRefExpr = findRefUtil.findRefExpr;
 const findDescExpr = findRefUtil.findDescExpr;
 const deepActiveExpr = deepActiveUtil.deepActiveExpr;
 const keyDispatchPlan = keyDispatchUtil.keyDispatchPlan;
-const { hitTestResultExpr, hitInfoExpr, deepHitExpr } = hitPointUtil;
+const { hitTestResultExpr, hitPointResultExpr, hitInfoExpr, deepHitExpr } = hitPointUtil;
 
 // 具名按键 → CDP Input.dispatchKeyEvent 参数。agent 用自然名字（'Delete'、
 // 'Escape'、'ArrowRight'、'a'）而不是让人去查 Windows 虚拟键码。
@@ -370,6 +370,7 @@ class CdpInputMethods {
     if (!isCurrentView()) return unavailable('view identity changed during frame lookup');
 
     const inFrame = !!owning;
+    const pointOnly = !!explicitPoint && !aiId && !targetExpr;
     if (explicitPoint && inFrame) {
       return unavailable('explicit click.at uses root viewport CSS pixels; child/OOPIF targets require their own frame-coordinate resolver');
     }
@@ -430,10 +431,12 @@ class CdpInputMethods {
     } catch (e) {}
 
     let hitProbeJs = null;
+    let hitTest = null;
     if (isClick) {
-      let hitTest;
       try {
-        hitProbeJs = hitTestResultExpr(resolveTarget, String(center.x), String(center.y));
+        hitProbeJs = pointOnly
+          ? hitPointResultExpr(String(center.x), String(center.y))
+          : hitTestResultExpr(resolveTarget, String(center.x), String(center.y));
         hitTest = inFrame
           ? await owning.executeJavaScript(hitProbeJs)
           : await this.evaluate(hitProbeJs, tid);
@@ -498,7 +501,7 @@ class CdpInputMethods {
     }
 
     return isClick
-      ? { status: 'dispatched', clicked_via: 'cdp-click' }
+      ? { status: 'dispatched', clicked_via: 'cdp-click', ...(hitTest ? { hit_test: hitTest } : {}) }
       : 'cdp-hover';
   }
 
@@ -1020,6 +1023,32 @@ class CdpInputMethods {
     const btnParam = String(params.button || 'left').toLowerCase();
     const btn = btnParam === 'middle' ? 'middle' : btnParam === 'right' ? 'right' : 'left';
     const downButtons = btn === 'middle' ? 4 : btn === 'right' ? 2 : 1;
+
+    // 同点拖拽在语义上就是一次点击（视觉/坐标 agents 常用 drag(from==to) 兜底）。
+    // 直接走受信点击路径：3 个输入事件，而不是 14 步约 1 秒的空转拖拽。
+    if (btn === 'left' && !mod && from.x === to.x && from.y === to.y) {
+      const clickRes = await this._cdpPointerTarget(view, 'click', aiId || '', tabId, null, { x: from.x, y: from.y });
+      if (clickRes && clickRes.status === 'dispatched') {
+        return {
+          success: true,
+          clicked_via: clickRes.clicked_via || 'cdp-click',
+          click_semantics: true,
+          button: btn,
+          target: aiId || null,
+          drag_from: from,
+          drag_to: to,
+          steps: 1,
+          ...(clickRes.hit_test ? { hit_test: clickRes.hit_test } : {}),
+        };
+      }
+      return {
+        success: false,
+        click_semantics: true,
+        error: 'drag: click-equivalent failed: ' + ((clickRes && clickRes.reason) || 'no dispatch'),
+        ...(clickRes && clickRes.hit_test ? { hit_test: clickRes.hit_test } : {}),
+      };
+    }
+
     const steps = Math.min(60, Math.max(2, Number(params.steps) || 14));
     const total = Math.min(5000, Math.max(60, Number(params.duration_ms) || 420));
     const per = Math.max(4, Math.round(total / steps));

@@ -878,3 +878,26 @@ worktree 上同样失败、条目完全相同，属既有环境/基线失败，�
    但依赖可见且解锁的桌面、AX 对终端这种字符网格会退化成数千个单字符节点，
    读结果实际靠截图；且多客户端终端会话会互相踢掉，需要清理。对后台/服务器
    类自动化，MCP 语义树更稳；CU 的价值在于跨应用与已有桌面会话。
+
+
+---
+
+## 14. Round 3 可操作性优化记录（计划：`.planning/2026-12-28-operability-round3/PLAN.md`）
+
+### S1 坐标点击一等路径（`click.at` 无 target + 同点 drag 短路）
+
+- **根因**：执行器 `_cdpPointerTarget` 已支持 `explicitPoint`，但 `page_manager._executeActionInner`
+  的 `targetOptional` 不含 click → 无 target 在到达执行器前就报 `No target`；`act_params.ACTION_KEYS`
+  缺 `at` → 顶层 `at` 被静默丢弃；`hitTestResultExpr` 把空 target 判为 `target_missing`；
+  视觉臂只能用 `drag(from==to)` 同点拖拽，默认 14 步约 1.0s/次。
+- **实现**：`src/shared/hit_point.cjs` 新增 `hitPointResultExpr`（纯坐标命中，回传 `hit.data_ai_id` 等）；
+  `src/main/pm_cdp_input.js` 无目标显式点走 point-only 命中探测并在成功回执带 `hit_test`；
+  `_cdpDrag` 同点左键无修饰键短路调用 `_cdpPointerTarget(click, explicitPoint)`，返回
+  `click_semantics:true, steps:1`；`src/main/page_manager.js` 放行「无 target + 有 at」的 click、
+  跳过 AX/DOM 准备、成功回执带 `hit_test`；`src/shared/act_params.cjs` 提升 `at`；
+  `src/main/mcp_args.js` / `src/main/mcp_tools.js` schema 说明 target 可选。
+- **测试**：`test_act_params` AP-8；`test_page_manager` CT-AT-1..5；`test_pm_cdp_input_module`
+  C-AT-1 / C-DRAG-SAME-1；`e2e/interact_ws.cjs` C-AT-01 / C-DRAG-SAME-01（真实 Electron：无 target
+  坐标点击触发页面 click 且回执 hit_test 指向 `atbtn`；同点 drag 触发 click 且 steps=1）。
+- **验收**：`npx vitest run` 167 files / 2879 passed / 2 skipped；`interact_ws` 40/40；
+  `upload_ws` 23/23；既有 OOPIF 点击精确断言同步为含 `hit_test` 的 `toMatchObject`（additive 字段）。

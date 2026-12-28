@@ -4747,7 +4747,8 @@ class PageManager {
     // 平移画布、框选这类操作的表达，而空白画布上根本没有可寻址的元素。
     // wheel 也不要求目标：不指定就落在视口中心（缩放画布正是这样用的）。
     const hasExplicitDragFrom = action === 'drag' && params.from && Number.isFinite(Number(params.from.x));
-    const targetOptional = action === 'press' || action === 'wheel' || hasExplicitDragFrom;
+    const hasAtPoint = action === 'click' && params.at !== undefined && params.at !== null;
+    const targetOptional = action === 'press' || action === 'wheel' || hasExplicitDragFrom || hasAtPoint;
     if (!target && !targetOptional) return { success: false, error: 'No target' };
     target = target || '';
 
@@ -4795,7 +4796,9 @@ class PageManager {
         };
       }
 
-      if (fpMode !== 'fast') {
+      // 纯坐标点击（无 target + click.at）不需要 AX/DOM 目标准备；直接走受信指针。
+      const pointOnlyClick = !target && hasAtPoint;
+      if (fpMode !== 'fast' && !pointOnlyClick) {
         try {
           await this._ensureAxHandles(view, tid);
         } catch (e) {
@@ -4812,7 +4815,7 @@ class PageManager {
       // uniquely matched anchor; the same trusted pointer path performs input.
       let targetExpr = null;
       let matchedUrl = null;
-      if (params.url) {
+      if (params.url && target) {
         let resolved;
         try {
           resolved = await this._resolveClickByUrl(view, target, params.url, tid);
@@ -4856,8 +4859,9 @@ class PageManager {
           success: true,
           clicked_via: dispatch.clicked_via || 'cdp-click',
           click_outcome: 'dispatched',
-          target,
+          target: target || null,
           ...(matchedUrl ? { matched: matchedUrl } : {}),
+          ...(dispatch.hit_test ? { hit_test: dispatch.hit_test } : {}),
           opened_tab: opened,
         };
       }

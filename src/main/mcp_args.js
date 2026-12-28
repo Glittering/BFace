@@ -45,7 +45,7 @@ export function actParams(args = {}) {
     keep_tab: pick(click.keep_tab, args.keep_tab),
     // 点完等新标签记录出现的时间（默认 150ms，0 = 不等）。见 page_manager._awaitOpenedTab。
     opened_tab_wait_ms: pick(click.opened_tab_wait_ms, args.opened_tab_wait_ms),
-    // click.at 是 viewport CSS 坐标，但必须仍提供 target 作为 hit-test 参照。
+    // click.at 是 viewport CSS 坐标；target 可选（不给时按坐标受信点击并回传 hit_test）。
     at: action === 'click' ? pick(click.at, args.at) : undefined,
     key: pick(press.key, args.key),
     keys: pick(press.keys, args.keys),

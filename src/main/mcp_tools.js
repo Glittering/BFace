@@ -65,7 +65,7 @@ export const MCP_TOOLS = [
             opened_tab_wait_ms: { type: 'integer', description: 'Wait ms for a site-opened tab.' },
             at: {
               type: 'object',
-              description: 'Viewport CSS point; must hit target Canvas; main frame only.',
+              description: 'Main-frame viewport CSS point. target is optional; without target, clicks the point directly and returns hit_test.',
               properties: { x: { type: 'number' }, y: { type: 'number' } }
             }
           }

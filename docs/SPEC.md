@@ -208,6 +208,13 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 命中判定只接受"命中即目标或其子孙"，不接受 `hit.contains(target)`（父元素当然包含
 子元素，等于放行失败情形）。拖拽回执要报出起点/落点上的实际元素与 id。
 
+**坐标点击是一等路径**：`ui.act {action:"click", at:{x,y}}` 的 `target` 可选——
+不给 target 时直接在主文档视口坐标走 CDP 受信点击（`mouseMoved→mousePressed→mouseReleased`，
+命中探测用 `hitPointResultExpr`），回执带 `hit_test` 报告实际命中的元素（`hit.data_ai_id`/tag/class 等）；
+给了 target 时仍先做目标命中校验，被遮挡照旧 `click_blocked`。越界/非有限坐标在派发前明确失败、
+零鼠标事件。`at` 顶层与 `params` 嵌套都接受（`ACTION_KEYS` 提升）；`drag {from==to}` 在左键无修饰键时
+短路为同一点击语义（回执 `click_semantics:true, steps:1`，只发 3 个输入事件），不再 14 步空转。
+
 **`ui.scroll` 只做 `window.scrollBy`**，对画布无效 —— 画布要用
 `ui.act{action:'wheel'}`（`ctrl+滚轮`=缩放，`Meta+0`=复位）。
 

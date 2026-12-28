@@ -1382,9 +1382,10 @@ describe('跨进程 iframe 的可信点击', () => {
     pm._framePointToRoot = vi.fn(async () => ({ x: 160, y: 110 }));
     pm._focusWindow = vi.fn();
 
-    await expect(pm._cdpPointerTarget(view, 'click', 'axf-1-13', tid)).resolves.toEqual({
+    await expect(pm._cdpPointerTarget(view, 'click', 'axf-1-13', tid)).resolves.toMatchObject({
       status: 'dispatched',
       clicked_via: 'cdp-click',
+      hit_test: { status: 'reachable', point: { x: 30, y: 40 } },
     });
     expect(sent.map((x) => x.method)).toEqual([
       'Input.dispatchMouseEvent',
