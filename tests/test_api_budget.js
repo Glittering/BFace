@@ -64,8 +64,13 @@ const ROOT = join(HERE, '..');
 //      + 提示通知生命周期：browse_get_tree 的 journal 游标说明、browse_act 回执
 //      的 notices/event_cursor、browse_wait condition=notice + since。跨 3 秒 toast
 //      窗口的接单依赖这几个入口被 agent 发现；涨的是新能力契约，不是文案回退。
+//   2026-12-28 实测 18,442 B / 上限设 18,500 / 18 个工具
+//      + browse_get_tree.compact（S4 可操作性）：可选紧凑树读法，省略纯布局/
+//      调试字段 attributes/states/bounds，降低大页面（DSM 终端树 48 KB）的读树
+//      每轮载荷。新增 1 个可选参数、无新工具、不删旧语义；按预算规则登记为有意
+//      的能力面涨价，不是文案回退。
 const BUDGET = {
-  totalBytes: 18_300,
+  totalBytes: 18_500,
   maxToolBytes: 4_200,
   maxTopLevelParams: 14,
   maxTools: 18,

@@ -100,7 +100,17 @@ describe('S4 compactTree 纯函数', () => {
     const snap = JSON.parse(JSON.stringify(merged));
     const out = compactTree(merged);
     expect(merged).toEqual(snap);
-    expect(out.children[0]).toMatchObject({
+    const findNode = (n, id) => {
+      if (!n) return null;
+      if (n.id === id) return n;
+      for (const c of n.children || []) {
+        const hit = findNode(c, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const gate = findNode(out, 'f:1');
+    expect(gate).toMatchObject({
       id: 'f:1', role: 'Iframe', label: '编辑器', src: 'https://frame.example/editor',
     });
     const walk = (n) => {
@@ -110,7 +120,7 @@ describe('S4 compactTree 纯函数', () => {
       for (const c of n.children || []) walk(c);
     };
     walk(out);
-    const pub = out.children[0].children[0];
+    const pub = findNode(gate, 'fx:2');
     expect(pub).toMatchObject({ id: 'fx:2', label: '发布', actions: ['click'] });
   });
 });

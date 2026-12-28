@@ -117,6 +117,13 @@ agent ──WS JSON-RPC┘        │                        └── preload (
 `value_truncate` 契约，敏感控件给 `value_sensitive`）。根节点另带
 `focused_element_id`（当前焦点元素的 `data-ai-id`，无对应语义节点时为 `null`）。
 
+**紧凑读法（`compact:true`）**：`ui.get_tree` / `browse_get_tree` 的可选参数，默认关闭。
+唯一实现为 `shared/tree_observation_ops.js#compactTree`：递归省略纯布局/调试字段
+`attributes`、`states`、`bounds`，保留 `id / role / label / actions / children /
+value / value_truncated / value_fetch_ref` 等语义与操作必需字段。不传或 `compact:false`
+时输出逐字节不变；紧凑转换在观测快照/ref 追踪之后执行，observation id 与默认读法同源；
+DOM 与 AX 两条读树路径同口径。
+
 **语义归属只有一套权威**（`isSemantic`）：一个普通文本 leaf 是否被祖先"吞掉"，
 只取决于那个祖先是否真的产出节点且以自身子树文字为名（`ownsDescendantText`：
 按钮/链接/标题/列表项/单元格/显式 role/onclick/contenteditable/可点容器/文本表面）。

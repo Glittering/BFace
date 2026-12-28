@@ -127,3 +127,12 @@ export function networkParams(args = {}) {
     response_body_offset: pick(off.response, args.response_body_offset),
   };
 }
+
+
+// S4：browse_get_tree 的读树选项单点映射（与 actParams/networkParams 同理）。
+// compact 为真才启用紧凑读法；未传/false 一律返回 undefined，保持默认字节不变。
+export function getTreeParams(args = {}) {
+  return {
+    compact: args.compact === true ? true : undefined,
+  };
+}

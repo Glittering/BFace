@@ -21,7 +21,7 @@ import skillMod from '../../scripts/skill.cjs';
 import { MCP_TOOLS } from './mcp_tools.js';
 import profileUtil from '../shared/profile.cjs';
 import { MCP_INSTRUCTIONS } from './mcp_instructions.js';
-import { actParams, networkParams } from './mcp_args.js';
+import { actParams, networkParams, getTreeParams } from './mcp_args.js';
 import { evaluateGuardError } from '../shared/guards.js';
 import { timeoutForTool } from '../shared/tool_timeout.js';
 // 截图体积上限（与 WS 侧共用同一把尺）：超过就不把图塞进上下文。
@@ -228,6 +228,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           ax: args.ax === true ? true : undefined,
           subset: args.subset || undefined,
           mode: args.mode || undefined,
+          ...getTreeParams(args),
           tab: args.tab
         });
       // Don't truncate mid-JSON — a sliced JSON string is unparseable and

@@ -16,7 +16,7 @@ import profileUtil from '../shared/profile.cjs';
 import axExtractor from './axExtractor.js';
 // 纯树变换：合并帧门、AX Map diff。唯一 source of truth 在 shared 模块；
 // 此文件直接 import，不再经由 axExtractor 转发。
-import { mergeFrameTrees, diffLite, pruneInteractiveTree } from '../shared/tree_observation_ops.js';
+import { mergeFrameTrees, diffLite, pruneInteractiveTree, compactTree } from '../shared/tree_observation_ops.js';
 import { NetworkMonitor, MAX_POST_DATA_SIZE, NETWORK_CAPTURE_RESET_REASON } from './network_monitor.js';
 import { CanvasMonitor } from './canvas_monitor.js';
 // S3a：内聚职责拆成协作者，方法挂在同一原型上（this 仍是 PageManager 实例）。
@@ -2674,6 +2674,9 @@ class PageManager {
       }
     }
     if (!focusedOnly) this._attachObservation(res, tid, view, { projection: 'dom:' + String(opts.subset || 'full') });
+    // S4 compact 读法只在最后一步裁剪输出树：不参与观测快照/ref 追踪/subset 剪枝，
+    // 所以 observation id 与默认读法同源，默认路径（compact!==true）一个字节都不变。
+    if (res && res.tree && opts && opts.compact === true) res.tree = compactTree(res.tree);
     return res;
   }
 
@@ -3736,6 +3739,7 @@ class PageManager {
         this._annotateCoverage(out, framesForCoverage, { ax: true, frameCoverage });
       }
       this._attachObservation(out, tid, view, { projection: 'ax:full' });
+      if (out && out.tree && opts && opts.compact === true) out.tree = compactTree(out.tree);
       return out;
     } catch (e) {
       if (e && e.__deadline) {

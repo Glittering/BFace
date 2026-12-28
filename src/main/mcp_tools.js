@@ -35,6 +35,7 @@ export const MCP_TOOLS = [
         ax: { type: 'boolean', description: 'Use the AX read layer (links carry url).', default: false },
         subset: { type: 'string', enum: ['interactive', 'full'], description: 'Prune layout-only branches (token saver).' },
         mode: { type: 'string', enum: ['diff', 'full'], description: 'Return only new/hidden interactive nodes since last read.' },
+        compact: { type: 'boolean', description: 'Omit layout/debug fields attributes, states, bounds to save tokens; id/label/actions/value/children kept.', default: false },
         changes_since: { type: 'integer', minimum: 0, description: 'Journal cursor (observation.event_cursor from a tree/act/wait receipt); returns events after it.' },
         tab: { type: 'integer', description: 'Tab id; omit → session default.' }
       }

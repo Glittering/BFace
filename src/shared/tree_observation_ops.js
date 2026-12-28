@@ -172,3 +172,29 @@ export function pruneInteractiveTree(tree, rowLabelResolver = null) {
   if (!out.children.length && !isInteractive(out)) return null;
   return out;
 }
+
+
+/**
+ * S4 紧凑树：递归省略纯布局/调试字段 attributes / states / bounds，保留
+ * id/role/label/actions/children/value/value_truncated/value_fetch_ref 等语义与
+ * 操作必需字段。纯函数：不修改输入，节点全部新建；缺失字段不会凭空补上。
+ *
+ * 唯一权威实现（PageManager / AX / MCP / WS 共用），默认读法不调用它，
+ * 因此 compact:false 时输出与历史版本逐字节一致。
+ *
+ * @param {Object|null|undefined} tree  Normalized TreeNode.
+ * @returns {Object|null|undefined}     Compacted tree (new nodes), or falsy input as-is.
+ */
+export function compactTree(tree) {
+  if (!tree || typeof tree !== 'object') return tree;
+  const out = {};
+  for (const key of Object.keys(tree)) {
+    if (key === 'attributes' || key === 'states' || key === 'bounds') continue;
+    if (key === 'children') {
+      out.children = Array.isArray(tree.children) ? tree.children.map(compactTree) : tree.children;
+    } else {
+      out[key] = tree[key];
+    }
+  }
+  return out;
+}

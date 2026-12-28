@@ -504,6 +504,7 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
                   subset: params.subset,
                   mode: params.mode,
                   focusedOnly: params.focusedOnly,
+                  compact: params.compact === true,
                 })
               // subset 现在在默认读法上也生效（此前只有 ax 分支认它）
               : await pageManager.getTree(
@@ -511,7 +512,7 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
                   // 只认一个的话，抄错的那一方会**静默**拿到整棵树（本项目最常见的坑）。
                   params.focusedOnly !== undefined ? params.focusedOnly : params.focused_only,
                   tabId,
-                  { subset: params.subset },
+                  { subset: params.subset, compact: params.compact === true },
                 );
             send({ jsonrpc: '2.0', id, result });
             break;

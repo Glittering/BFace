@@ -936,3 +936,12 @@ worktree 上同样失败、条目完全相同，属既有环境/基线失败，�
 OUT: LS`，length=22）。
 - **验收**：`npx vitest run` 168 files / 2899 passed / 2 skipped；`interact_ws` 44/44；`upload_ws` 23/23。
   真实 DSM 的调用数/字节复测待最终统一实机验收。
+
+
+### S4 语义树紧凑读法 `compact:true`
+
+- **根因**：`get_tree` 每个节点都带 `attributes/states/bounds`，DSM 终端树 48 KB 中大部分是布局/调试字段；agent 每轮读树都在为它们付 token/字节。
+- **实现**：`shared/tree_observation_ops.js#compactTree` 纯函数递归省略 `attributes/states/bounds`（保留 id/role/label/actions/children/value*），不修改输入；`PageManager.getTree` / `getTreeViaAx` 在 `_attachObservation` 之后按 `opts.compact === true` 应用；`ws_server ui.get_tree` 透传 `compact`；MCP `browse_get_tree` schema 声明 `compact`、`mcp_args.getTreeParams` 单点映射透传。
+- **测试**：`test_tree_compact.js` TC-1..4（纯函数语义/不可变/边界/跨 frame）+ TC-WS-1/2（WS 透传与默认字节不变）；`test_page_manager.js` TC-PM-1（DOM 读树出口紧凑/默认不变）；`test_mcp_args.js` TC-MCP-1；`test_mcp_tools.js` TC-MCP-2；`e2e/interact_ws.cjs` C-CP-01（真实 Electron 紧凑树仍可据 ref 点击）。
+- **验收**：目标全绿；全量 vitest 169 files / 2908 passed / 2 skipped；interact 45/45；upload 23/23。真实 DSM 终端树 ≤55% 验收待最终统一实机复测。
+- **预算登记**：新增 schema 参数使 MCP 总字节 18,442（原上限 18,300，原余量仅 25 B），按仓库既有预算规则在 `tests/test_api_budget.js` 记录理由并调至 18,500（新增 1 个可选参数、无新工具、不删旧语义）。
