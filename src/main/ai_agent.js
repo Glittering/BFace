@@ -1012,7 +1012,6 @@ export function createAiAgentRuntime(options = {}) {
           await wait(pollMs);
           continue;
         }
-        const knownBefore = new Set(s.knownMessageIds);
         for (const r of replies) if (r && r.id) s.knownMessageIds.add(r.id);
         let anchor = -1;
         for (let i = 0; i < replies.length; i++) {
@@ -1023,14 +1022,15 @@ export function createAiAgentRuntime(options = {}) {
         if (anchor >= 0) {
           candidates = replies.slice(anchor);
         } else if (s.replyBaselineHadMessages) {
-          // 虚拟滚动会卸载已经处理过的旧回复节点，不能把“看不到旧锚点”
-          // 当成“历史应全部忽略”。刚发完提示词且出现了本轮从未见过的
-          // id，才是新回复；否则仍抱守原判断，绝不重放历史工具调用。
+          // 虚拟滚动移除旧回复时，只有刚发完提示词（expectReply）才允许
+          // 无锚点消费新回复；旧历史已在 captureBaseline 记入 seen，是否
+          // 已处理看 seen/chatAcks。不能用 knownBefore 排除：deliverPrompt
+          // 发送后的 rememberMessageIds 可能把刚出现的回复记为 URL 锚点。
           if (!s.expectReply) {
             await wait(pollMs);
             continue;
           }
-          candidates = replies.filter((r) => r && r.id && !knownBefore.has(r.id));
+          candidates = replies.filter((r) => r && r.id);
         } else {
           candidates = replies;
         }
