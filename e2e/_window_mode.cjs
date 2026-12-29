@@ -42,6 +42,13 @@
 // 窗口不可见时那条自检是**故意跳过**的。隐藏跑等于让那半个钟摆消失：断言会绿，
 // 但绿的是"没人来改它"，不是"审计按弹窗的判据放过了它"。
 const VISIBLE = new Set(['focus', 'flicker', 'layout', 'paint', 'nav', 'canvas', 'shot', 'window_open']);
+// Linux 的隐藏窗口会被 Chromium 按"后台窗口"节流：指针事件的 ACK / 首帧绘制
+// 降到 ~1 秒一次。S6 的 CI（ubuntu + xvfb）实测隐藏跑 interact 时每次
+// Input.dispatchMouseEvent(mouseMoved) 约 986ms，18 次移动超过 ui.act 15s
+// 超时（D-01..D-23 共 19 条失败，且首个 canvas 截图只有 26KB 空白帧）；
+// 同一套件改为可见窗口（showInactive，不抢焦点）后 49/49 在 36s 内通过。
+// 仅 Linux 需要这一档：macOS 隐藏窗口不节流 CDP 鼠标 ACK，保持隐藏避免弹窗。
+const VISIBLE_ON_LINUX = new Set(['interact']);
 
 const FORCE_VISIBLE = /^(1|true|yes|on)$/i.test(String(process.env.AI_BROWSER_E2E_VISIBLE || ''));
 // 反过来也留一个逃生口：想确认"隐藏下到底还差什么"时，强制全部隐藏。
@@ -53,7 +60,8 @@ const FORCE_HIDDEN = /^(1|true|yes|on)$/i.test(String(process.env.AI_BROWSER_E2E
  */
 function windowEnv(suite) {
   const name = String(suite || '').replace(/_ws\.cjs$/, '');
-  const visible = !FORCE_HIDDEN && (FORCE_VISIBLE || VISIBLE.has(name));
+  const visible = !FORCE_HIDDEN && (FORCE_VISIBLE || VISIBLE.has(name)
+    || (process.platform === 'linux' && VISIBLE_ON_LINUX.has(name)));
   if (visible) {
     // 可见但**不抢**：showInactive。断言"窗口可见"的套件也只用 lsappinfo 看，
     // 不需要它成为前台 app。
