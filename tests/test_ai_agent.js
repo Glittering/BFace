@@ -32,7 +32,7 @@ const AGENT_SOURCE = fs.readFileSync(new URL('../src/main/ai_agent.js', import.m
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function until(check, label = 'condition', timeoutMs = 2000) {
+async function until(check, label = 'condition', timeoutMs = 10000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (check()) return;

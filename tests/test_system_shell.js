@@ -1,6 +1,6 @@
 // tests/test_system_shell.js — 本机 shell 执行器：退出码、超时、输出上限。
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, realpathSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -113,18 +113,27 @@ describe('本机 shell 执行器', () => {
 
   it('S-6 AbortSignal 会中止仍在运行的命令并返回 aborted', async () => {
     const controller = new AbortController();
-    const started = Date.now();
+    const marker = path.join(root, 'abort-ready-' + process.pid + '.flag');
     const pending = runShell({
-      command: nodeScript('process.stdout.write(String(process.pid)); setInterval(() => {}, 1000);'),
+      command: nodeScript(
+        'const fs=require("node:fs");' +
+        'process.stdout.write(String(process.pid),()=>fs.writeFileSync(' + JSON.stringify(marker) + ',"ready"));' +
+        'setInterval(() => {}, 1000);'
+      ),
       timeout_ms: 10000,
     }, { signal: controller.signal });
-    await wait(200);
+    // 等子进程真正启动并把 pid 写进 stdout 后再 abort：固定 wait(200)
+    // 在负载高的 CI 上会子进程还没启动就被中止，stdout 为空导致误报失败。
+    const readyDeadline = Date.now() + 8000;
+    while (!existsSync(marker) && Date.now() < readyDeadline) await wait(10);
+    expect(existsSync(marker), '子进程未在 8s 内就绪').toBe(true);
+    const abortAt = Date.now();
     controller.abort();
     const r = await pending;
     expect(r.ok).toBe(true);
     expect(r.aborted).toBe(true);
     expect(r.timed_out).toBe(false);
-    expect(Date.now() - started).toBeLessThan(4000);
+    expect(Date.now() - abortAt).toBeLessThan(3000);
 
     const pid = Number(String(r.stdout || '').trim());
     expect(Number.isInteger(pid) && pid > 0).toBe(true);
