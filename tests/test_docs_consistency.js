@@ -135,7 +135,10 @@ describe('文档一致性：本地链接', () => {
   for (const file of ['README.md', 'README-CN.md', 'docs/SPEC.md', 'docs/DEVELOPMENT.md']) {
     it(`${file} 的本地 Markdown 链接都指向存在的文件/目录`, () => {
       const links = localMarkdownLinks(file);
-      if (file !== 'docs/SPEC.md') expect(links.length, `${file} 应包含本地链接`).toBeGreaterThan(0);
+      // README / README-CN 打包到 npm 后相对路径会指向 npm 页面不存在的路径，
+      // 已统一改绝对 GitHub URL（由 tests/test_doc_links.js 校验目标存在）；这里不再要求本地链接。
+      if (file === 'docs/DEVELOPMENT.md') expect(links.length, `${file} 应包含本地链接`).toBeGreaterThan(0);
+      if (file === 'README.md' || file === 'README-CN.md') expect(links, `${file} 不应再有本地相对链接`).toEqual([]);
       const broken = links.filter((l) => !fs.existsSync(l.full));
       expect(broken.map((b) => `${b.target} -> ${b.full}`)).toEqual([]);
     });

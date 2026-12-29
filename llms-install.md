@@ -1,7 +1,7 @@
 # llms-install.md — agent-oriented install guide for BFace（双面）
 
 This file is written for AI coding agents installing or configuring **BFace（双面）**
-on a user's machine. The human-facing guide is [README.md](README.md); this file is
+on a user's machine. The human-facing guide is [README.md](https://github.com/Glittering/BFace/blob/main/README.md); this file is
 the short, exact path. Do not invent flags or tool names not listed here.
 
 ## What it is
@@ -273,4 +273,4 @@ per site. While the user is typing or scanning, leave the window and the shared 
 `ui.scroll`, `ui.wait`, `ui.new_tab` / `ui.close_tab` / `ui.list_tabs` /
 `ui.set_active_tab`, `ui.network_*`, `ui.canvas_*`, `ui.repaint`,
 `ui.downloads`, `ui.subscribe`, `ui.quit`. Minimal client:
-[`examples/raw-ws.mjs`](examples/raw-ws.mjs).
+[`examples/raw-ws.mjs`](https://github.com/Glittering/BFace/blob/main/examples/raw-ws.mjs).

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="README-CN.md">中文快速开始</a> ·
+  <a href="https://github.com/Glittering/BFace/blob/main/README-CN.md">中文快速开始</a> ·
   <a href="https://github.com/Glittering/BFace/releases">Download</a> ·
   <a href="https://www.npmjs.com/package/@glittering0717/bface">npm package</a>
 </p>
@@ -21,7 +21,7 @@
   <img alt="Interface" src="https://img.shields.io/badge/interface-MCP%20%2B%20WebSocket-f5b23b">
 </p>
 
-> Current status and known limitations: [docs/STATUS.md](docs/STATUS.md); backlog: [docs/BACKLOG.md](docs/BACKLOG.md); development guide: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+> Current status and known limitations: [docs/STATUS.md](https://github.com/Glittering/BFace/blob/main/docs/STATUS.md); backlog: [docs/BACKLOG.md](https://github.com/Glittering/BFace/blob/main/docs/BACKLOG.md); development guide: [docs/DEVELOPMENT.md](https://github.com/Glittering/BFace/blob/main/docs/DEVELOPMENT.md); all docs index: [docs/README.md](https://github.com/Glittering/BFace/blob/main/docs/README.md).
 
 **Why it exists**
 
@@ -36,13 +36,13 @@
 
 <p align="center">
   <em>A real page with 300+ accessibility nodes becomes a typed structure; the agent reads it and acts on an element ID.</em><br>
-  <a href="docs/marketing/demo.gif"><img src="docs/marketing/demo.gif" alt="BFace semantic tree demo: read a complex page as structured data and interact with an element ID" width="860"></a><br>
+  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo.gif" alt="BFace semantic tree demo: read a complex page as structured data and interact with an element ID" width="860"></a><br>
   Reproduce: <code>npm start</code> then <code>node examples/feed-tree.mjs</code>
 </p>
 
 <p align="center">
   <em>Human and agent use the same visible browser. The agent pauses; a person opens an article; the agent sees the resulting tab on its next read and continues.</em><br>
-  <a href="docs/marketing/demo2.gif"><img src="docs/marketing/demo2.gif" alt="Human and agent use the same visible browser session" width="860"></a><br>
+  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="Human and agent use the same visible browser session" width="860"></a><br>
   Reproduce: <code>npm start</code> then <code>node examples/human-takeover.mjs</code>
 </p>
 
@@ -189,7 +189,7 @@ node scripts/build_dmg.cjs --arch arm64 # or x64
 Output lands in `dist/`. The script uses `@electron/packager` plus macOS's built-in `hdiutil`
 (no external binary downloads); the reasoning — including why `electron-builder` refuses to build
 this project — is documented in
-[`docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md`](docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md).
+[`docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md`](https://github.com/Glittering/BFace/blob/main/docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md).
 
 ---
 
@@ -217,7 +217,7 @@ Add this to your MCP client's config:
 }
 ```
 
-A ready-made copy sits in [`examples/mcp-config.json`](examples/mcp-config.json). From-source users
+A ready-made copy sits in [`examples/mcp-config.json`](https://github.com/Glittering/BFace/blob/main/examples/mcp-config.json). From-source users
 can instead point `command: "node"` at `/absolute/path/to/BFace/src/main/mcp_server.js`.
 
 Where the config lives (same JSON in every case). **Every MCP-capable agent needs this** —
@@ -268,13 +268,13 @@ operator action does that. Regard an agent session's tabs as yours and the brows
 `examples/AGENT_INSTRUCTIONS.md` has a copy-paste prompt you can drop into a `CLAUDE.md`, Cursor Rule,
 or any system prompt; it teaches the tool loop, the token-saving params, and when to ask a human.
 Agents installing this themselves (Cline, etc.) can read the short machine-oriented
-[`llms-install.md`](llms-install.md) instead of this README.
+[`llms-install.md`](https://github.com/Glittering/BFace/blob/main/llms-install.md) instead of this README.
 
 ---
 
 ## The MCP tools
 
-Source of truth: [`src/main/mcp_tools.js`](src/main/mcp_tools.js). There are 18 — a deliberately
+Source of truth: [`src/main/mcp_tools.js`](https://github.com/Glittering/BFace/blob/main/src/main/mcp_tools.js). There are 18 — a deliberately
 small surface, since every tool schema is injected into your agent's context on every turn.
 
 | Tool | One line |
@@ -719,7 +719,7 @@ side, and nothing needs to. It is a conversation between the agent and its user:
 3. It stops and waits for the reply — no retry loops on clicks that cannot work.
 4. After "done" it re-reads with `browse_get_tree` to confirm the new state, then continues.
 
-See [`examples/with-human.mjs`](examples/with-human.mjs) for the scripted equivalent: it prints a
+See [`examples/with-human.mjs`](https://github.com/Glittering/BFace/blob/main/examples/with-human.mjs) for the scripted equivalent: it prints a
 prompt and waits for Enter over `readline`. The browser has no idea any of that happened.
 
 Two practical consequences for the agent:
@@ -763,7 +763,7 @@ Five boundaries worth reading before you rely on it:
    browser context. Limit is 16 by default (`AI_BROWSER_MAX_PROFILES`).
 
 Names are normalized (NFKC + trim + lowercase, so `Acct-1` and `acct-1` are the same pool), up to
-32 code points, no inner whitespace or path separators. Full write-up: [`docs/PROFILE.md`](docs/PROFILE.md).
+32 code points, no inner whitespace or path separators. Full write-up: [`docs/PROFILE.md`](https://github.com/Glittering/BFace/blob/main/docs/PROFILE.md).
 
 **Humans get the same thing with one click**: the glasses icon right of `+` in the tab bar opens an
 **incognito group** — its own cookie jar in memory (no `persist:` partition, nothing written to
@@ -779,7 +779,7 @@ it is not Tor.
 
 MCP is a thin stdio adapter. Anything MCP can do is reachable directly over JSON-RPC 2.0 at
 `ws://localhost:9223` from any language. Source of truth: the method switch in
-[`src/main/ws_server.js`](src/main/ws_server.js).
+[`src/main/ws_server.js`](https://github.com/Glittering/BFace/blob/main/src/main/ws_server.js).
 
 Two things to know before you write a client:
 
@@ -929,17 +929,17 @@ silently dropped.
 
 ## Examples
 
-Runnable scripts live in [`examples/`](examples/) and connect straight to `ws://localhost:9223`:
+Runnable scripts live in [`examples/`](https://github.com/Glittering/BFace/tree/main/examples) and connect straight to `ws://localhost:9223`:
 
 | File | What it shows |
 |---|---|
-| [`mcp-config.json`](examples/mcp-config.json) | Minimal MCP client config; replace the placeholder path. |
-| [`AGENT_INSTRUCTIONS.md`](examples/AGENT_INSTRUCTIONS.md) | Copy-paste instructions for your agent, incl. the human hand-off protocol. |
-| [`raw-ws.mjs`](examples/raw-ws.mjs) | Smallest possible raw WebSocket client. |
-| [`read-page.mjs`](examples/read-page.mjs) | Load one page, print its interactive elements. |
-| [`feed-tree.mjs`](examples/feed-tree.mjs) | Crowded feed → typed structure → act, all over raw JSON-RPC (top demo). |
-| [`with-human.mjs`](examples/with-human.mjs) | Full flow for when a human has to step in. |
-| [`human-takeover.mjs`](examples/human-takeover.mjs) | Agent pauses, you click, agent resumes on your page (second demo). |
+| [`mcp-config.json`](https://github.com/Glittering/BFace/blob/main/examples/mcp-config.json) | Minimal MCP client config; replace the placeholder path. |
+| [`AGENT_INSTRUCTIONS.md`](https://github.com/Glittering/BFace/blob/main/examples/AGENT_INSTRUCTIONS.md) | Copy-paste instructions for your agent, incl. the human hand-off protocol. |
+| [`raw-ws.mjs`](https://github.com/Glittering/BFace/blob/main/examples/raw-ws.mjs) | Smallest possible raw WebSocket client. |
+| [`read-page.mjs`](https://github.com/Glittering/BFace/blob/main/examples/read-page.mjs) | Load one page, print its interactive elements. |
+| [`feed-tree.mjs`](https://github.com/Glittering/BFace/blob/main/examples/feed-tree.mjs) | Crowded feed → typed structure → act, all over raw JSON-RPC (top demo). |
+| [`with-human.mjs`](https://github.com/Glittering/BFace/blob/main/examples/with-human.mjs) | Full flow for when a human has to step in. |
+| [`human-takeover.mjs`](https://github.com/Glittering/BFace/blob/main/examples/human-takeover.mjs) | Agent pauses, you click, agent resumes on your page (second demo). |
 
 ```bash
 node examples/read-page.mjs
@@ -1156,14 +1156,14 @@ per `ui.get_tree`.
 > 2026-10-19: Baidu 100%, CSDN 99% (8 cross-process frames now counted, 2 residual gaps),
 > and the course page 82% with the 2 remaining gaps named explicitly. The write-up of this
 > class of mistake — a metric that silently excludes the part that matters — is
-> [`docs/POSTMORTEM_FRAME_VISIBILITY.md`](docs/POSTMORTEM_FRAME_VISIBILITY.md).
+> [`docs/POSTMORTEM_FRAME_VISIBILITY.md`](https://github.com/Glittering/BFace/blob/main/docs/POSTMORTEM_FRAME_VISIBILITY.md).
 
 Two things the numbers do **not** cover, so you do not chase them: an element the page gives no
 readable name (image-only links with no `alt` — 53% of Bilibili's clickable nodes) can never get a
 label without inventing one, and a canvas has no DOM to read at all. Those are genuine boundaries,
 not bugs. The full write-up, including why the first measurement of this was wrong by 3× (inherited
 `cursor` inflates the denominator), is in
-[`docs/AGENT_OPERABILITY_FEEDBACK.md`](docs/AGENT_OPERABILITY_FEEDBACK.md) §6.
+[`docs/AGENT_OPERABILITY_FEEDBACK.md`](https://github.com/Glittering/BFace/blob/main/docs/AGENT_OPERABILITY_FEEDBACK.md) §6.
 
 
 ---
