@@ -11,7 +11,10 @@ const NEW_FILE_DEFAULT = 800;
 
 // 2026-12-30 初始基线（行数 = 当前实测；只允许下降，新增上限需在评审中说明）。
 const BUDGETS = {
-  'src/main/page_manager.js': 8801,
+  'src/main/page_manager.js': 6800,
+  'src/main/pm_cdp_lifecycle.js': 1601,
+  'src/main/pm_embedded_scripts.js': 816,
+  'src/main/pm_snapshot_helpers.js': 731,
   'src/main/index.js': 3600,
   'src/preload/extractor.cjs': 2065,
   'src/main/pm_cdp_input.js': 2031,
