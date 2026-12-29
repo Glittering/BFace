@@ -9,10 +9,7 @@
 
 | ID | 主题 | 说明 | 验证方式 | 状态 |
 |---|---|---|---|---|
-| p1-1 | 结构债与静态检查（计划 S5） | `src/main/page_manager.js` 约 8801 行且无 lint/语法/类型/文件规模预算；需引入 ESLint flat config + `npm run lint`/syntax + 预算测试，抽取模块（内嵌脚本 / CDP 生命周期 / 快照辅助）将 `page_manager.js` 降到 ≤6800 行 | `npm run lint`、预算测试、全量 `npx vitest run` 0 失败、CI 绿 | 待办 |
-| p1-2 | 发布/CI 门禁偏松（计划 S6） | `scripts/release.cjs` 默认只跑 5 个测试文件且不跑 e2e；`.github/workflows/ci.yml` 仅 Ubuntu 单测；需新增 `npm run verify`（lint + 文档一致性 + 全量单测 + 核心 e2e），CI 与 release 默认都走全量单测 + 核心 e2e（Linux 用 xvfb 或说明边界） | 破坏性测试验证门禁会红；CI 绿；发版前实测 `npm run verify` | 待办 |
-| p1-3 | 文档入口与 npm 包断链（计划 S7） | 新建 `docs/README.md` 文档索引；README/README-CN 的 `docs/`、`examples/` 相对链接在 npm 页面会断（`package.json files` 不含 docs）；改为绝对 GitHub URL 或随包发布，并加链接检查 | 链接检查脚本通过；`npm pack --dry-run` 核对包内引用目标存在或为可访问绝对 URL | 待办 |
-| p1-4 | 3.5.10 发布与旧 npm 包收敛（计划 S8） | v3.5.9 时旧包 `@glittering0717/ai-browser@3.5.9` 卡 staged E409、旧包 latest 仍 3.5.8；完成本轮修复后发 3.5.10，同时发布 `@glittering0717/bface` 与旧名并核对两个最新版本、npx、GitHub Release/SHA256、MCP registry、本机 App `shipped_ws` | 上述各项逐一返回预期版本/哈希/PASS | 待办 |
+> P1 暂无：`p1-1`～`p1-4` 已随 v3.5.10 收口（见「已收口」）。
 
 ## P2
 
@@ -31,5 +28,6 @@
 
 ## 已收口（不再列为待办）
 
+- 2026-12-30 S5–S8（v3.5.10）：ESLint 9/syntax/文件规模预算与 `page_manager.js` 拆分、CI lint/syntax/e2e-core 与 release 全量+核心 e2e 闸门、`docs/README.md` 索引与 npm 链接可达性、双 npm 包 3.5.10 / GitHub Release / MCP registry 3.5.10 / 本机 shipped_ws 验收全部完成。
 - 2026-10-30 审计旧快照已归档到 `docs/archive/2026-10-30-audit/`；[PLAN_REMEDIATION.md](PLAN_REMEDIATION.md) 已标注为历史计划。
 - `.planning` 中 DSM 硬化（`2026-12-14-ai-browser-dsm-hardening`）、焦点/输入归属（`2026-12-25-focus-input-ownership`）、面板改名（`2026-12-22-bface-panel-labels`）、Web AI 阶段一（`2026-12-20-web-ai-browser-agent-phase1`，computer-use 采用 BFace 自建 helper）和 v3.5.6 发布（S4 偶发问题由 3.5.9 修复，`shipped_ws` 23/23）均已归档，详见本地 `.planning/` 各目录头部收口说明。

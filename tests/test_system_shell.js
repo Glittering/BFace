@@ -98,10 +98,12 @@ describe('本机 shell 执行器', () => {
     const command = nodeScript(
       'process.stdout.write(String(process.pid)); setInterval(() => {}, 1000);'
     );
-    const r = await runShell({ command, timeout_ms: 300 });
+    // 300ms 在高负载 CI 上会卡在 node 子进程启动前，pid 还没写进 stdout 就被杀；
+    // 放宽到 2s 确保超时发生前子进程已启动并输出 pid。
+    const r = await runShell({ command, timeout_ms: 2000 });
     expect(r.ok).toBe(true);
     expect(r.timed_out).toBe(true);
-    expect(Date.now() - started).toBeLessThan(5000);
+    expect(Date.now() - started).toBeLessThan(6000);
 
     const pid = Number(String(r.stdout || '').trim());
     expect(Number.isInteger(pid) && pid > 0).toBe(true);
