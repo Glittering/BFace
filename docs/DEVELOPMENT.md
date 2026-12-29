@@ -40,7 +40,7 @@
 
 ### 测试基线（2026-12-30 实测）
 
-- `npx vitest run`：**174 测试文件 / 2997 条（2995 passed，2 skipped，0 failed）**。
+- `npx vitest run`：**175 测试文件 / 3002 条（3000 passed，2 skipped，0 failed）**。
 - 文档写数字必须带测量日期与命令；数字变化（新增测试/套件）在对应改动中同步更新 SPEC 基线。
 
 ## 3. 开发规范

@@ -10,7 +10,7 @@
 
 | 项目 | 结果 | 日期 / 命令 |
 |---|---|---|
-| 单元测试 | **174 测试文件 / 2997 条（2995 passed，2 skipped，0 failed）** | 2026-12-30，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
+| 单元测试 | **175 测试文件 / 3002 条（3000 passed，2 skipped，0 failed）** | 2026-12-30，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
 | 文档一致性 | 14 条通过（工具数 / 过期说法 / 本地链接 / Node engines / 引擎版本） | 2026-12-30，`npx vitest run tests/test_docs_consistency.js` |
 | CI（Ubuntu xvfb / Node 22） | 成功（run `52591479271`，commit `f37de49`） | 2026-12-30 |
 | e2e | 29 个套件；2026-12-30 本轮尚未重跑全量 `npm run e2e:all`；最近发布验收为 v3.5.9 的 `shipped_ws` PASS=23 / FAIL=0 | 最近记录见 [3.5.9.md](release-notes/3.5.9.md) 与发布记录 |
