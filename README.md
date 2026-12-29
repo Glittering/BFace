@@ -1171,7 +1171,7 @@ not bugs. The full write-up, including why the first measurement of this was wro
 ## Test & dev
 
 ```bash
-npm test             # vitest — 175 files / 3002 tests (3000 passed, 2 skipped)
+npm test             # vitest — 176 files / 3020 tests (3018 passed, 2 skipped)
 npm run verify       # unified gate: lint + syntax + full vitest + core e2e
 npm run e2e:core     # core e2e: smoke / interact / upload / security / contract
 npm run smoke        # Electron contract layer, offline fixture      — 31 checks

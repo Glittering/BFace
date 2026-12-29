@@ -1359,10 +1359,10 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 
 > 数字**每次发版后按实测更新**（`npm test` / `npm run e2e:all` 的最终摘要）。
 > 最近实测：2026-12-30（macOS，Node 22.23.2，Electron 45.5.0），命令 `npx vitest run`。
-> 单元：**175 测试文件 / 3002 条（3000 passed，2 skipped，0 failed）**。
+> 单元：**176 测试文件 / 3020 条（3018 passed，2 skipped，0 failed）**。
 > e2e：29 个套件（清单见下），断言数会随代码变化，以运行输出为准；全量入口 `npm run e2e:all`。
 
-- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-30 实测 175 文件 / 3000 通过 / 2 skipped。
+- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-30 实测 176 文件 / 3018 通过 / 2 skipped。
 - 端到端：各 `npm run <suite>` 自起 Electron（隔离 profile）：
   `smoke` / `capabilities` / `richtext` / `network` / `value` / `canvas` / `modeldiff` /
   `audit` / `nav` / `focus` / `interact` / `upload` / `view` / `readcov` / `window_open` /
