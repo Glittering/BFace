@@ -2197,18 +2197,24 @@ describe('动作之前先确认这一页收得到输入（hidden 文档会吞掉
     expect(await pm._inputGate('click', 'e:1', tid), '探针坏了也要放行').toBe(null);
   });
 
-  it('PM-60 后台页受信输入的那一下必须原生可见；结束后立即恢复，不改 activeTab', async () => {
+  it('PM-60 后台页受信输入的那一下必须原生可见 + 页面焦点态；结束后立即恢复，不改 activeTab', async () => {
     const tid = bgTab('s18');
     const view = pm.tabs.get(tid);
+    const cdp = observeCdp(tid, ['visible']);
     const activeBefore = pm.activeTab;
     let seen = null;
     expect(view.getVisible(), '前置：A 模式下后台页是隐藏的').toBe(false);
+    expect(cdp.emulate(), '前置：后台页还没拿到焦点伪造').toHaveLength(0);
 
     const out = await pm._withInputViewRevealed(tid, 'click', async () => {
       seen = view.getVisible();
       return 'sent';
     });
     expect(seen, '焦点伪造不够；发 CDP 输入的那一刻原生 view 必须可见，否则事件被丢').toBe(true);
+    expect(cdp.emulate().map((c) => c.params && c.params.enabled),
+      '只 setVisible 不够：后台页自报 visible 仍可能吞输入，必须补与活动页相同的焦点伪造')
+      .toEqual([true]);
+    expect(pm._focusEmulated.has(view.webContents), '补的焦点态由活动状态机统一收回').toBe(true);
     expect(out).toBe('sent');
     expect(view.getVisible(), '结束后立即恢复 A 模式的不可见').toBe(false);
     expect(pm.activeTab).toBe(activeBefore);
@@ -2218,8 +2224,10 @@ describe('动作之前先确认这一页收得到输入（hidden 文档会吞掉
     expect(view.getVisible(), '动作抛错也必须恢复').toBe(false);
 
     let seenNonTrusted = null;
+    const emulateBefore = cdp.emulate().length;
     await pm._withInputViewRevealed(tid, 'scroll', async () => { seenNonTrusted = view.getVisible(); });
     expect(seenNonTrusted, '非受信动作根本不需要揭示视图').toBe(false);
+    expect(cdp.emulate(), '非受信动作也不发新一轮焦点伪造').toHaveLength(emulateBefore);
   });
 });
 

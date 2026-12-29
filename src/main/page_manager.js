@@ -4767,6 +4767,10 @@ class PageManager {
       if (view && typeof view.setVisible === 'function') {
         const wasVisible = typeof view.getVisible === 'function' ? view.getVisible() : false;
         if (wasVisible !== true) {
+          // 只 setVisible(true) 还不够：后台页没有 setActive 时给的那份页面焦点态，
+          // CDP 受信指针事件要求页面自认处于活动状态。这里补上与活动页相同的
+          // 焦点伪造（不抢真实窗口焦点），由 _applyTabActivity 在节流时统一收回。
+          this._focusWebContents(view);
           view.setVisible(true);
           revealed = true;
         }
