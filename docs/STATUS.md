@@ -28,7 +28,7 @@
 
 ## 当前已知限制与风险
 
-- **控制面 WebSocket 没有 token 鉴权**：仅绑定 `127.0.0.1`，设计定位是本地单用户；不要把端口转发到不可信网络。该取舍的正式决策记录见 `docs/product/DECISIONS.md`（S9 补全），强制 token 需另立子计划。
+- **控制面 WebSocket 没有 token 鉴权（D-023，已决策）**：仅绑定 `127.0.0.1`，拒绝带 `Origin` 的握手，本机同用户进程可连接；不要把端口转发到不可信网络。强制 token 的触发条件见 `docs/product/DECISIONS.md` D-023，满足时另立计划。
 - **浏览器身份残余差异**：内核已是 Electron 45 / Chromium 156；仍存在 `window.chrome.loadTimes` / `.csi` 为空，以及读树时向真实 DOM 写入 `data-ai-id` 属性（站点脚本可见）。
 - **GitHub 历史对象清理待 Support 处理**：旧分支/tag 已重写，公开分支/tag 无 `.planning/`；但旧未引用对象缓存与 PR #9 的 pull ref 仍待 GitHub Support 工单 `#5230017` 清理（当前不可视为已彻底清除；不要公开传播旧 SHA/URL）。
 - **平台验证范围**：CI 在 Ubuntu runner 跑自动化检查；Windows/macOS 真机仍依赖发布前人工/本机验收，不随每次提交自动复测。

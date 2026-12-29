@@ -121,7 +121,7 @@ Windows x64：项目维护 Windows 构建与测试路径。若某个 Release 附
 | `browse_shell` | **不是网页工具**：在本机执行一次性 shell 命令（用户权限，默认主目录，超时 30s、最长 300s） |
 
 还有 WebSocket JSON-RPC 原生接口（`ws://localhost:9223`，方法 `ui.*`），不想走 MCP 也可以用。
-握手带 `Origin` 的连接会被拒（浏览器必发、脚本不发），所以网页驱动不了它。
+握手带 `Origin` 的连接会被拒（浏览器必发、脚本不发），所以网页驱动不了它。控制面只监听本机 loopback `127.0.0.1`，**没有 token**：本机同用户权限的进程可直接连接；不要转发端口或暴露到不可信网络。`AI_BROWSER_WS_ALLOW_ORIGIN=1` 仅用于调试，会放开 Origin 检查。
 
 `browse_shell` 是唯一面向本机而非标签页的工具，有真实副作用，也不假装是沙箱；外部 MCP
 客户端由用户主动配置后即可用。BFace 页内 Web AI 监听（豆包 / DeepSeek / 千问 / ChatGPT / 元宝）会读不可信网页；
@@ -393,7 +393,7 @@ agent 的任务一点不受影响。
 
 - **平台与安装包状态**：macOS arm64、Windows x64 和 Linux 均有运行路径。预编译安装包会按平台和发布情况提供，请以 [Releases 页面](https://github.com/Glittering/BFace/releases) 的实际附件为准；没有对应安装包时使用 npm 启动方式。Windows 有真机安装/卸载和 e2e 测试路径；CI 在 Ubuntu runner 上通过 xvfb 运行单测（不覆盖 Windows 真机），因此 Windows 不会随每个版本自动复测。
 - 首次启动要准备 ~110MB Electron 引擎
-- WebSocket 控制端口只绑 `127.0.0.1`，**且没有鉴权**——不要转发这个端口，不要在不可信网络里暴露
+- WebSocket 控制端口只绑 `127.0.0.1`，**且没有 token**（本机同用户进程可连接；带 `Origin` 的握手被拒）——不要转发这个端口，不要在不可信网络里暴露
 - canvas 捕获默认关闭（见上）
 - 它不是无头浏览器：**页面真的会渲染**（这正是后台也能截图的原因），只是窗口可以不显示；
   "随时能看一眼"是被保留的特性，不是缺陷

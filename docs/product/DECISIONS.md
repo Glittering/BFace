@@ -140,3 +140,13 @@
 - 共享的兼容判据是 wire protocol + user-data 身份，不是整棵源码/build 内容哈希。安装的 App、npm 包、源码 checkout 只要协议兼容就可以接同一个浏览器。仅协议不兼容或 user-data 不同才拒绝。
 - 每个 Agent 独立容器 / 独立 Electron（D-016–D-019、`scripts/worker.sh`）保留为显式的、可选的隔离部署；不得把它当作默认行为或普通本机多 agent 的前置条件。
 - 使用入口必须来自安装物：MCP 用已安装 App/npm 包的正式 server，skill 装到客户端实际扫描的目录（含 DSH 的 `~/.agents/skills`）；临时读源码/内部布局的桥接器不是产品接口。
+
+## D-023 — 本地 WS 控制面只绑 loopback + 拒绝带 Origin 握手，不设 token
+
+- 状态：ACCEPTED
+- 日期：2026-12-30
+- 决策：本机控制 WebSocket（默认 `127.0.0.1:9223`）只绑定 loopback；任何携带 `Origin` 请求头的握手一律拒绝（关闭码 1008），因为浏览器页面必定发送 `Origin`，所以网页无法驱动控制面；不引入 token / 口令。`AI_BROWSER_WS_ALLOW_ORIGIN=1` 仅作为调试开关放开 Origin 检查，不属于默认或生产配置。
+- 适用边界与风险：**本机同用户权限的任意进程**（Node / CLI / MCP / 脚本）无需凭据即可连接，这是有意选择的本地信任模型。禁止将端口转发、反向代理或暴露到局域网 / 公网 / 不可信网络；Docker / 远程 MCP 等跨边界场景继续使用各自独立的鉴权机制（见 D-016、D-019、D-021），而不是裸 WS。
+- 既有证据：`tests/test_ws_auth.js`（带 Origin 握手被拒的单测）；`e2e/security_ws.cjs`（S-1..S-7：页面无法连接控制面/拿不到 RPC 回执/只能访问页面世界，以及 `AI_BROWSER_WS_ALLOW_ORIGIN=1` 阳性对照）；`security` 已包含在 `npm run verify`、`npm run e2e:core`、CI e2e-core job 与 `scripts/release.cjs` 发版闸门中（2026-12-30 S6/S8 多次真实通过）。
+- 未来触发强制 token 的条件（满足任一即另立子计划，不在本次范围）：控制端口需要跨主机 / 容器 / 局域网访问；需要多用户隔离或暴露到不可信网络；威胁模型出现同用户下不可信进程接入；或产品形态要求把浏览器控制面作为公共 API。届时实现自动 token 生成、CLI/MCP 自动读取、兼容开关、e2e 与文档同步。
+- 本次不变更：连接协议、`ui.*` 方法、默认端口与绑定地址、CLI/MCP 连接方式、默认行为。

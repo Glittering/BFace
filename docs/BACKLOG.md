@@ -16,7 +16,6 @@
 | ID | 主题 | 说明 | 验证方式 | 状态 |
 |---|---|---|---|---|
 | p2-1 | 页面合成边界验收遗留（来源：`.planning/2026-12-22-page-compositing-integrity`） | 主体修复 `d20b28e` 已随 3.5.2 发布（单一活动页面表面，单元/Quartz 像素/真实简化站点切换已验证）；仍缺 P1-E1 自动化 light→dark→light 主题像素回归（测试工具无法可靠触发主题按钮）、用户在已登录 Doubao/DeepSeek 的真实主题双向切换与长时导航/resize/全屏/音视频/弹窗/下载交叉 soak | 补自动化主题像素断言或可靠测试入口；完成真实登录站点手动/长时验收并记录证据 | 待办 |
-| p2-2 | WS 鉴权决策收口（计划 S9） | 默认维持本地 `127.0.0.1` 无 token 取舍（已接受风险）；需补 `docs/product/DECISIONS.md` 决策记录（loopback + 拒绝带 Origin 握手 + 风险边界），五处文档口径一致，并把 `security` e2e 纳入闸门 | 文档一致性测试覆盖；`npm run security` 通过并纳入 `npm run verify` | 待办 |
 | p2-3 | 公开仓库旧对象缓存清理跟进 | GitHub Support 工单 `#5230017`（open，2 条评论）请求清理 unreachable objects 与 PR #9 `refs/pull/9/head` 中的旧 `.planning/` 引用；在 Support 处理前旧 SHA/raw URL 仍可能返回 200 | 查看工单回复；用全新 `git clone --mirror` 与旧 SHA API 验证 404/无 `.planning`；若需删库重建须先获用户明确确认 | 待处理 |
 
 ## P3
@@ -28,6 +27,7 @@
 
 ## 已收口（不再列为待办）
 
+- 2026-12-30 S9：`docs/product/DECISIONS.md` 新增 D-023（本地 WS 只绑 loopback + 拒绝带 Origin 握手、无 token 的边界/证据/触发条件）；README/README-CN/SPEC/DEVELOPMENT/llms-install 五处口径统一；`security` 套件已含在 `npm run verify`、CI 与发版闸门。
 - 2026-12-30 S5–S8（v3.5.10）：ESLint 9/syntax/文件规模预算与 `page_manager.js` 拆分、CI lint/syntax/e2e-core 与 release 全量+核心 e2e 闸门、`docs/README.md` 索引与 npm 链接可达性、双 npm 包 3.5.10 / GitHub Release / MCP registry 3.5.10 / 本机 shipped_ws 验收全部完成。
 - 2026-10-30 审计旧快照已归档到 `docs/archive/2026-10-30-audit/`；[PLAN_REMEDIATION.md](PLAN_REMEDIATION.md) 已标注为历史计划。
 - `.planning` 中 DSM 硬化（`2026-12-14-ai-browser-dsm-hardening`）、焦点/输入归属（`2026-12-25-focus-input-ownership`）、面板改名（`2026-12-22-bface-panel-labels`）、Web AI 阶段一（`2026-12-20-web-ai-browser-agent-phase1`，computer-use 采用 BFace 自建 helper）和 v3.5.6 发布（S4 偶发问题由 3.5.9 修复，`shipped_ws` 23/23）均已归档，详见本地 `.planning/` 各目录头部收口说明。

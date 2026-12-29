@@ -272,5 +272,13 @@ per site. While the user is typing or scanning, leave the window and the shared 
 `ui.act`, `ui.snapshot` / `ui.diff`, `ui.capabilities`, `ui.evaluate`,
 `ui.scroll`, `ui.wait`, `ui.new_tab` / `ui.close_tab` / `ui.list_tabs` /
 `ui.set_active_tab`, `ui.network_*`, `ui.canvas_*`, `ui.repaint`,
-`ui.downloads`, `ui.subscribe`, `ui.quit`. Minimal client:
+`ui.downloads`, `ui.subscribe`, `ui.quit`.
+
+Security boundary: the control WebSocket binds loopback (`127.0.0.1`) only and
+rejects any handshake carrying an `Origin` header (browser pages cannot connect).
+There is no token — any local process running as the same user can connect.
+Never forward or expose port 9223 beyond loopback; `AI_BROWSER_WS_ALLOW_ORIGIN=1`
+is for debugging only. Decision record: D-023 in `docs/product/DECISIONS.md`.
+
+Minimal client:
 [`examples/raw-ws.mjs`](https://github.com/Glittering/BFace/blob/main/examples/raw-ws.mjs).

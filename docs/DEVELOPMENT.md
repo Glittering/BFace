@@ -91,6 +91,7 @@
   当前状态只看 `docs/STATUS.md`，当前待办只看 `docs/BACKLOG.md`。
 - 证据文件名固定前缀 `S<N>-`，内容必须包含命令、日期、结果摘要；CI 结果附 run URL/编号。
 - 日志里不写 token、密码、cookie、个人身份信息（PII）；涉及凭据的输出必须脱敏。
+- 安全边界：本机控制 WS 只绑 `127.0.0.1`、拒绝带 `Origin` 的握手且不设 token（决策 [D-023](product/DECISIONS.md)）；改动连接/鉴权代码必须跑 `npm run security`（已含在 `npm run verify`、CI e2e-core 与发版闸门），不要把放开 Origin 或端口暴露写进默认路径。
 
 ## 5. 手册地图
 
