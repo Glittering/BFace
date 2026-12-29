@@ -3,6 +3,8 @@
 **Observation time:** 2026-12-16, 13:11:59 CST  
 **Result:** transfer and archive-integrity checks PASS; DSM image import and candidate runtime validation BLOCKED. This is not a NAS PASS.
 
+> 注：公开版本中主机地址已脱敏为 `<NAS-IP>`。
+
 ## NAS identity
 
 - Model: Synology DS124

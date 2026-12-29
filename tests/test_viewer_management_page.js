@@ -29,7 +29,7 @@ function render(f, extraEnv = {}) {
     env: {
       AI_BROWSER_MCP_TOKEN_FILE: f.tokenFile,
       AI_BROWSER_VIEWER_ADMIN_TOKEN_FILE: f.adminTokenFile,
-      AI_BROWSER_PUBLIC_HOST: '<NAS-IP>',
+      AI_BROWSER_PUBLIC_HOST: '192.0.2.10',
       AI_BROWSER_MCP_HOST_PORT: '9235',
       ...extraEnv,
     },
@@ -47,10 +47,10 @@ describe('authenticated Viewer management page', () => {
     const rendered = fs.readFileSync(f.outputFile, 'utf8');
     const template = fs.readFileSync(templatePath, 'utf8');
 
-    expect(result.endpoint).toBe('https://<NAS-IP>:9235/mcp');
+    expect(result.endpoint).toBe('https://192.0.2.10:9235/mcp');
     expect(rendered).toContain(f.token);
     expect(rendered).toContain(f.adminToken);
-    expect(rendered).toContain('https://<NAS-IP>:9235/admin/token/rotate');
+    expect(rendered).toContain('https://192.0.2.10:9235/admin/token/rotate');
     expect(rendered).not.toContain(MARKER);
     expect(template).not.toContain(f.token);
     expect(template).not.toContain(f.adminToken);
@@ -77,7 +77,7 @@ describe('authenticated Viewer management page', () => {
       env: {
         AI_BROWSER_MCP_TOKEN_FILE: f.tokenFile,
         AI_BROWSER_VIEWER_ADMIN_TOKEN_FILE: f.adminTokenFile,
-        AI_BROWSER_PUBLIC_HOST: '<NAS-IP>',
+        AI_BROWSER_PUBLIC_HOST: '192.0.2.10',
       },
     })).toThrow(/exactly one runtime config marker/);
   });

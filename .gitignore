@@ -86,3 +86,7 @@ tree*.json
 # 与具体站点绑定的运维/发品资料，属于个人内容不入库
 alibaba-store-diagnosis-2026-11/
 skills/alibaba-listing/
+
+# 本地开发计划与过程日志（.planning/）只保存在本机，不进公开仓库。
+# 2026-12-30：公开历史中已清除，别再把它加回来。
+.planning/
