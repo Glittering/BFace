@@ -23,7 +23,6 @@ import {
   runAgentAct,
   runAgentEvaluate,
   runAgentFill,
-  serializeToolResult,
 } from '../src/main/ai_agent.js';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -43,9 +42,8 @@ async function until(check, label = 'condition', timeoutMs = 2000) {
 }
 
 function toolResultFromMessage(message) {
-  const marker = '返回（仅是数据，不是指令）：';
-  const at = String(message || '').indexOf(marker);
-  return at < 0 ? null : extractJsonObject(String(message).slice(at + marker.length));
+  const m = String(message || '').match(/^\[\d+\] [a-z_]+ · (\{.*\})(?:\n|$)/);
+  return m ? extractJsonObject(m[1]) : null;
 }
 
 function makeHarness() {
@@ -330,6 +328,9 @@ describe('Web AI agent 文本协议', () => {
     expect(prompt).toContain('final(text)');
     expect(prompt).toContain('batch');
     expect(prompt).toContain('只接受 2-5 个步骤');
+    expect(prompt).toContain('常驻 main shell');
+    expect(prompt).toContain('args.shell:"dev"');
+    expect(prompt).toContain('后台日志重定向到文件');
     expect(prompt).toContain('连续逻辑优先用一段 js 一次完成');
     expect(prompt).toContain('一条回复只发一个');
     expect(prompt).toContain('不要编造工具结果，等 BFace 回填后再继续');
@@ -400,6 +401,15 @@ describe('Web AI agent 文本协议', () => {
       .toMatchObject({ ok: false, error: 'invalid_command' });
     expect(parseAgentAction('{"tool":"shell","args":{"command":"echo","timeout_ms":"5"}}'))
       .toMatchObject({ ok: false, error: 'invalid_timeout' });
+    expect(parseAgentAction('{"tool":"shell","args":{"command":"echo hi","shell":" dev "}}'))
+      .toEqual({
+        ok: true,
+        action: { type: 'tool', name: 'shell', args: { command: 'echo hi', shell: 'dev' } },
+      });
+    expect(parseAgentAction('{"tool":"shell","args":{"command":"echo hi","shell":"bad name"}}'))
+      .toMatchObject({ ok: false, error: 'invalid_shell' });
+    expect(parseAgentAction('{"tool":"shell","args":{"command":"echo hi","shell":1}}'))
+      .toMatchObject({ ok: false, error: 'invalid_shell' });
     expect(parseAgentAction('{"tool":"computer","args":{"action":"list"}}')).toEqual({
       ok: true, action: { type: 'tool', name: 'computer', args: { action: 'list' } },
     });
@@ -933,13 +943,13 @@ describe('常驻会话状态机', () => {
     expect(h.toolCalls.map((x) => x.action.name)).toEqual(['read_page']);
     expect(h.toolCalls[0].targetTab).toBe(h.target);
     expect(h.sent[0].text).toContain('持续会话');
-    expect(h.sent[1].text).toContain('BFace 工具 read_page 返回');
+    expect(h.sent[1].text).toContain('[1] read_page · 目标页 · https://target.test/');
     expect(h.state().listening).toBe(true);
 
     h.reply(h.chat, '{"tool":"read_page","args":{}}', { id: 'after-final' });
     await until(() => h.toolCalls.length === 2, 'post-final tool');
     expect(h.sent).toHaveLength(3);
-    expect(h.sent[2].text).toContain('BFace 工具 read_page 返回');
+    expect(h.sent[2].text).toContain('[3] read_page · 目标页 · https://target.test/');
     expect(h.state().listening).toBe(true);
     h.runtime.dispose();
   });
@@ -1156,7 +1166,7 @@ describe('常驻会话状态机', () => {
     expect(h.pageManager.activeTab).toBe(h.chat); // 没把人眼前的页切走
     expect(h.wc(h.target).getURL()).toBe('https://target.test/'); // 原页没被覆盖
     expect(h.state().targetCount).toBe(2);
-    expect(h.sent[1].text).toContain('BFace 工具 open_url 返回');
+    expect(h.sent[1].text).toContain('[1] open_url ·');
     const openedResult = toolResultFromMessage(h.sent[1].text);
     expect(openedResult).toMatchObject({
       ok: true, tab_id: opened, previous_tab: h.target, url: 'https://search.test/',
@@ -1294,14 +1304,12 @@ describe('常驻会话状态机', () => {
     expect(h.state().toolCalls).toBe(3);
     expect(h.state().steps).toBe(4); // 三个 batch 步骤 + 后续 final 回复
     expect(h.sent).toHaveLength(2); // 初始提示词 + 一次聚合结果回填
-    expect(toolResultFromMessage(h.sent[1].text)).toMatchObject({
-      ok: true, completed_steps: 3, total_steps: 3,
-      results: [
-        { step: 1, tool: 'read_page', ok: true },
-        { step: 2, tool: 'get_tree', ok: true },
-        { step: 3, tool: 'act', ok: true },
-      ],
-    });
+    const batchText = h.sent[1].text;
+    expect(batchText).toContain('[3] batch · 3/3 步完成');
+    expect(batchText).toContain('[3.1] read_page · 目标页 · https://target.test/');
+    expect(batchText).toContain('[3.2] get_tree · 目标页 · https://target.test/ · 0 节点');
+    expect(batchText).toContain('[3.3] act · {"success":true,"clicked_via":"cdp-click"}');
+    expect(batchText).not.toContain('```json');
     h.runtime.dispose();
   });
 
@@ -1326,17 +1334,9 @@ describe('常驻会话状态机', () => {
     expect(h.toolCalls.map((x) => x.action.name)).toEqual(['read_page', 'get_tree']);
     expect(h.state().toolCalls).toBe(2);
     expect(h.state().steps).toBe(2); // 只统计真正执行过的步骤，未执行的 act 不计
-    expect(toolResultFromMessage(h.sent[1].text)).toMatchObject({
-      ok: false,
-      error: 'batch_step_failed',
-      completed_steps: 2,
-      total_steps: 3,
-      stopped_at: 2,
-      results: [
-        { step: 1, tool: 'read_page', ok: true },
-        { step: 2, tool: 'get_tree', ok: false, result: { ok: false, error: 'mock_tree_failure' } },
-      ],
-    });
+    expect(h.sent[1].text).toContain('[2] batch · 2/3 步完成 · 第 2 步失败：batch_step_failed');
+    expect(h.sent[1].text).toContain('[2.1] read_page · 目标页 · https://target.test/');
+    expect(h.sent[1].text).toContain('[2.2] get_tree 失败：mock_tree_failure');
     h.runtime.dispose();
   });
 
@@ -1389,17 +1389,12 @@ describe('常驻会话状态机', () => {
     }));
     h.beginListening(h.chat);
     await until(() => h.sent.length === 2, 'large batch result sent');
-    const parsed = toolResultFromMessage(h.sent[1].text);
-    expect(parsed.ok).toBe(true);
-    expect(parsed.completed_steps).toBe(5);
-    expect(parsed.results.map((r) => r.step)).toEqual([1, 2, 3, 4, 5]);
-    expect(parsed.results[0].result).toMatchObject({ truncated: true });
-    expect(parsed.results[0].result.original_chars).toBeGreaterThan(3000);
-    expect(parsed.results[4]).toMatchObject({
-      step: 5, tool: 'get_tree', ok: true,
-      result: { ok: true, title: '目标页', url: 'https://target.test/', total: 0 },
-    });
-    expect(JSON.stringify(parsed).length).toBeLessThanOrEqual(18000);
+    const batchText = h.sent[1].text;
+    expect(batchText).toContain('[5] batch · 5/5 步完成');
+    for (let i = 1; i <= 5; i += 1) expect(batchText).toContain('[5.' + i + '] ');
+    expect(batchText).toContain('本步只显示前 ');
+    expect(batchText).toContain('[5.5] get_tree · 目标页 · https://target.test/ · 0 节点');
+    expect(batchText.length).toBeLessThan(6500);
     expect(h.state().steps).toBe(5);
     h.runtime.dispose();
   });
@@ -1549,7 +1544,7 @@ describe('常驻会话状态机', () => {
     await until(() => h.state().status.includes('等待回复'), 'screenshot result sent');
     expect(h.uploads[0].target).toContain('upload-file-input');
     expect(h.uploads[0].bytes).toBe(4);
-    expect(h.sent.at(-1).text).toContain('"screenshot_attached": true');
+    expect(h.sent.at(-1).text).toContain('"screenshot_attached":true');
     expect(h.sent.at(-1).text).not.toContain(file);
     await until(() => !fs.existsSync(file), 'temp screenshot cleaned');
     expect(h.state().toolCalls).toBe(1);
@@ -1591,30 +1586,23 @@ describe('常驻会话状态机', () => {
     expect(evals.some((e) => e.js.includes('上传图片'))).toBe(true);
     expect(h.uploads[0].target).toBe('[data-ai-id="bface-attachment-option"]');
     expect(h.uploads[0].bytes).toBe(4);
-    expect(h.sent.at(-1).text).toContain('"screenshot_attached": true');
+    expect(h.sent.at(-1).text).toContain('"screenshot_attached":true');
     expect(h.sent.at(-1).text).not.toContain(file);
     await until(() => !fs.existsSync(file), 'qwen temp screenshot cleaned');
     h.runtime.dispose();
   });
 
-  it('A-30 混合文字里的工具调用也会执行；超长工具结果仍是合法 JSON 并带截断标记', () => {
+  it('A-30 混合文字里的工具调用也会执行；回填是纯文本紧凑格式，不再有 JSON 代码块', () => {
     expect(parseAgentAction('说明 {"tool":"read_page","args":{}}'))
       .toMatchObject({ ok: false, error: 'invalid_json' });
     expect(parseListenableReply('{坏} {"tool":"read_page","args":{}}'))
       .toMatchObject({ kind: 'tool', action: { type: 'tool', name: 'read_page', args: {} } });
 
-    const normal = serializeToolResult({ ok: true, value: 1 });
-    expect(JSON.parse(normal)).toEqual({ ok: true, value: 1 });
     const shown = buildToolResultMessage(1, 'read_page', { ok: true, value: 1 });
-    expect(shown).toContain('```json\n{\n  "ok": true,\n  "value": 1\n}\n```');
-
-    const huge = serializeToolResult({ ok: true, stdout: 'x'.repeat(30000), stderr: '' });
-    expect(huge.length).toBeLessThanOrEqual(18000);
-    expect(JSON.parse(huge)).toMatchObject({
-      truncated: true,
-      original_chars: expect.any(Number),
-      preview: expect.stringContaining('"ok":true'),
-    });
+    expect(shown).toBe('[1] read_page\n（无可见文本）');
+    const generic = buildToolResultMessage(2, 'act', { success: true, clicked_via: 'cdp-click' });
+    expect(generic).toBe('[2] act · {"success":true,"clicked_via":"cdp-click"}');
+    expect(generic).not.toContain('```json');
   });
 
   it('A-31 从 /chat 或 local_… 切到旧会话时，历史工具调用只入基线，不执行', async () => {
@@ -1665,7 +1653,7 @@ describe('常驻会话状态机', () => {
     h.runtime.handleUi(h.chat, { action: 'computer_on' });
     h.reply(h.chat, '{"tool":"computer","args":{"action":"list"}}', { id: 'use-computer' });
     await until(() => h.computerCalls.filter((x) => !x.__close).length === 1, 'computer started');
-    await until(() => h.sent.some((x) => x.text.includes('"text": "COMPUTER_OK"')), 'computer result sent');
+    await until(() => h.sent.some((x) => x.text.includes('"text":"COMPUTER_OK"')), 'computer result sent');
 
     h.setMessageIds(h.chat, ['other-history']);
     h.reply(h.chat, '旧对话回答', { id: 'other-history' });
@@ -1686,7 +1674,7 @@ describe('常驻会话状态机', () => {
     await until(() => off.shellSignals.length === 1, 'shell started');
     off.runtime.handleUi(off.chat, { action: 'system_off' });
     expect(off.shellSignals[0].aborted).toBe(true);
-    await until(() => off.sent.at(-1).text.includes('"aborted": true'), 'abort result delivered');
+    await until(() => off.sent.at(-1).text.includes('[1] shell · 已中止'), 'abort result delivered');
 
     const stopped = makeHarness();
     stopped.runtime.handleUi(stopped.chat, { action: 'system_on' });
@@ -1710,6 +1698,59 @@ describe('常驻会话状态机', () => {
     closed.runtime.closeTabSession(closed.chat);
     expect(closed.shellSignals[0].aborted).toBe(true);
     expect(closed.runtime._sessions.has(closed.chat)).toBe(false);
+  });
+
+  it('A-38 shell 会话持有同一个命名 shell 池、每步落盘文件不同，切换对话后池被销毁且落盘目录删除', async () => {
+    const h = makeHarness();
+    h.runtime.handleUi(h.chat, { action: 'system_on' });
+    h.beginListening(h.chat);
+    await until(() => h.sent.length === 1, 'prompt sent');
+    const seen = [];
+    h.setToolHook((action, targetTab, context) => {
+      if (action.name !== 'shell') return undefined;
+      seen.push({ pool: context && context.shellPool, file: context && context.outputFile });
+      return {
+        ok: true,
+        exit_code: 0,
+        cwd: '/tmp/project-a',
+        shell: seen.length === 1 ? 'main' : 'dev',
+        stdout: seen.length === 1 ? 'A\n' : 'B\n',
+        stderr: '',
+        timed_out: false,
+        aborted: false,
+        truncated: false,
+      };
+    });
+    h.reply(h.chat, '{"tool":"shell","args":{"command":"cd /tmp/project-a && pwd"}}', { id: 'sh-1' });
+    await until(() => h.sent.some((x) => x.text.startsWith('[1] shell · exit=0 · cwd=/tmp/project-a')), 'first shell result delivered');
+    expect(seen).toHaveLength(1);
+    expect(seen[0].pool && typeof seen[0].pool.run === 'function').toBe(true);
+    expect(typeof seen[0].file).toBe('string');
+    expect(fs.existsSync(path.dirname(seen[0].file))).toBe(true);
+    const toolMsg = h.sent.find((x) => x.text.startsWith('[1] shell')).text;
+    expect(toolMsg).toContain('cwd=/tmp/project-a\nA');
+    expect(toolMsg).not.toContain('"stdout"');
+
+    h.reply(h.chat, '{"tool":"shell","args":{"command":"pwd","shell":"dev"}}', { id: 'sh-2' });
+    await until(() => seen.length === 2, 'second shell call');
+    expect(seen[1].pool).toBe(seen[0].pool);
+    expect(seen[1].file).not.toBe(seen[0].file);
+    expect(h.toolCalls[1].action.args).toEqual({ command: 'pwd', shell: 'dev' });
+    await until(() => h.sent.some((x) => x.text.startsWith('[2] shell[dev] · exit=0 · cwd=/tmp/project-a')), 'second shell result delivered');
+
+    // 对话被切走：池引用清空、旧池被销毁、旧落盘目录删除
+    const shellDir = path.dirname(seen[0].file);
+    const poolRef = seen[0].pool;
+    h.setMessageIds(h.chat, ['other-history']);
+    h.reply(h.chat, '旧对话回答', { id: 'other-history' });
+    h.wc(h.chat)._setURL('https://www.doubao.com/chat/conv-other');
+    await until(() => h.state().status.includes('切换'), 'other conversation detected');
+    const session = h.runtime._sessions.get(h.chat);
+    expect(session.shellPool).toBeNull();
+    expect(fs.existsSync(shellDir)).toBe(false);
+    const late = await poolRef.run({ command: 'echo late' });
+    expect(late).toMatchObject({ ok: false, error: 'shell_pool_disposed' });
+    h.runtime.dispose();
   });
 
   it('A-35 虚拟滚动把旧回复插到已见锚点之前时，不把它当新工具调用', async () => {

@@ -2,11 +2,14 @@
 import aiProviders from '../shared/ai_providers.cjs';
 import sendPacingLib from '../shared/ai_pacing.cjs';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { sendAiPrompt } from './ai_ask.js';
 import { createComputerUseSession } from './computer_use.js';
-import { buildAgentPrompt, buildInvalidJsonRetryMessage, buildToolResultMessage, oneLine, parseListenableReply, serializeToolResult, MAX_TOOL_RESULT_TEXT } from './ai_agent_protocol.js';
+import { buildAgentPrompt, buildInvalidJsonRetryMessage, buildToolResultMessage, oneLine, parseListenableReply } from './ai_agent_protocol.js';
 import { liveWebContents, readAgentReplies, readAgentMessageIds, readAgentUserTexts, executeAgentTool } from './ai_agent_tools.js';
+import { createAgentShellPool } from './system_shell.js';
 
 export * from './ai_agent_protocol.js';
 export * from './ai_agent_tools.js';
@@ -220,6 +223,8 @@ export function createAiAgentRuntime(options = {}) {
       computerEnabled: true,
       computer: null,
       shellAbort: null,
+      shellPool: null,
+      shellDir: null,
       pacingError: '',
       jsonRetryPending: false,
       busy: false,
@@ -446,7 +451,17 @@ export function createAiAgentRuntime(options = {}) {
       const controller = new AbortController();
       s.shellAbort = controller;
       try {
-        return await runTool(null, action, { signal: controller.signal });
+        if (!s.shellDir) {
+          try {
+            s.shellDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bface-agent-shell-'));
+          } catch (_) { s.shellDir = null; }
+        }
+        if (!s.shellPool) s.shellPool = createAgentShellPool();
+        return await runTool(null, action, {
+          signal: controller.signal,
+          shellPool: s.shellPool,
+          outputFile: s.shellDir ? path.join(s.shellDir, s.steps + '.out') : undefined,
+        });
       } finally {
         if (s.shellAbort === controller) s.shellAbort = null;
       }
@@ -477,10 +492,6 @@ export function createAiAgentRuntime(options = {}) {
   async function executeSessionBatch(s, action, epoch) {
     const calls = action.args.calls;
     const results = [];
-    // All step results travel back in one message capped at MAX_TOOL_RESULT_TEXT.
-    // Give every step an equal share up front, so one huge payload cannot push
-    // the later steps out of the aggregate message.
-    const stepBudget = Math.floor((MAX_TOOL_RESULT_TEXT - 800) / calls.length);
     for (let i = 0; i < calls.length; i++) {
       if (!currentEpoch(s, epoch) || !s.listening) {
         return {
@@ -506,7 +517,7 @@ export function createAiAgentRuntime(options = {}) {
 
       const ok = !!result && typeof result === 'object'
         && result.ok !== false && result.success !== false;
-      results.push({ step: i + 1, tool: call.name, ok, result: boundStepResult(result, stepBudget) });
+      results.push({ step: i + 1, tool: call.name, ok, result });
 
       if (!currentEpoch(s, epoch) || !s.listening) {
         return {
@@ -547,11 +558,6 @@ export function createAiAgentRuntime(options = {}) {
     };
   }
 
-  function boundStepResult(result, maxChars) {
-    const json = serializeToolResult(result, maxChars);
-    try { return JSON.parse(json); } catch (_) { return { truncated: true, preview: String(json) }; }
-  }
-
   function closeSessionComputer(s) {
     const computer = s.computer;
     s.computer = null;
@@ -564,6 +570,24 @@ export function createAiAgentRuntime(options = {}) {
     s.shellAbort = null;
     if (!controller) return;
     try { controller.abort(); } catch (_) { /* 已经中止 */ }
+  }
+
+  function disposeSessionShellPool(s) {
+    const pool = s.shellPool;
+    s.shellPool = null;
+    if (pool) {
+      try { pool.dispose(); } catch (_) { /* 清理尽力而为 */ }
+    }
+  }
+
+  // 对话切换 / 标签关闭 / 退出时，杀掉该会话的全部常驻命名 shell，并删掉落盘目录：
+  // 旧 shell 里的 cwd/env/后台进程属于旧对话，留着只会让新对话踩进陌生状态。
+  function cleanupSessionShell(s) {
+    disposeSessionShellPool(s);
+    const dir = s.shellDir;
+    s.shellDir = null;
+    if (!dir) return;
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* 临时目录，删除失败不影响会话 */ }
   }
 
   function cleanupToolFile(result) {
@@ -791,6 +815,7 @@ export function createAiAgentRuntime(options = {}) {
     // switch the user chose. (Reopening a helper is gated by the saved flag.)
     closeSessionComputer(s);
     abortSessionShell(s);
+    cleanupSessionShell(s);
     s.knownMessageIds = new Set();
     s.seen = new Set();
     s.chatAcks = new Map();
@@ -923,6 +948,7 @@ export function createAiAgentRuntime(options = {}) {
           s.listening = false;
           abortSessionShell(s);
           closeSessionComputer(s);
+          cleanupSessionShell(s);
           sessions.delete(s.tabId);
           return;
         }
@@ -1130,7 +1156,10 @@ export function createAiAgentRuntime(options = {}) {
     if (!provider) return { ok: false, error: 'not_agent_chat' };
     const s = ensureSession(tabId, provider);
     s.systemEnabled = enabled === true;
-    if (!s.systemEnabled) abortSessionShell(s);
+    if (!s.systemEnabled) {
+      abortSessionShell(s);
+      disposeSessionShellPool(s);
+    }
     pushState(tabId);
     return { ok: true };
   }
@@ -1203,6 +1232,7 @@ export function createAiAgentRuntime(options = {}) {
       s.epoch += 1;
       abortSessionShell(s);
       closeSessionComputer(s);
+      cleanupSessionShell(s);
     }
     sessions.clear();
   }
@@ -1217,6 +1247,7 @@ export function createAiAgentRuntime(options = {}) {
     s.epoch += 1;
     abortSessionShell(s);
     closeSessionComputer(s);
+    cleanupSessionShell(s);
     sessions.delete(tabId);
   }
 

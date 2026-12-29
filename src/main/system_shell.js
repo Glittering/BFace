@@ -9,7 +9,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { TextDecoder } from 'node:util';
+import { StringDecoder } from 'node:string_decoder';
 // WHATWG TextDecoder lacks legacy Windows OEM pages (CP437/850/…); iconv-lite covers them all.
 import iconv from 'iconv-lite';
 import {
@@ -17,6 +19,7 @@ import {
   MAX_SHELL_TIMEOUT_MS,
   MAX_SHELL_COMMAND_LENGTH,
   MAX_SHELL_OUTPUT_BYTES,
+  MAX_SHELL_SPOOL_BYTES,
 } from '../shared/shell_limits.js';
 
 export {
@@ -24,6 +27,7 @@ export {
   MAX_SHELL_TIMEOUT_MS,
   MAX_SHELL_COMMAND_LENGTH,
   MAX_SHELL_OUTPUT_BYTES,
+  MAX_SHELL_SPOOL_BYTES,
 };
 
 const KILL_GRACE_MS = 500;
@@ -154,19 +158,24 @@ function invalid(error) {
  * Validate and resolve raw shell arguments. This is shared by the WS/MCP route
  * and the Web AI parser, so both accept the same shape and the same limits.
  */
-export function normalizeShellArgs(args = {}) {
+export function normalizeShellArgs(args = {}, options = {}) {
   const input = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   if (typeof input.command !== 'string' || !input.command.trim()) return invalid('invalid_command');
   if (input.command.length > MAX_SHELL_COMMAND_LENGTH) return invalid('command_too_long');
 
   const home = os.homedir();
-  let cwd = home;
+  let base = home;
+  if (options && typeof options.baseCwd === 'string' && options.baseCwd.trim()) {
+    // 会话 shell：相对路径以会话当前 cwd 为基准，而不是主目录。
+    base = path.resolve(home, options.baseCwd.trim());
+  }
+  let cwd = base;
   if (input.cwd !== undefined && input.cwd !== null && input.cwd !== '') {
     if (typeof input.cwd !== 'string') return invalid('invalid_cwd');
     let raw = input.cwd.trim();
     if (raw === '~') raw = home;
     else if (raw.startsWith('~/') || raw.startsWith('~\\')) raw = path.join(home, raw.slice(2));
-    if (raw) cwd = path.resolve(home, raw);
+    if (raw) cwd = path.resolve(base, raw);
     try {
       if (!fs.statSync(cwd).isDirectory()) return invalid('cwd_not_directory');
     } catch (_) {
@@ -274,31 +283,11 @@ function terminateTree(child, force, extraPids = []) {
   }
 }
 
-/**
- * Run one non-interactive shell command in the user's account.
- *
- * `options.signal` is the cancellation boundary for the Web AI listener. An
- * abort kills the same process tree as a timeout and returns `aborted:true`.
- * A command that finishes normally is not killed because it left a background
- * child; once the shell has exited, a background process holding stdout can no
- * longer keep this call waiting forever.
- *
- * @returns {Promise<{ok:boolean,error?:string,message?:string,exit_code?:number|null,
- *   stdout?:string,stderr?:string,timed_out?:boolean,truncated?:boolean,
- *   aborted?:boolean}>}
- */
-export function runShell(args = {}, options = {}) {
-  const input = normalizeShellArgs(args);
-  if (!input.ok) return Promise.resolve(input);
-  const signal = options && options.signal;
-  if (signal && signal.aborted) {
-    return Promise.resolve({
-      ok: true, exit_code: null, stdout: '', stderr: '',
-      timed_out: false, truncated: false, aborted: true,
-    });
-  }
-
-  const spec = shellFor(input.command);
+function runShellSpec(spec, input, options = {}) {
+  const signal = options.signal;
+  const maxBytes = Number.isInteger(options.maxBytes) && options.maxBytes > 0
+    ? options.maxBytes
+    : MAX_SHELL_OUTPUT_BYTES;
   return new Promise((resolve) => {
     let child;
     try {
@@ -317,7 +306,7 @@ export function runShell(args = {}, options = {}) {
 
     const outChunks = [];
     const errChunks = [];
-    let remaining = MAX_SHELL_OUTPUT_BYTES;
+    let remaining = maxBytes;
     let truncated = false;
     let timedOut = false;
     let aborted = false;
@@ -461,4 +450,529 @@ export function runShell(args = {}, options = {}) {
       beginTermination('timeout').catch(() => {});
     }, input.timeout_ms);
   });
+}
+
+/**
+ * Run one non-interactive shell command in the user's account.
+ *
+ * `options.signal` is the cancellation boundary for the Web AI listener. An
+ * abort kills the same process tree as a timeout and returns `aborted:true`.
+ * A command that finishes normally is not killed because it left a background
+ * child; once the shell has exited, a background process holding stdout can no
+ * longer keep this call waiting forever.
+ *
+ * @returns {Promise<{ok:boolean,error?:string,message?:string,exit_code?:number|null,
+ *   stdout?:string,stderr?:string,timed_out?:boolean,truncated?:boolean,
+ *   aborted?:boolean}>}
+ */
+export function runShell(args = {}, options = {}) {
+  const input = normalizeShellArgs(args);
+  if (!input.ok) return Promise.resolve(input);
+  const signal = options && options.signal;
+  if (signal && signal.aborted) {
+    return Promise.resolve({
+      ok: true, exit_code: null, stdout: '', stderr: '',
+      timed_out: false, truncated: false, aborted: true,
+    });
+  }
+  return runShellSpec(shellFor(input.command), input, { signal, maxBytes: MAX_SHELL_OUTPUT_BYTES });
+}
+
+function shSingleQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+}
+
+function spoolOutput(filePath, text) {
+  if (typeof filePath !== 'string' || !filePath) return '';
+  try {
+    fs.writeFileSync(filePath, text, { mode: 0o600 });
+    return filePath;
+  } catch (_) {
+    return '';
+  }
+}
+
+function countOutputLines(text) {
+  if (!text) return 0;
+  const parts = text.split('\n');
+  return text.endsWith('\n') ? parts.length - 1 : parts.length;
+}
+
+function finalizeAgentShell(raw, { cwd, outputFile, cwdReset } = {}) {
+  if (!raw || raw.ok === false) return raw;
+  const stdout = typeof raw.stdout === 'string' ? raw.stdout : '';
+  const file = stdout && outputFile ? spoolOutput(outputFile, stdout) : '';
+  return {
+    ...raw,
+    cwd: cwd || null,
+    ...(cwdReset ? { cwd_reset: true } : {}),
+    ...(file ? { output_file: file } : {}),
+    lines: countOutputLines(stdout),
+  };
+}
+
+/**
+ * Web-AI 会话用的 shell：在 runShell 之上加两件事。
+ *   1) 探针：命令先写临时脚本再 source 执行，尾部打印 `$?` 与 `$PWD`。
+ *      调用方据此把 cwd 存回会话（下次不传 cwd 就沿用），结果里回报 exit/cwd。
+ *      `exit`、`exec`、超时被杀等拿不到探针时：exit 用进程退出码，cwd 留 null（沿用旧的）。
+ *   2) 落盘：完整 stdout 写到 options.outputFile；上限用 MAX_SHELL_SPOOL_BYTES，
+ *      远大于回填展示预算（展示裁剪在 ai_agent_protocol.formatShellResult）。
+ * Windows 没有 POSIX 探针：退化为普通 runShell（cwd 不跨调用保留）。
+ */
+export async function runAgentShell(args = {}, options = {}) {
+  const signal = options && options.signal;
+  const home = os.homedir();
+  let baseCwd = '';
+  let cwdReset = false;
+  if (typeof options.cwd === 'string' && options.cwd.trim()) {
+    const candidate = options.cwd.trim();
+    try {
+      if (fs.statSync(candidate).isDirectory()) baseCwd = candidate;
+      else cwdReset = true;
+    } catch (_) { cwdReset = true; }
+  }
+  const input = normalizeShellArgs(args, { baseCwd: baseCwd || home });
+  if (!input.ok) return input;
+  if (signal && signal.aborted) {
+    return {
+      ok: true, exit_code: null, stdout: '', stderr: '', timed_out: false,
+      truncated: false, aborted: true, cwd: null,
+    };
+  }
+
+  if (process.platform === 'win32') {
+    const raw = await runShellSpec(shellFor(input.command), input, {
+      signal, maxBytes: MAX_SHELL_SPOOL_BYTES,
+    });
+    return finalizeAgentShell(raw, { cwd: null, outputFile: options.outputFile, cwdReset });
+  }
+
+  const nonce = randomBytes(6).toString('hex');
+  const scriptFile = path.join(os.tmpdir(), 'bface-cmd-' + process.pid + '-' + Date.now() + '-' + nonce + '.sh');
+  const probeTag = 'BFACE_SHELL_' + nonce;
+  let raw;
+  try {
+    fs.writeFileSync(scriptFile, input.command + '\n', { mode: 0o600 });
+    const source = '. ' + shSingleQuote(scriptFile)
+      + ' ; __bf_rc_' + nonce + '=$?'
+      + " ; printf '\\036\\037" + probeTag + "\\037%s\\037%s\\036' \"$__bf_rc_" + nonce + '" "$PWD"';
+    raw = await runShellSpec(shellFor(source), input, { signal, maxBytes: MAX_SHELL_SPOOL_BYTES });
+  } finally {
+    try { fs.unlinkSync(scriptFile); } catch (_) { /* 临时脚本，删不掉也无妨 */ }
+  }
+  if (!raw || raw.ok === false) {
+    return finalizeAgentShell(raw, { cwd: null, outputFile: options.outputFile, cwdReset });
+  }
+
+  const marker = '\x1e\x1f' + probeTag + '\x1f';
+  let stdout = raw.stdout;
+  let cwd = null;
+  let exitCode = raw.exit_code;
+  const at = stdout.lastIndexOf(marker);
+  if (at >= 0) {
+    const rest = stdout.slice(at + marker.length);
+    const end = rest.indexOf('\x1e');
+    const payload = end >= 0 ? rest.slice(0, end) : rest;
+    stdout = stdout.slice(0, at);
+    const sep = payload.indexOf('\x1f');
+    const rcRaw = sep >= 0 ? payload.slice(0, sep) : payload;
+    const pwdRaw = sep >= 0 ? payload.slice(sep + 1) : '';
+    const rc = Number(rcRaw);
+    if (rcRaw !== '' && Number.isInteger(rc)) exitCode = ((rc % 256) + 256) % 256;
+    if (pwdRaw) cwd = pwdRaw;
+  }
+  return finalizeAgentShell(
+    { ...raw, stdout, exit_code: exitCode },
+    { cwd, outputFile: options.outputFile, cwdReset }
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 常驻命名 shell 池（Web-AI 会话用）
+//
+// runAgentShell 每条命令都起一个新 shell，只把 cwd 存回会话；cd/export 和
+// 后台进程跨不过去。这里把 shell 本身留着：每个名字（默认 main，可另开最多
+// MAX_AGENT_SHELLS 个）对应一个常驻的登录 shell 进程，命令通过 stdin 送进去，
+// 尾部用 sentinel 回传 $? 与 $PWD。同一个对话标签页持有一个池，切对话/关页就
+// dispose 掉整棵进程树。超时/中止/exit 会杀掉或失去该 shell，下次同名调用
+// 自动重建。
+// ---------------------------------------------------------------------------
+
+export const MAX_AGENT_SHELLS = 4;
+const AGENT_SHELL_NAME_RE = /^[A-Za-z0-9_-]{1,24}$/;
+const AGENT_SHELL_STDERR_MAX_CHARS = 64 * 1024;
+
+function normalizeShellName(value) {
+  if (value === undefined || value === null || value === '') return { ok: true, name: 'main' };
+  if (typeof value !== 'string') return { ok: false, error: 'invalid_shell_name' };
+  const name = value.trim();
+  if (!name) return { ok: true, name: 'main' };
+  if (!AGENT_SHELL_NAME_RE.test(name)) return { ok: false, error: 'invalid_shell_name' };
+  return { ok: true, name };
+}
+
+function finishShellActive(shell, act, raw, cwd) {
+  if (act.finished) return;
+  act.finished = true;
+  if (act.timeoutTimer) { clearTimeout(act.timeoutTimer); act.timeoutTimer = null; }
+  if (act.signal && act.onAbort) {
+    try { act.signal.removeEventListener('abort', act.onAbort); } catch (_) { /* 非 AbortSignal */ }
+  }
+  if (shell.active === act) shell.active = null;
+  const result = finalizeAgentShell(raw, { cwd: cwd || null, outputFile: act.outputFile });
+  result.shell = shell.name;
+  act.resolve(result);
+}
+
+class PersistentAgentShell {
+  constructor(name) {
+    this.name = name;
+    this.child = null;
+    this.dead = false;
+    this.disposed = false;
+    this.active = null;
+    this.queue = Promise.resolve();
+    this.cwd = os.homedir();
+    this.nonce = randomBytes(6).toString('hex');
+    this.seq = 0;
+  }
+
+  run(args, options = {}) {
+    const task = () => this.execOne(args, options);
+    const p = this.queue.then(task, task);
+    this.queue = p.then(() => {}, () => {});
+    return p;
+  }
+
+  ensureSpawned() {
+    if (this.child && !this.dead) return { ok: true };
+    const file = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
+    let child;
+    try {
+      child = spawn(file, ['-l', '-s'], {
+        cwd: os.homedir(),
+        env: process.env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        detached: true,
+      });
+    } catch (e) {
+      this.dead = true;
+      return { ok: false, error: 'spawn_failed', message: String((e && e.message) || e).slice(0, 500) };
+    }
+    this.seq = 0;
+    this.cwd = os.homedir();
+    this.child = child;
+    this.dead = false;
+
+    const outDecoder = new StringDecoder('utf8');
+    const errDecoder = new StringDecoder('utf8');
+    let exitInfo = null;
+    let exitTimer = null;
+    let procDone = false;
+
+    const finishProc = () => {
+      if (procDone) return;
+      procDone = true;
+      if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
+      if (this.child !== child) return;
+      this.child = null;
+      this.dead = true;
+      for (const stream of [child.stdout, child.stderr]) {
+        try { if (stream) stream.destroy(); } catch (_) { /* 已关闭 */ }
+      }
+      const act = this.active;
+      if (act && !act.finished) {
+        this.flushPending(act);
+        const raw = {
+          ok: true,
+          exit_code: exitInfo && Number.isInteger(exitInfo.code) ? exitInfo.code : null,
+          stdout: act.stdout,
+          stderr: act.stderr,
+          timed_out: false,
+          truncated: act.truncated,
+          ...(exitInfo && exitInfo.signal ? { signal: exitInfo.signal } : {}),
+        };
+        finishShellActive(this, act, raw, null);
+      }
+    };
+
+    child.stdout.on('data', (chunk) => {
+      if (this.child !== child) return;
+      const text = outDecoder.write(chunk);
+      const act = this.active;
+      if (!act || act.finished || !text) return;
+      this.feedStdout(act, text);
+    });
+    child.stderr.on('data', (chunk) => {
+      if (this.child !== child) return;
+      const text = errDecoder.write(chunk);
+      const act = this.active;
+      if (!act || act.finished || !text) return;
+      this.appendStderr(act, text);
+    });
+    child.on('error', (e) => {
+      if (this.child !== child) return;
+      const act = this.active;
+      if (act && !act.finished) {
+        finishShellActive(this, act, {
+          ok: false,
+          error: 'spawn_failed',
+          message: String((e && e.message) || e).slice(0, 500),
+        }, null);
+      }
+      this.child = null;
+      this.dead = true;
+    });
+    child.on('exit', (code, exitSignal) => {
+      if (this.child !== child || procDone) return;
+      exitInfo = { code, signal: exitSignal };
+      // 给管道一点排空时间；后台子进程占着 stdout 时也不等 close 吊死。
+      exitTimer = setTimeout(finishProc, EXIT_DRAIN_MS);
+    });
+    child.on('close', (code, closeSignal) => {
+      if (this.child !== child || procDone) return;
+      if (!exitInfo) exitInfo = { code, signal: closeSignal };
+      finishProc();
+    });
+    return { ok: true };
+  }
+
+  flushPending(act) {
+    const pending = act.pendingOut || '';
+    act.pendingOut = '';
+    if (!pending) return;
+    const cut = pending.indexOf('\x1e\x1f');
+    this.appendOut(act, cut >= 0 ? pending.slice(0, cut) : pending);
+  }
+
+  appendOut(act, text) {
+    if (!text) return;
+    const room = MAX_SHELL_SPOOL_BYTES - act.outChars;
+    if (room <= 0) { act.truncated = true; return; }
+    const piece = text.length > room ? text.slice(0, room) : text;
+    if (piece.length < text.length) act.truncated = true;
+    act.stdout += piece;
+    act.outChars += piece.length;
+  }
+
+  appendStderr(act, text) {
+    if (!text || act.errChars >= AGENT_SHELL_STDERR_MAX_CHARS) return;
+    const room = AGENT_SHELL_STDERR_MAX_CHARS - act.errChars;
+    const piece = text.length > room ? text.slice(0, room) : text;
+    act.stderr += piece;
+    act.errChars += piece.length;
+  }
+
+  feedStdout(act, text) {
+    if (act.finished || !text) return;
+    const prefix = '\x1e\x1f' + act.tag + '\x1f';
+    let combined = act.pendingOut + text;
+    act.pendingOut = '';
+    for (;;) {
+      const at = combined.indexOf(prefix);
+      if (at < 0) {
+        const keep = prefix.length - 1;
+        if (combined.length > keep) {
+          this.appendOut(act, combined.slice(0, combined.length - keep));
+          combined = combined.slice(combined.length - keep);
+        }
+        act.pendingOut = combined;
+        return;
+      }
+      this.appendOut(act, combined.slice(0, at));
+      const after = combined.slice(at + prefix.length);
+      const end = after.indexOf('\x1e');
+      if (end < 0) {
+        act.pendingOut = combined.slice(at);
+        return;
+      }
+      const payload = after.slice(0, end);
+      const sep = payload.indexOf('\x1f');
+      const rcRaw = sep >= 0 ? payload.slice(0, sep) : payload;
+      const pwdRaw = sep >= 0 ? payload.slice(sep + 1) : '';
+      const rc = Number(rcRaw);
+      const exitCode = rcRaw !== '' && Number.isInteger(rc) ? ((rc % 256) + 256) % 256 : null;
+      const cwd = pwdRaw || null;
+      const raw = {
+        ok: true,
+        exit_code: exitCode,
+        stdout: act.stdout,
+        stderr: act.stderr,
+        timed_out: false,
+        truncated: act.truncated,
+      };
+      if (cwd) this.cwd = cwd;
+      finishShellActive(this, act, raw, cwd);
+      return;
+    }
+  }
+
+  killChild(child) {
+    if (!child || !child.pid) return;
+    // 同步杀掉整个进程组：池的 dispose 经常发生在切对话/关 tab/退出时，
+    // 不能把真正的 kill 排在一次异步 ps 之后（进程可能已经先退出）。
+    try { child.stdin.destroy(); } catch (_) { /* 已关闭 */ }
+    terminateTree(child, true);
+  }
+
+  abortActive(act, kind) {
+    if (!act || act.finished) return;
+    this.flushPending(act);
+    const raw = {
+      ok: true,
+      exit_code: null,
+      stdout: act.stdout,
+      stderr: act.stderr,
+      timed_out: kind === 'timeout',
+      truncated: act.truncated,
+      ...(kind === 'abort' ? { aborted: true } : {}),
+    };
+    const child = this.child;
+    this.child = null;
+    this.dead = true;
+    finishShellActive(this, act, raw, null);
+    if (child) this.killChild(child);
+  }
+
+  execOne(rawArgs, options) {
+    return new Promise((resolve) => {
+      if (this.disposed) {
+        resolve({ ok: false, error: 'shell_session_closed', shell: this.name });
+        return;
+      }
+      const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
+      const input = normalizeShellArgs(args, { baseCwd: this.cwd || os.homedir() });
+      if (!input.ok) {
+        resolve({ ...input, shell: this.name });
+        return;
+      }
+      const signal = options && options.signal;
+      if (signal && signal.aborted) {
+        resolve({
+          ok: true, exit_code: null, stdout: '', stderr: '', timed_out: false,
+          truncated: false, aborted: true, cwd: null, shell: this.name,
+        });
+        return;
+      }
+      const spawnRes = this.ensureSpawned();
+      if (!spawnRes.ok) {
+        resolve({ ...spawnRes, shell: this.name });
+        return;
+      }
+      const child = this.child;
+      const tag = 'BF' + this.nonce + '_' + (++this.seq);
+      const act = {
+        resolve,
+        outputFile: options && options.outputFile,
+        tag,
+        stdout: '',
+        stderr: '',
+        outChars: 0,
+        errChars: 0,
+        truncated: false,
+        pendingOut: '',
+        finished: false,
+        timeoutTimer: null,
+        signal: null,
+        onAbort: null,
+      };
+      this.active = act;
+
+      act.timeoutTimer = setTimeout(() => {
+        this.abortActive(act, 'timeout');
+      }, input.timeout_ms);
+      if (signal) {
+        act.signal = signal;
+        act.onAbort = () => this.abortActive(act, 'abort');
+        try { signal.addEventListener('abort', act.onAbort, { once: true }); } catch (_) { /* 非 AbortSignal */ }
+      }
+
+      const hasCwd = args.cwd !== undefined && args.cwd !== null && args.cwd !== '';
+      // eval -- '...'：命令里的语法错误只让这一步返回非 0，不会把常驻 shell 打死。
+      // printf 走 builtin，避免用户命令重定义 printf / 同名函数干扰协议。
+      const frame = (hasCwd ? 'cd -- ' + shSingleQuote(input.cwd) + '\n' : '')
+        + 'eval -- ' + shSingleQuote(input.command) + '\n'
+        + '__bf_rc=$?\n'
+        + "builtin printf '\\036\\037" + tag + "\\037%s\\037%s\\036' \"$__bf_rc\" \"$PWD\"\n"
+        + 'unset __bf_rc\n';
+      try {
+        child.stdin.write(frame);
+      } catch (e) {
+        this.child = null;
+        this.dead = true;
+        finishShellActive(this, act, {
+          ok: false,
+          error: 'shell_write_failed',
+          message: String((e && e.message) || e).slice(0, 300),
+        }, null);
+        this.killChild(child);
+      }
+    });
+  }
+
+  dispose() {
+    this.disposed = true;
+    const child = this.child;
+    this.child = null;
+    this.dead = true;
+    const act = this.active;
+    if (act && !act.finished) {
+      this.flushPending(act);
+      finishShellActive(this, act, {
+        ok: true, exit_code: null, stdout: act.stdout, stderr: act.stderr,
+        timed_out: false, truncated: act.truncated, aborted: true,
+      }, null);
+    }
+    if (child) this.killChild(child);
+  }
+}
+
+/**
+ * 每个 AI 对话标签页一个池。默认名字 main；args.shell 可指定别的名字另开
+ * （最多 MAX_AGENT_SHELLS 个）。同一名字的命令按队列串行执行。
+ * dispose() 杀掉池里所有 shell 进程树；之后 run() 返回 shell_pool_disposed。
+ */
+export function createAgentShellPool() {
+  const sessions = new Map();
+  let disposed = false;
+  return {
+    async run(args = {}, options = {}) {
+      if (disposed) return { ok: false, error: 'shell_pool_disposed' };
+      const rawArgs = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+      const nm = normalizeShellName(rawArgs.shell);
+      if (!nm.ok) return nm;
+      if (process.platform === 'win32') {
+        // Windows 没有 POSIX 常驻 shell 语义：退化成单次 runAgentShell，cwd 不跨调用。
+        const res = await runAgentShell(rawArgs, {
+          signal: options && options.signal,
+          outputFile: options && options.outputFile,
+        });
+        return { ...res, shell: nm.name };
+      }
+      let session = sessions.get(nm.name);
+      if (!session) {
+        if (sessions.size >= MAX_AGENT_SHELLS) {
+          return {
+            ok: false,
+            error: 'too_many_shells',
+            shell: nm.name,
+            message: '最多 ' + MAX_AGENT_SHELLS + ' 个命名 shell，请复用已有名字',
+          };
+        }
+        session = new PersistentAgentShell(nm.name);
+        sessions.set(nm.name, session);
+      }
+      return session.run(rawArgs, options);
+    },
+    dispose() {
+      disposed = true;
+      for (const session of sessions.values()) {
+        try { session.dispose(); } catch (_) { /* 清理尽力而为 */ }
+      }
+      sessions.clear();
+    },
+    size() { return sessions.size; },
+  };
 }

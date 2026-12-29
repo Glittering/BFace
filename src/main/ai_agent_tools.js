@@ -339,7 +339,15 @@ export async function executeAgentTool(pageManager, targetTab, action, options =
   if (action.name === 'act') return runAgentAct(pageManager, targetTab, action.args);
   if (action.name === 'fill') return runAgentFill(pageManager, targetTab, action.args);
   if (action.name === 'evaluate') return runAgentEvaluate(pageManager, targetTab, action.args);
-  if (action.name === 'shell') return runShell(action.args, { signal: options.signal });
+  if (action.name === 'shell') {
+    if (options.shellPool) {
+      return options.shellPool.run(action.args, {
+        signal: options.signal,
+        outputFile: options.outputFile,
+      });
+    }
+    return runShell(action.args, { signal: options.signal });
+  }
   if (action.name === 'open_url' || action.name === 'navigate') {
     if (!liveWebContents(pageManager, targetTab)) return { ok: false, error: 'tab_closed' };
     try {
