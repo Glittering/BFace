@@ -43,9 +43,10 @@ if (args.some((a) => a === '--notes' || a.startsWith('--notes=')) && !notesFile)
   console.error(`✗ --notes 指定的发版说明文件不存在或未提供：${notesArg || '(空)'}`);
   process.exit(1);
 }
-// 全量测试 4 分钟起，发版时默认只跑"会拦住错误发版"的那几个：
-// 版本一致性、导入完整性、schema 预算。其余靠 CI / 平时。
-const fullTests = args.includes('--full-test');
+// 发版默认跑全量 vitest（约 3 分钟）。历史默认只跑 5 个快速测试文件，曾让
+// 单测回归在发版时漏网；--full-test 仍接受但已是默认行为（兼容旧命令行）。
+// 应急开关 --quick-test 必须显式给出并打印警告，正常发版不许用。
+const quickTests = args.includes('--quick-test');
 // --resume：版本号已经 bump 过、commit/tag/push 都做完了，只是后面的打包/上传/
 // 发布没走完（例如交叉打包校验失败）。重跑时不能再 bump 一次（3.0.0 → 4.0.0），
 // 所以这一步必须显式声明，并核对"当前版本号确实已经有对应的 tag"。
@@ -170,8 +171,7 @@ if (resume) {
 }
 
 if (dry) {
-  warn('--dry：只打印，不写文件、不提交、不发布');
-  process.exit(0);
+  warn('--dry：只跑闸门与计划检查，不写版本号、不提交、不打 tag、不推送、不发布');
 }
 
 function rewrite(file, fn) {
@@ -181,7 +181,10 @@ function rewrite(file, fn) {
   if (after === before) throw new Error(`${file} 没发生替换 —— 版本号格式变了？请人工确认`);
   fs.writeFileSync(p, after);
 }
-if (!resume) {
+if (dry) {
+  ok(`--dry：计划把版本号从 ${from} 改为 ${to}（未写入文件）`);
+  mark('版本号');
+} else if (!resume) {
 rewrite('package.json', (s) => s.replace(`"version": "${from}"`, `"version": "${to}"`));
 // server.json 里有两处（顶层 + packages[0]），必须都改：只改顶层会让
 // registry 认为"清单说 2.1.3、实际包是 2.1.2"，校验直接不通过。
@@ -213,19 +216,24 @@ mark('版本号');
 }
 
 // ---- 2. 测试 --------------------------------------------------------------
-step(fullTests ? '全量测试' : '发版闸门测试');
-const testFiles = fullTests
-  ? []
-  : ['tests/test_version.js', 'tests/test_imports.js', 'tests/test_api_budget.js', 'tests/test_mcp_tools.js', 'tests/test_release_loop.js'];
+step(quickTests ? '应急快速测试（--quick-test，非全量）' : '全量测试');
+if (quickTests) {
+  warn('应急开关 --quick-test：只跑 5 个闸门测试文件，不代表全量通过；正常发版请去掉该开关。');
+}
+const testFiles = quickTests
+  ? ['tests/test_version.js', 'tests/test_imports.js', 'tests/test_api_budget.js', 'tests/test_mcp_tools.js', 'tests/test_release_loop.js']
+  : [];
 // npm / npx 在 Windows 上是 .cmd 垫片，spawnSync 不带 shell 会 ENOENT
 // （status 为 null，看起来像"测试失败"）。shell 只在 Windows 打开，
 // 其余平台保持直接 spawn，避免多一层引号解析。
 const shellOpt = process.platform === 'win32' ? { shell: true } : {};
 const t = spawnSync('npx', ['vitest', 'run', ...testFiles, '--no-file-parallelism'], {
-  cwd: ROOT, encoding: 'utf8', ...shellOpt,
+  cwd: ROOT, encoding: 'utf8', ...shellOpt, timeout: 1800000,
 });
 if (t.status !== 0) {
-  fail('测试未通过，发版中止。版本号改动已写在工作区，可用 git checkout 撤销。');
+  fail(dry
+    ? '测试未通过，--dry 闸门中止（未写版本号/未提交/未打 tag）。'
+    : '测试未通过，发版中止。版本号改动已写在工作区，可用 git checkout 撤销。');
   if (t.error) console.log(`    启动失败：${t.error.message}`);
   const testOutput = `${t.stdout || ''}${t.stderr || ''}`;
   // 失败时至少保留可复查的完整输出；只打印末尾 25 行会丢掉具体失败用例。
@@ -237,6 +245,34 @@ if (t.status !== 0) {
 }
 ok('测试通过');
 mark('测试');
+
+// ---- 2.5 核心 e2e 闸门（fail-closed） -------------------------------------
+// 单测跑 jsdom，碰不到真实 Electron/CDP/指针事件；发版前必须过核心 e2e。
+step('核心 e2e 闸门（interact / upload / security / contract）');
+const e2eEnv = { ...process.env };
+delete e2eEnv.ELECTRON_RUN_AS_NODE;
+delete e2eEnv.NODE_OPTIONS;
+if (process.platform === 'linux' && !e2eEnv.ELECTRON_DISABLE_SANDBOX) e2eEnv.ELECTRON_DISABLE_SANDBOX = '1';
+const e2eRun = spawnSync(process.execPath, ['scripts/verify_core_e2e.cjs', 'interact,upload,security,contract'], {
+  cwd: ROOT, encoding: 'utf8', env: e2eEnv, timeout: 1800000,
+});
+if (e2eRun.status !== 0) {
+  fail('核心 e2e 未通过，发版中止（fail-closed，不产生 tag）。');
+  if (e2eRun.error) console.log(`    启动失败：${e2eRun.error.message}`);
+  const e2eOutput = `${e2eRun.stdout || ''}${e2eRun.stderr || ''}`;
+  const e2eLog = path.join(os.tmpdir(), `bface-release-e2e-${to}.log`);
+  try { fs.writeFileSync(e2eLog, e2eOutput); } catch (_) {}
+  console.log(e2eOutput.split('\n').slice(-60).join('\n'));
+  console.log(`    完整 e2e 输出：${e2eLog}`);
+  process.exit(1);
+}
+ok('核心 e2e 通过');
+mark('e2e 闸门');
+
+if (dry) {
+  warn('--dry：全部闸门通过；未写版本号、未 commit/tag/push、未打包发布。');
+  process.exit(0);
+}
 
 // ---- 3. commit + tag ------------------------------------------------------
 step('提交并打 tag');
@@ -862,7 +898,7 @@ if (args.includes('--no-install')) {
 // ---- 摘要 -----------------------------------------------------------------
 console.log(`\n${c(36)}── v${to} 发版摘要 ──${c(0)}`);
 console.log('   已完成: ' + (done.length ? done.join(' → ') : '（无）'));
-const skipped = ['版本号', '测试', 'commit', 'tag', 'git push', 'github release', '打包', '打包校验', 'release asset', 'npm publish', 'mcp registry', '安装', '产物验收']
+const skipped = ['版本号', '测试', 'e2e 闸门', 'commit', 'tag', 'git push', 'github release', '打包', '打包校验', 'release asset', 'npm publish', 'mcp registry', '安装', '产物验收']
   .filter((s) => !done.includes(s));
 if (skipped.length) console.log(`   未完成: ${skipped.join(', ')}`);
 process.exit(skipped.length ? 2 : 0);

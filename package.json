@@ -67,6 +67,8 @@
     "lint": "eslint src scripts bin",
     "lint:fix": "eslint src scripts bin --fix",
     "syntax": "node scripts/check_syntax.cjs",
+    "e2e:core": "node scripts/verify_core_e2e.cjs",
+    "verify": "npm run lint && npm run syntax && npm test && npm run e2e:core",
     "smoke": "node e2e/smoke_ws.cjs",
     "profile": "node e2e/profile_ws.cjs",
     "profile:life": "node e2e/profile_lifecycle_ws.cjs",

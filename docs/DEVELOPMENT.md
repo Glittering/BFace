@@ -31,9 +31,10 @@
 | 全量单测 | `npm test` | 先 `pretest` 生成 `build/icon.png`，再 `vitest run` |
 | 直接运行 Vitest | `npx vitest run` | `tests/_global_icons.mjs` 作为 globalSetup 会补齐图标 PNG，macOS/Linux 均可复现 |
 | 运行单个测试文件 | `npx vitest run tests/test_xxx.js` | 修 bug 时先跑红，再跑绿 |
-| 静态检查 | `npm run lint`（S5 引入） | ESLint flat config + 语法检查 |
-| 统一验收门禁 | `npm run verify`（S6 引入） | lint + 文档一致性 + 全量单测 + 核心 e2e |
-| 核心 e2e | `npm run smoke` / `security` / `background` / `input_routing` / `contract` | 起真实 Electron（隔离 profile），改动涉及相应区域必须跑 |
+| 静态检查 | `npm run lint` / `npm run syntax` | ESLint flat config；`node --check` 全量语法检查 |
+| 统一验收门禁 | `npm run verify` | `lint` + `syntax` + 全量单测（含文档一致性测试）+ 核心 e2e（`smoke/interact/upload/security/contract`） |
+| 核心 e2e | `npm run e2e:core` | 复用 `e2e/run_all.cjs`，独立端口 + 可信摘要，fail-closed |
+| 单项 e2e | `npm run smoke` / `security` / `background` / `input_routing` / `contract` | 起真实 Electron（隔离 profile），改动涉及相应区域必须跑 |
 | 全量 e2e | `npm run e2e:all` | 全部 29 个套件，发版前跑 |
 | 文档一致性 | `npx vitest run tests/test_docs_consistency.js` | 工具数、禁止过期说法、链接、Node engines |
 | 图标产物 | `npm run icons` / `npm run icon:check` | 改 `build/icon.svg` 后重建整条图标链 |
@@ -58,7 +59,7 @@
 
 ### 3.2 代码结构约束
 
-- **大文件预算**：`src/main/page_manager.js` 拆分后不得超过 **6800 行**（由 `tests/test_code_budget.js` 钉住，S5 建立）；
+- **大文件预算**：`src/main/page_manager.js` 拆分后不得超过 **6800 行**（由 `tests/test_file_size_budget.js` 钉住，S5 建立）；
   新增子系统必须建独立模块（如 `pm_embedded_scripts.js` / `pm_cdp_lifecycle.js` / `pm_snapshot_helpers.js`），
   不允许继续往 `page_manager.js` 堆内嵌脚本或成片工具函数。
 - **单一权威实现**：不在两处复制同一逻辑（工具清单、协议方法、常量、格式化函数等）；需要共享时抽模块并补测试。
@@ -71,6 +72,7 @@
 ### 3.3 发布门禁
 
 - `npm run verify` 通过 → `npm run e2e:all`（或发版脚本要求套件）通过 → GitHub Release / npm / MCP registry 核对。
+- `scripts/release.cjs` 默认跑全量 vitest（`--quick-test` 仅作显式应急开关并打印警告）并强制核心 e2e 闸门（`interact/upload/security/contract`，fail-closed）；`--dry` 会真实跑完测试与 e2e 闸门但停在写版本号/commit/tag 之前。CI 同步跑 lint、syntax、单测与核心 e2e job。
 - 发布包必须包含 README 引用的文档/示例资源，或使用可直接访问的绝对链接（`npm pack --dry-run` 核对）。
 
 ## 4. 日志规范

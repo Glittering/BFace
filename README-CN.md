@@ -6,7 +6,7 @@ BFace（双面）让 Agent 操作真实网站，而不是只在无头环境里�
 
 > 旧名兼容：项目原名为 `ai-browser`，自 v3.5.0 起统一更名为 **BFace（双面）**；旧 npm 包 `@glittering0717/ai-browser`、CLI 命令 `ai-browser` 与旧 MCP 配置名仍可正常调用。
 
-> 当前版本状态与已知限制见 [docs/STATUS.md](docs/STATUS.md)，待办见 [docs/BACKLOG.md](docs/BACKLOG.md)，开发规范见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+> 当前版本状态与已知限制见 [docs/STATUS.md](docs/STATUS.md)，待办见 [docs/BACKLOG.md](docs/BACKLOG.md)，开发规范见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。开发验收统一跑 `npm run verify`（lint + syntax + 全量单测 + 核心 e2e）。
 
 ## 它解决什么问题
 
