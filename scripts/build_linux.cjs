@@ -142,13 +142,18 @@ function build(packager) {
 
     const tarName = `BFace-${pkg.version}-linux-x64.tar.gz`;
     const tarPath = path.join(OUT_DIR, tarName);
-    // 用系统 tar（不是 Node 里的打包库）：保留权限位与符号链接正是 tar 的本职，
-    // --owner/--group 归零避免把本机 uid 带给用户。
+    // 用系统 tar（不是 Node 里的打包库）：保留权限位与符号链接正是 tar 的本职。
+    // 属主归零避免把本机 uid 带给用户：GNU tar 用 --owner/--group，macOS 的
+    // bsdtar 只认 --uid/--gid（--owner=0 会直接报 unsupported 退出码 1）。
+    // COPYFILE_DISABLE=1 让 macOS 不把扩展属性写成 pax 头/AppleDouble。
+    const ownerArgs = process.platform === 'darwin'
+      ? ['--uid', '0', '--gid', '0']
+      : ['--owner=0', '--group=0'];
     const t = spawnSync('tar', [
       '-czf', tarPath,
-      '--owner=0', '--group=0',
+      ...ownerArgs,
       '-C', OUT_DIR, path.basename(out),
-    ], { stdio: 'inherit' });
+    ], { stdio: 'inherit', env: { ...process.env, COPYFILE_DISABLE: '1' } });
     if (t.status !== 0) {
       console.error('[build:linux] tar 打包失败');
       process.exit(1);
