@@ -21,6 +21,8 @@
   <img alt="Interface" src="https://img.shields.io/badge/interface-MCP%20%2B%20WebSocket-f5b23b">
 </p>
 
+> Current status and known limitations: [docs/STATUS.md](docs/STATUS.md); backlog: [docs/BACKLOG.md](docs/BACKLOG.md); development guide: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 **Why it exists**
 
 - **Persistent sessions:** keep browser cookies and site state between agent tasks and app restarts.
@@ -1086,6 +1088,7 @@ Ask the app instead of guessing:
 ```bash
 node bin/bface.cjs call ui.server_info   # → identity: {user_agent, chrome_version, platform,
 #   platform_version, brands[], brands_mode, identity_override, navigation_hints_bridge,
+
 #   override_applied_tabs[]}
 ```
 

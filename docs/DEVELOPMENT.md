@@ -85,7 +85,7 @@
 | 历史审计/计划归档 | `docs/audit/`、`docs/PLAN_*.md`、`docs/refactor/` | 只读归档，不代表当前状态 |
 | 运行时错误日志 | `~/.ai-browser/logs/error.jsonl`（用户在设置中可改 `AI_BROWSER_USER_DATA`） | 本地用户数据 |
 
-- 根目录的 `TODO.md`、`findings.md`、`progress.md`、`task_plan.md` 是**历史快照**，不是当前日志；
+- 2026-10-30 审计的旧快照已移到 `docs/archive/2026-10-30-audit/`（`TODO.md`、`findings.md`、`progress.md`、`task_plan.md`），是**历史快照**，不是当前日志；
   当前状态只看 `docs/STATUS.md`，当前待办只看 `docs/BACKLOG.md`。
 - 证据文件名固定前缀 `S<N>-`，内容必须包含命令、日期、结果摘要；CI 结果附 run URL/编号。
 - 日志里不写 token、密码、cookie、个人身份信息（PII）；涉及凭据的输出必须脱敏。
@@ -98,8 +98,8 @@
 | [SPEC.md](SPEC.md) | **当前实现**的唯一技术规格（架构、协议、边界、测试基线） | 与代码不一致即 bug |
 | [TEST_SPEC.md](TEST_SPEC.md) | 测试策略、套件职责与回归要求 | 测试行为以代码为准 |
 | `docs/DEVELOPMENT.md`（本文） | 开发哲学、开发规范、日志规范、手册地图 | 流程权威 |
-| `docs/STATUS.md` | 当前状态、已验收能力、已知风险（S4 建立） | 当前状态唯一入口 |
-| `docs/BACKLOG.md` | 按优先级排序的待办（S4 建立） | 待办唯一入口 |
+| [STATUS.md](STATUS.md) | 当前状态、已验收能力、已知风险 | 当前状态唯一入口 |
+| [BACKLOG.md](BACKLOG.md) | 按优先级排序的待办 | 待办唯一入口 |
 | [docs/product/ROADMAP.md](product/ROADMAP.md) | 产品路线图（规划语境，不是承诺清单） | 产品方向参考 |
 | [docs/release-notes/](release-notes/) | 每个版本的发布说明 | 版本事实唯一公开记录 |
 | `docs/README.md` | 文档索引（S7 建立） | 导航 |

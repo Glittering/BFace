@@ -1,3 +1,5 @@
+> **历史规划归档（2026-12-13 路线图快照，2026-12-30 标注）**：本文记录的是当时“群晖单机 Docker 实例”冻结范围与评估数据；其中的版本号、测试数字（如 124 files / 2125 tests）、镜像标签均为历史记录，不代表当前状态。当前状态见 [STATUS.md](../STATUS.md)，当前规格见 [SPEC.md](../SPEC.md)，当前待办见 [BACKLOG.md](../BACKLOG.md)；Docker 收口结论见 [DOCKER-CLOSEOUT-REPORT.md](DOCKER-CLOSEOUT-REPORT.md)。
+
 # AI Browser 产品路线图
 
 > 当前运营范围于 2026-12-13 冻结：**只维护已经部署在群晖上的一个 AI Browser Docker 实例**。当前优先把这一套服务的使用、配置、凭据、升级、备份和恢复说明做完整；不扩容 Worker，不建设集群或管理平台。

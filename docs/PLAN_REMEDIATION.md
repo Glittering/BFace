@@ -1,3 +1,5 @@
+> **已归档/历史计划（2026-10-31，目标 2.5→2.7）**：无逐卡状态列，不再维护；完成情况见 [release-notes](release-notes/) 与 [STATUS.md](STATUS.md)。
+
 # AI Browser 整改计划（v2.5 → v2.7）
 
 > 制定日期：2026-10-31　依据：[`docs/audit/pm-2026-10-30/`](audit/pm-2026-10-30/00-overview.md)

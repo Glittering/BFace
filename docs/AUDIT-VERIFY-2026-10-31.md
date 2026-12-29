@@ -1,6 +1,6 @@
 # 复核报告：另一会话的审计（2026-10-30）是否成立
 
-> 复核对象：`findings.md`、`docs/audit/pm-2026-10-30/`（11 篇）、`docs/PLAN_REMEDIATION.md`（51 卡）
+> 复核对象：`docs/archive/2026-10-30-audit/findings.md`、`docs/audit/pm-2026-10-30/`（11 篇）、`docs/PLAN_REMEDIATION.md`（51 卡）
 > 复核基线：v2.4.6（`src/` 与审计基线 v2.4.5 一致，审计的 file:line 仍适用）
 > 复核方式：逐条读代码 + **两个真机实验**（起独立实例、独立 profile、非 9223 端口）。只读，未改源码。
 
@@ -166,7 +166,7 @@ path=ws-pkg  | origin = null | ua = ""
 
 ## 4. 报告自身的问题（按严重度）
 
-1. **低估**：C3（evaluate 回落）在 `findings.md` 里是 P1，实际可与 C1 串成宿主 RCE。应升 P0，
+1. **低估**：C3（evaluate 回落）在 `docs/archive/2026-10-30-audit/findings.md` 里是 P1，实际可与 C1 串成宿主 RCE。应升 P0，
    并与 C1 一起作为第一优先级。
 2. **事实错误**：SEC-01 卡里的 `_harness.cjs connect()` 不存在；真正的入口是 `tools/browser.cjs`
    + 2 个 `.mjs`，且 `_repro_identity.cjs` 必须豁免。

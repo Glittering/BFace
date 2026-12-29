@@ -1,3 +1,6 @@
+> **历史快照（2026-10-30/31 只读审计），不代表当前状态，只读归档。**
+> 归档于 2026-12-30；当前状态见 [docs/STATUS.md](../../STATUS.md)，当前待办见 [docs/BACKLOG.md](../../BACKLOG.md)。
+
 # Findings（审计证据与发现）
 
 > 只记录有代码证据的结论；每条含 `file:line`。完整论述见 `docs/audit/pm-2026-10-30/`。
@@ -64,6 +67,6 @@
 
 ## 整改映射
 
-以上 P0–P3 已全部映射到 [`docs/PLAN_REMEDIATION.md`](docs/PLAN_REMEDIATION.md) 的 51 张任务卡：
+以上 P0–P3 已全部映射到 [`docs/PLAN_REMEDIATION.md`](../../PLAN_REMEDIATION.md) 的 51 张任务卡：
 每张卡包含 `file:line` 证据、修复步骤、可执行验收、单测/e2e 文件与关键断言、回滚开关。
 建议从 `SEC-01` / `SEC-02` / `SEC-03` / `CORE-00` 四张卡开始（见计划 TL;DR 与附录 D）。
