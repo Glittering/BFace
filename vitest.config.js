@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    globalSetup: ['tests/_global_icons.mjs'],
     environmentOptions: {
       jsdom: {
         runScripts: 'dangerously',

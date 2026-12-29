@@ -27,7 +27,8 @@ function fixture() {
     'IFS= read -r first',
     'IFS= read -r second',
     '[ "$first" = "$second" ]',
-    'printf "test-hash:%s\\n" "$(printf "%s" "$first" | sha256sum | cut -d " " -f 1)" > "$output"',
+    'hash=$(printf "%s" "$first" | node -e \'const c=require("node:crypto");let d="";process.stdin.on("data",x=>d+=x);process.stdin.on("end",()=>process.stdout.write(c.createHash("sha256").update(d).digest("hex")))\')',
+    'printf "test-hash:%s\\n" "$hash" > "$output"',
   ].join('\n'), { mode: 0o755 });
   return { dir, bin, home, tls };
 }
