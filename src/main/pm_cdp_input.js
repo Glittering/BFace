@@ -86,7 +86,7 @@ const US_SYMBOL_KEYS = Object.freeze({
   '&': ['Digit7', 55, 8], '*': ['Digit8', 56, 8], '(': ['Digit9', 57, 8],
   ')': ['Digit0', 48, 8], '_': ['Minus', 189, 8], '+': ['Equal', 187, 8],
   '{': ['BracketLeft', 219, 8], '}': ['BracketRight', 221, 8], '|': ['Backslash', 220, 8],
-  ':': ['Semicolon', 186, 8], '\"': ['Quote', 222, 8], '<': ['Comma', 188, 8],
+  ':': ['Semicolon', 186, 8], '"': ['Quote', 222, 8], '<': ['Comma', 188, 8],
   '>': ['Period', 190, 8], '?': ['Slash', 191, 8], '~': ['Backquote', 192, 8],
   '`': ['Backquote', 192, 0], '[': ['BracketLeft', 219, 0], ']': ['BracketRight', 221, 0],
   '\\': ['Backslash', 220, 0], ';': ['Semicolon', 186, 0], ',': ['Comma', 188, 0],
@@ -1312,7 +1312,7 @@ class CdpInputMethods {
   // DevTools 的 DOM.setFileInputFiles 写入真实文件路径（网页脚本无法伪造
   // FileList，preload 同样受限），对任何站点/上传组件一视同仁。找到目标 input
   // 的 objectId 后直接注入文件路径，等价于用户在系统文件选择器里选中。
-  async _uploadViaCdp(view, aiId, filePath, tabId) {
+  async _uploadViaCdp(view, aiId, filePath, _tabId) {
     if (!this._canCdp(view)) return null;
     if (!filePath) throw new Error('upload requires a file path');
     const dbg = view.webContents.debugger;

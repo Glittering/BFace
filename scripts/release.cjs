@@ -66,8 +66,6 @@ for (const t of PLATFORM_TARGETS) {
     process.exit(2);
   }
 }
-const crossBuild = PLATFORM_TARGETS.some((t) => t !== `${process.platform}-${process.arch}`);
-
 const c = (s) => `\x1b[${s}m`;
 const ok = (m) => console.log(`${c(32)}✓${c(0)} ${m}`);
 const warn = (m) => console.log(`${c(33)}!${c(0)} ${m}`);
@@ -152,8 +150,6 @@ ok(`分支 ${branch}，工作区干净`);
 // ---- 1. 版本号 ------------------------------------------------------------
 step('计算并写入版本号');
 const pkgPath = path.join(ROOT, 'package.json');
-const serverPath = path.join(ROOT, 'server.json');
-const verPath = path.join(ROOT, 'src', 'shared', 'version.js');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const from = pkg.version;
 const [maj, min, pat] = from.split('.').map(Number);

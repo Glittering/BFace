@@ -275,7 +275,7 @@ function discoverShadowRootsInMutations(mutations) {
 
 // Shadow roots created after startTracking are only observable at attachShadow
 // time; closed roots are deliberately not reachable.
-function hookShadowRoots(emit) {
+function hookShadowRoots(_emit) {
   if (!shadowHookInstalled && window.Element && window.Element.prototype) {
     originalAttachShadow = window.Element.prototype.attachShadow;
     if (typeof originalAttachShadow === "function") {
@@ -398,7 +398,6 @@ function flushObservationMutations(mutations, emit) {
   }
   if (changes.length) emit("observation_change", { changes: changes,
     overflow: mutations.length > changes.length && changes.length >= MAX_OBSERVATION_CHANGES });
-  var now = Date.now();
   for (var ni = 0; ni < notices.length; ni++) {
     emitNoticeOnce(notices[ni], emit);
   }

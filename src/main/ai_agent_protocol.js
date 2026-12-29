@@ -70,6 +70,7 @@ export function buildAgentPrompt(provider, goal, conversationTag) {
   ].join(' ');
 }
 
+// eslint-disable-next-line no-control-regex -- 有意匹配终端 ANSI/控制字符做清洗
 const ANSI_ESCAPE_RE = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\))/g;
 
 function stripTerminalEscapes(text) {

@@ -924,7 +924,6 @@ export function readLiteGraph(list, opts = {}) {
     count: sourceNodeCount,
     returned_count: items.length,
     truncated: nodesTruncated,
-    count_complete: !graphsTruncated,
     link_count: sourceLinkCount,
     links_returned_count: links.length,
     links_truncated: linksTruncated,

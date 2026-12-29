@@ -7,6 +7,7 @@ const MAX_RECORDS = 500;
 
 function safeFilename(raw) {
   const name = path.basename(String(raw || 'download'))
+    // eslint-disable-next-line no-control-regex -- 有意剔除文件名中的控制字符
     .replace(/[\u0000-\u001f"*/:<>?\\|]/g, '_')
     .replace(/[. ]+$/, '')
     .trim();

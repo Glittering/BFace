@@ -76,7 +76,6 @@ import { withDeadline, actionDeadlineMs } from '../shared/deadline.js';
 import { DownloadMonitor } from './download_monitor.js';
 // 「这条主框架响应该显示还是该下载」的判据与接线（见 shared/media_doc.cjs 顶部：
 // 2026-10-27 用户报"点证书下载 → 卡在正在打开… + 一坨 png URL"）。
-import mediaDoc from '../shared/media_doc.cjs';
 import { MediaInline } from './media_inline.js';
 // 默认目标标签页的判据（explicit > session > active > first）与"新标签页要不要
 // 切到人眼前"的策略。见 shared/tab_route.cjs 顶部（多 agent 并用的三条事故）。
@@ -124,24 +123,12 @@ import { recordError, flightBegin, flightEnd } from './error_log.js';
 import navWait from '../shared/nav_wait.cjs';
 // 穿透影子根的 ref 查找（纯字符串构造，见 shared/find_ref.cjs 顶部注释）
 import findRefUtil from '../shared/find_ref.cjs';
-// 真正的焦点元素（穿透 shadow root）。`document.activeElement` 在 Web Component
-// 里只到宿主为止，用它做输入校验会读到空串，把"已打进去"报成"没打进去"。
-import deepActiveUtil from '../shared/deep_active.cjs';
 // 悬停前后语义树的差异（ui.peek）。数据源是 DOM 语义树而不是 AX 树，理由与两条
 // 实测证据都写在 shared/tree_diff.cjs 顶部。
 import treeDiff from '../shared/tree_diff.cjs';
-// 按键派发计划（纯函数）：rawKeyDown 不产生 keypress，Enter 的默认动作会落空。
-import keyDispatchUtil from '../shared/key_dispatch.cjs';
-// 命中探测（穿透影子根）。`document.elementFromPoint` 不跨 shadow boundary，
-// 对影子内部的元素恒返回宿主 —— 于是"点击前证明坐标会落在目标上"这道校验
-// 恒为假，点击只能降级成非受信的 el.click()。详见 shared/hit_point.cjs 顶部。
-import hitPointUtil from '../shared/hit_point.cjs';
 import transientMaskUtil from '../shared/transient_mask.cjs';
 
 const { expandValueFetchTree } = valueContract;
-const deepActiveExpr = deepActiveUtil.deepActiveExpr;
-const keyDispatchPlan = keyDispatchUtil.keyDispatchPlan;
-const { hitTestResultExpr, hitInfoExpr, deepHitExpr } = hitPointUtil;
 const { MAX_TRANSIENT_WAIT_MS, TRANSIENT_POLL_MS, hasTransientBlockerSignal } = transientMaskUtil;
 
 const __filename = fileURLToPath(import.meta.url);
@@ -192,7 +179,6 @@ const AX_SOURCE_STATUSES = { COMPLETE: 'complete', FAILED: 'failed', TIMED_OUT: 
 // 实现与理由见 src/shared/find_ref.cjs —— 那里的注释解释了为什么查询必须穿 shadow
 // boundary，以及为什么返回"表达式字符串"而不是"运行时函数"。
 const findRefExpr = findRefUtil.findRefExpr;
-const findDescExpr = findRefUtil.findDescExpr;
 // ER-010B Phase A：目标感知快路径的共享探针（提案 §4；与 findRefExpr 同一套解析器，
 // 参数契约一致 —— 传 JSON.stringify(id) 表达式，页内恰好执行一次，返回纯 DTO）。
 const probeRefExpr = findRefUtil.probeRefExpr;
@@ -1367,6 +1353,7 @@ class PageManager {
     if (!g) return { ok: false, error: 'group_not_found', message: '标签组已不存在' };
 
     const next = String(label == null ? '' : label)
+      // eslint-disable-next-line no-control-regex -- 有意清洗组名里的控制字符
       .replace(/[\u0000-\u001f\u007f]/g, '')
       .trim()
       .slice(0, 32);
@@ -1609,7 +1596,7 @@ class PageManager {
       if (!tabs.length) continue;
       // sessions 是内部引用计数（Set），seq 是内部编号：都不进回执 ——
       // 既不给人看，序列化出来也只是 {} 或者一个没人用的数字。
-      const { sessions, seq, ...pub } = meta;
+      const { sessions: _sessions, seq: _seq, ...pub } = meta;
       out.push({ ...pub, count: tabs.length });
     }
     out.sort((a, b) => a.createdAt - b.createdAt);
@@ -4033,7 +4020,7 @@ class PageManager {
   // 采集规则在 shared/frame_read_source.js；DTO 分类用 classifyFrameDto
   // （映射精确：裸 null -> null_result，形状坏 -> malformed_result，tagged
   // empty -> empty，collector_error -> failed + sub_reason）。
-  async _readOopifFrames(view, tabId) {
+  async _readOopifFrames(view, _tabId) {
     // —— 枚举：先占满所有序号。getter/迭代抛错 -> enumeration_failed，不伪造
     // per-frame 结局（ledger 空、计数全零、frames_enumerated=null）。
     let subs = null;
@@ -7497,7 +7484,7 @@ class PageManager {
    * 都走这里。pending 未决时保留所有权（不把 detach 当取消）；监听器摘除失败时
    * 保留 entry 等待同一个 fn 的重试。
    */
-  _retireCdpEntry(tabId, entry, reason) {
+  _retireCdpEntry(tabId, entry, _reason) {
     if (!entry || entry.disposing === true) return false;
     entry.disposing = true;
     try {
@@ -8774,7 +8761,7 @@ class PageManager {
     this._runtimeSubscribers.clear();
     this.networkMonitor.clear();
     // Reject any in-flight requests so callers don't hang on close.
-    for (const [id, pending] of this._pendingRequests) {
+    for (const [_id, pending] of this._pendingRequests) {
       try { pending.reject(new Error('PageManager closing')); } catch (e) {}
     }
     this._pendingRequests.clear();
@@ -8783,7 +8770,7 @@ class PageManager {
     this._snapshots.clear();
     this.downloadMonitor.close();
     if (this.mediaInline) this.mediaInline.clearAll();
-    for (const [id, view] of this.tabs) {
+    for (const [_id, view] of this.tabs) {
       if (view.webContents && !view.webContents.isDestroyed()) {
         view.webContents.close();
       }

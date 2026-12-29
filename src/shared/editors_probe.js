@@ -90,7 +90,7 @@ export function buildEditorsIndex(rows, knownRefs) {
     primary = e.ref;
     break;
   }
-  return sorted.map(({ area, ...rest }) => (rest.ref === primary ? { ...rest, primary: true } : rest));
+  return sorted.map(({ area: _area, ...rest }) => (rest.ref === primary ? { ...rest, primary: true } : rest));
 }
 
 export default { EDITORS_PROBE_JS, buildEditorsIndex, SEARCH_LIKE };

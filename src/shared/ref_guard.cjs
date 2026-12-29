@@ -19,9 +19,9 @@ const CJK_RE = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/;
 // 选择器的"结构符"。要求**至少有一个**，而不是"有空格就算"——
 // 否则 "Publish now" 这种英文按钮文案会被当成后代选择器放行，
 // 那恰恰是这套体检要拦的东西。
-const SELECTOR_MARK_RE = /[.#\[>]|\*/;
+const SELECTOR_MARK_RE = /[.#[>]|\*/;
 // 选择器里允许出现的字符集合（够覆盖后代/子代/属性/伪类/分组选择器的常见写法）。
-const SELECTOR_CHARS_RE = /^[A-Za-z0-9_\-.#\[\]="'>+~:*()\s]+$/;
+const SELECTOR_CHARS_RE = /^[A-Za-z0-9_\-.#[\]="'>+~:*()\s]+$/;
 
 /**
  * 是否"像一条 CSS 选择器"。

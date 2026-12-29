@@ -195,7 +195,6 @@ export function createWsClient({
         // 挂一个 no-op error 兜底：迟到事件只被吞掉，不影响 MW-4 的状态隔离。
         try { ws.removeAllListeners(); ws.on('error', () => {}); ws.close(); } catch (_e) {}
         const err = connectionErr || new Error('connection refused');
-        // eslint-disable-next-line no-console
         if (attempt > 0 && attempt % 4 === 0) console.error('[mcp] ws reconnect attempt', attempt, '-', err.message);
 
         // Lazy launch: the first failure triggers the injected runner (spawns

@@ -277,7 +277,7 @@ export function summarizeEditors(list) {
     break;
   }
   // area 不外露：w/h 已经够了，重复字段只多花 token。
-  return sorted.map(({ area, ...rest }) => (rest.ref === primary ? { ...rest, primary: true } : rest));
+  return sorted.map(({ area: _area, ...rest }) => (rest.ref === primary ? { ...rest, primary: true } : rest));
 }
 
 /**

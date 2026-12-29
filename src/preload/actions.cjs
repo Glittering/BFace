@@ -218,9 +218,8 @@ function doPaste(el, params) {
 }
 
 // setContent — write to any editor type including Draft.js/ProseMirror
-function doSetContent(el, text, format) {
+function doSetContent(el, text, _format) {
   var paras = text.split("\n");
-  var isEmptyPara = false;
 
   // 1. Try contenteditable — use execCommand paragraph by paragraph
   var editor = null;
@@ -282,7 +281,7 @@ function doSetContent(el, text, format) {
 
     // Small delay between paragraphs
     var sync = new Date().getTime();
-    while (new Date().getTime() - sync < 10) {} // 10ms pause for React sync
+    while (new Date().getTime() - sync < 10) { /* 10ms pause for React sync */ }
   }
 
   editor.dispatchEvent(new Event("input", { bubbles: true, composed: true }));

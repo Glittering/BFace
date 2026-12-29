@@ -146,7 +146,9 @@ try {
         fs.renameSync(backupPath, TARGET);
         backupPath = null;
       } catch (restoreError) {
-        e = new Error(`${e.message}; 恢复旧包也失败: ${restoreError.message}`);
+        const wrapped = new Error(`${e.message}; 恢复旧包也失败: ${restoreError.message}`);
+        wrapped.cause = restoreError;
+        throw wrapped;
       }
     }
     throw e;

@@ -991,11 +991,6 @@ function extractTree() {
       var editable = isEditable
         ? editor
         : (editor.querySelector ? editor.querySelector('[contenteditable=true]') : null) || editor;
-      var one = function(b, i) {
-        var t = (b.innerText || (b.textContent ? b.textContent : '') || b.value || '').trim();
-        if (!t) return null;
-        return { i: i, role: 'paragraph', text: t.slice(0, 500) };
-      };
       // 通用：取可编辑元素顶层块级子元素（Draft 的 [data-block] 即 DIV，天然覆盖）
       var kids = Array.prototype.slice.call(editable.children || [])
         .filter(function(c) { return /^(P|H1|H2|H3|H4|H5|H6|LI|PRE|BLOCKQUOTE|DIV)$/.test(c.tagName); });
@@ -1282,14 +1277,14 @@ function extractTree() {
     if (isTextSurface(el)) return node;
 
     // Children — 普通子元素 + 影子根（Web Component），见 childrenOf 的注释
-    var elChildren = childrenOf(el);
+    elChildren = childrenOf(el);
     var childNodes = [];
 
     // 同源 iframe 的递归已在 process() 开头完成（必须在 isSemantic 之前），此处不再重复。
 
     if (elChildren && elChildren.length) {
-      for (var ci = 0; ci < elChildren.length; ci++) {
-        var childNode = process(elChildren[ci]);
+      for (ci = 0; ci < elChildren.length; ci++) {
+        childNode = process(elChildren[ci]);
         if (childNode) {
           if (Array.isArray(childNode)) childNodes.push.apply(childNodes, childNode);
           else childNodes.push(childNode);
@@ -1614,10 +1609,10 @@ function extractPageContext() {
   // FORMS
   var forms = document.querySelectorAll("form");
   var formList = [];
-  for (var fi = 0; fi < forms.length; fi++) {
+  for (fi = 0; fi < forms.length; fi++) {
     var f = forms[fi];
     if (!isShown(f)) continue;
-    var inps = f.querySelectorAll("input:not([type=hidden]),textarea,select");
+    inps = f.querySelectorAll("input:not([type=hidden]),textarea,select");
     var fields = [];
     for (var ii = 0; ii < inps.length; ii++) fields.push(describeField(inps[ii]));
     if (fields.length) formList.push({ fields: fields });
@@ -1871,7 +1866,7 @@ function extractPageContext() {
   var passwordFields = [];
   try {
     var pwdEls = document.querySelectorAll('input[type=password]');
-    for (var pi = 0; pi < pwdEls.length; pi++) {
+    for (pi = 0; pi < pwdEls.length; pi++) {
       var pe = pwdEls[pi];
       var pr = pe.getBoundingClientRect ? pe.getBoundingClientRect() : null;
       if (!pr) continue;
@@ -1909,7 +1904,7 @@ function extractPageContext() {
       if (credentialForm) {
         formAction = String(credentialForm.getAttribute('action') || '').slice(0, 300);
         var identityEls = credentialForm.querySelectorAll('input:not([type=password]):not([type=hidden]),select');
-        for (var ii = 0; ii < identityEls.length; ii++) {
+        for (ii = 0; ii < identityEls.length; ii++) {
           var ie = identityEls[ii];
           var identityType = String(ie.type || '').toLowerCase();
           if (identityType && identityType !== 'text' && identityType !== 'email' && identityType !== 'tel') continue;
@@ -1920,7 +1915,7 @@ function extractPageContext() {
           }
         }
         var submitEls = credentialForm.querySelectorAll('button,input[type=submit],[role=button]');
-        for (var si = 0; si < submitEls.length; si++) {
+        for (si = 0; si < submitEls.length; si++) {
           var se = submitEls[si];
           hasSubmitControl = true;
           var submitLabel = String(se.getAttribute('aria-label') || se.value || se.innerText || se.title || '').trim();

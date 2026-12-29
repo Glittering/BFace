@@ -1480,7 +1480,6 @@ const notifiedDownloads = new Set();
 let pageManager = null;
 let profilePool = null;
 let tabRefreshInterval = null;
-let navStateInterval = null;
 let networkWatchdog = null;
 let isQuitting = false;
 // 退出时固化会话 cookie 的一次性开关：cleanupAndQuit 分流用（见其注释），
@@ -2624,7 +2623,6 @@ function createWindow() {
   });
   mainWindow.on('maximize', () => layoutWithBanner());
   mainWindow.on('unmaximize', () => layoutWithBanner());
-  // 注：resize 的重绘（repaintActiveSoon）在下面"几何变化"一段里统一绑定 ——
   // 那里能看到 repaintActive 的定义。
 
   // === Window becoming visible again → force a compositor repaint ===
@@ -2644,12 +2642,6 @@ function createWindow() {
   // AI_BROWSER_HOT_REPAINT=hard 时才用 1px 微调。把它无条件写成 hard 试过，
   // 结果是"窗口每回到前台就大一下小一下" —— 判据与代价见 PageManager._hotRepaintHard。
   const repaintActive = () => { try { pageManager.repaint(pageManager.activeTab, pageManager.hotRepaintOpts()); } catch (e) {} };
-  // 拖动窗口边缘时会连发几十个 resize；逐个重绘会抖成幻灯片。150ms 去抖：松手就补一帧。
-  let repaintTimer = null;
-  const repaintActiveSoon = (ms = 150) => {
-    if (repaintTimer) clearTimeout(repaintTimer);
-    repaintTimer = setTimeout(repaintActive, ms);
-  };
   mainWindow.on('show', repaintActive);
   mainWindow.on('restore', repaintActive);
   mainWindow.on('focus', repaintActive);
@@ -2754,7 +2746,7 @@ function createWindow() {
   });
   wireNavState();
   // 兜底轮询：只覆盖上面事件没抓到的情况（低频，成本可忽略）
-  navStateInterval = setInterval(pushNavState, 1500);
+  setInterval(pushNavState, 1500);
 
   // === #5: NetworkService self-heal watchdog ===
   // The Electron NetworkService can wedge as a whole (port stays listening but

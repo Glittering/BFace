@@ -70,7 +70,7 @@ export function buildCanvasHookSource(opts = {}) {
 
   function fontSize(font) {
     try {
-      var m = /([0-9.]+)\s*(px|pt|em|rem|%)?/.exec(String(font || ""));
+      var m = /([0-9.]+)\\s*(px|pt|em|rem|%)?/.exec(String(font || ""));
       if (m) return num(m[1], 10);
     } catch (e) {}
     return 10;

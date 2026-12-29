@@ -28,7 +28,7 @@
 //   node scripts/build_dmg.cjs --skip-dmg   # 只出 .app，不压 dmg
 'use strict';
 
-const { spawnSync, spawn } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

@@ -67,6 +67,7 @@ function normalizeName(raw) {
   s = s.trim().toLowerCase();
   if (!s) throw new ProfileError('invalid_profile', 'profile name is empty');
   if (s === PUBLIC) return PUBLIC;
+  // eslint-disable-next-line no-control-regex -- 有意检测控制字符以拒绝非法 profile 名
   if (/[\u0000-\u001f\u007f]/.test(s)) {
     throw new ProfileError('invalid_profile', 'profile name contains control characters');
   }

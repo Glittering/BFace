@@ -33,7 +33,6 @@ const DEFAULT_WIDTH = 500;
 const DEFAULT_HEIGHT = 600;
 
 const TRUTHY = ['1', 'yes', 'true', 'y'];
-const FALSY = ['0', 'no', 'false', 'n', ''];
 
 /** 'width=420,height=520' | {width:'420',popup:true} → { width:'420', height:'520' }（键小写）。 */
 function parseFeatures(input) {

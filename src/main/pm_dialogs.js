@@ -227,7 +227,7 @@ class DialogMethods {
   _dialogSince(tabId, since) {
     const d = this._lastDialog.get(tabId);
     if (!d || d.at < since) return null;
-    const { at, ...rest } = d;
+    const { at: _at, ...rest } = d;
     return rest;
   }
 }

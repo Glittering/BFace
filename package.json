@@ -64,6 +64,9 @@
     "test": "vitest run",
     "release": "node scripts/release.cjs",
     "test:watch": "vitest",
+    "lint": "eslint src scripts bin",
+    "lint:fix": "eslint src scripts bin --fix",
+    "syntax": "node scripts/check_syntax.cjs",
     "smoke": "node e2e/smoke_ws.cjs",
     "profile": "node e2e/profile_ws.cjs",
     "profile:life": "node e2e/profile_lifecycle_ws.cjs",
@@ -119,7 +122,10 @@
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
+    "@eslint/js": "^9.39.5",
     "electron-builder": "^26.18.0",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0",
     "jsdom": "^29.1.1",
     "vitest": "^2.0.0"
   }
