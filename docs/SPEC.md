@@ -1331,7 +1331,7 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 | `AI_BROWSER_ERROR_BANNER` | 开 | `0` 关闭主进程异常的窗口内横幅（日志照记；e2e 截图对比用，它会改变窗口布局） |
 | `AI_BROWSER_ERROR_DIALOG` | 关 | `1` 强制改用原生模态框（阻塞主进程 8 秒，只用于人工盯着看启动崩溃） |
 | `AI_BROWSER_SELFTEST` | 关 | `crash` 在就绪后注入一次未捕获异常，用于自检错误链路 |
-| `AI_BROWSER_UA` | 按真实平台生成 | 覆盖 UA 字符串。UA-CH 的 `platform` 会**跟着 UA 里写的平台**走，不留矛盾；UA 里认不出的平台仍用真实平台。⚠️ 自定义 UA **必须带一个产品 token**（如 `BFace/3.5.10`）：一条纯 `Chrome/xx` 的 UA 等于自称 Chrome 官方版，Google 登录会按 Chrome 的自证标准判 rrk=46（见"Google 登录"一节） |
+| `AI_BROWSER_UA` | 按真实平台生成 | 覆盖 UA 字符串。UA-CH 的 `platform` 会**跟着 UA 里写的平台**走，不留矛盾；UA 里认不出的平台仍用真实平台。⚠️ 自定义 UA **必须带一个产品 token**（如 `BFace/3.5.11`）：一条纯 `Chrome/xx` 的 UA 等于自称 Chrome 官方版，Google 登录会按 Chrome 的自证标准判 rrk=46（见"Google 登录"一节） |
 | `AI_BROWSER_IDENTITY` | 开 | `0` = **整层不覆盖**，内核用自己那份身份（UA 里带 `Electron/<ver>`、品牌只有 Chromium）。只用于二分定位；`ui.server_info.identity.identity_override` 报的就是它 |
 | `AI_BROWSER_BRANDS` | 未设（只报 Chromium） | `chrome` = 把 `Google Chrome` 品牌加回 `sec-ch-ua` / `brands` / `fullVersionList`（冒名旧形状）。**只用于复现对照实验**：这个形状下 Google 登录必被拒 |
 | `AI_BROWSER_FOCUS` | `auto` | `auto`=只伪造页面内焦点态，不抢真实窗口焦点；`always`=旧行为；`never`=窗口与页面焦点都不碰。**不决定窗口是否显示**。⚠️ `never` 的代价实测过（2026-11-03）：隐藏窗口里每一页都自报 hidden，`ui.act` 的受信输入会被 Chromium 整条丢弃 —— 那种组合下动作只能如实失败（见 `AI_BROWSER_INPUT_FOCUS` 那行的判据） |

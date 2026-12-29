@@ -3,7 +3,7 @@
 > **当前状态的唯一入口**（2026-12-30 建立）。历史审计与旧计划不代表当前状态；待办见 [BACKLOG.md](BACKLOG.md)，技术规格见 [SPEC.md](SPEC.md)，开发流程见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 - **截至日期**：2026-12-30
-- **版本**：`3.5.10`（`package.json` / `src/shared/version.js` 单一来源）
+- **版本**：`3.5.11`（`package.json` / `src/shared/version.js` 单一来源）
 - **主线**：`main`（公开仓库 `Glittering/BFace`；本地 `.planning/` 不入库）
 
 ## 最新验证基线
@@ -12,10 +12,10 @@
 |---|---|---|
 | 单元测试 | **176 测试文件 / 3020 条（3018 passed，2 skipped，0 failed）** | 2026-12-30，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
 | 文档一致性 | `test_docs_consistency.js` 14 条 + `test_doc_links.js` 18 条通过（工具数 / 过期说法 / 链接 / 文档索引 / Node engines / 引擎版本） | 2026-12-30，`npx vitest run tests/test_docs_consistency.js tests/test_doc_links.js` |
-| CI（Ubuntu xvfb / Node 22） | 成功（run `52611483084`，commit `51bbf26`；含 lint、syntax、全量单测、e2e-core 5 套件） | 2026-12-30 |
-| e2e | 核心 5 套件（smoke/interact/upload/security/contract）120 断言 0 失败（CI + release 闸门）；v3.5.10 本机 force 安装后 `shipped_ws` PASS=23 / FAIL=0 | 2026-12-30，证据见发布记录 |
+| CI（Ubuntu xvfb / Node 22） | 成功（run `52621736737`，commit `3e2fae4`；含 lint、syntax、全量单测、e2e-core 5 套件；此前 v3.5.10 修复提交 `aaa409e` run `52619782547` 亦绿） | 2026-12-30 |
+| e2e | 核心 5 套件（smoke/interact/upload/security/contract）120 断言 0 失败（CI + release 闸门）；v3.5.11 发版脚本安装本机 App 后 `shipped_ws` PASS=23 / FAIL=0 | 2026-12-30，证据见发布记录 |
 
-> 测试数字随改动更新：改测试后同步本节与 [SPEC.md](SPEC.md)「测试基线」。CI 与发版门禁的强化见 [3.5.10.md](release-notes/3.5.10.md)。
+> 测试数字随改动更新：改测试后同步本节与 [SPEC.md](SPEC.md)「测试基线」。CI 与发版门禁的强化见 [3.5.10.md](release-notes/3.5.10.md)，最新修复见 [3.5.11.md](release-notes/3.5.11.md)。
 
 ## 当前实现要点（摘要）
 
@@ -24,7 +24,8 @@
 - 读页面以语义树 / CDP / 应用数据模型为主，截图（`browse_screenshot`）用于视觉诊断；不依赖 OCR。
 - 已验收的近期能力：单一活动页面表面与圆角合成修复（v3.5.2）、Web AI 监听与工具调用、页面瞬态提示追踪、原生弹窗/页面拖窗修复（v3.5.5/3.5.6）、OOPIF 身份与 Worker 一致性（v3.5.7）、页内 AI 权限默认开启（v3.5.8）、常驻命名 shell / 预算化回填与标签长活模式（v3.5.9）。
 - 2026-12-30 工程加固（v3.5.10）：ESLint 9 + syntax + 文件规模预算（`page_manager.js` 5695 行，拆分出 3 个协作模块）、CI lint/syntax/e2e-core、release 默认全量单测 + 核心 e2e 闸门、`docs/README.md` 全量文档索引与 README/README-CN/llms-install 绝对 GitHub 链接；`@glittering0717/bface@3.5.10` 与 `@glittering0717/ai-browser@3.5.10` 双包 latest=3.5.10，GitHub Release 6 资产 SHA256 一致，MCP registry 3.5.10 `isLatest=true`。
-- 发布说明：[docs/release-notes/README.md](release-notes/README.md)（3.5.2–3.5.10 已补齐，最新 [3.5.10.md](release-notes/3.5.10.md)）。
+- 2026-12-30 补丁（v3.5.11）：最终验收中复现 A-44 竞态（发送后 `rememberMessageIds` 把刚出现的回复 id 记为已知锚点，虚拟滚动丢锚点时被 `knownBefore` 排除导致吞回复），修复为仅以 `expectReply` + `seen`/`chatAcks` 判定，回归 A-44 通过；双包 latest=3.5.11、GitHub Release 6 资产 SHA256 一致、MCP registry 3.5.11 `isLatest=true`、本机安装后 `shipped_ws` PASS=23。
+- 发布说明：[docs/release-notes/README.md](release-notes/README.md)（3.5.2–3.5.11 已补齐，最新 [3.5.11.md](release-notes/3.5.11.md)）。
 
 ## 当前已知限制与风险
 

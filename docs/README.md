@@ -109,6 +109,7 @@
 | [docs/release-notes/3.5.8.md](release-notes/3.5.8.md) | v3.5.8 — 页内 AI 权限默认开启、元宝适配与 Windows 打包修复 | 参考 | 2026-12-30 |
 | [docs/release-notes/3.5.9.md](release-notes/3.5.9.md) | v3.5.9 — AI Agent 常驻命名 shell / 预算化回填、标签页长活模式与操作能力补强 | 参考 | 2026-12-30 |
 | [docs/release-notes/3.5.10.md](release-notes/3.5.10.md) | v3.5.10 — 工程加固：静态质量门禁、发版闸门、CI 全覆盖与文档入口 | 参考 | 2026-12-30 |
+| [docs/release-notes/3.5.11.md](release-notes/3.5.11.md) | v3.5.11 — 修复 Web AI 监听发送后的消息锚点竞态 | 参考 | 2026-12-30 |
 | [docs/release-notes/README.md](release-notes/README.md) | 历史版本发布说明索引 | 参考 | 2026-12-30 |
 
 ## marketing/
