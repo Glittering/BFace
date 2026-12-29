@@ -60,16 +60,19 @@ function cleanupMount() {
 process.on('exit', cleanupMount);
 
 let srcApp = null;
-const rootDirName = fs.readdirSync(distDir).find((n) => n.endsWith('-darwin-arm64'));
+// 装到本机的产物必须与当前机器架构一致：多平台发版同时打出 arm64 和 x64
+// 两份 dmg，Intel Mac 上装 arm64 根本启动不了（不能赌 Rosetta 反向支持）。
+const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+const rootDirName = fs.readdirSync(distDir).find((n) => n.endsWith(`-darwin-${arch}`));
 if (rootDirName) {
   const candidate = path.join(distDir, rootDirName, `${APP_NAME}.app`);
   if (fs.existsSync(candidate)) srcApp = candidate;
 }
 if (!srcApp) {
   // 多平台发版最后一步会把 dist/ 重写成 Linux 产物，只把最终 dmg 拷回来；
-  // 此时直接挂载 dmg 取 .app，不再要求用户重新打一遍 macOS 包。
-  const dmg = path.join(distDir, `BFace-${pkg.version}-arm64.dmg`);
-  if (!fs.existsSync(dmg)) fail(`dist/ 里没有 *-darwin-arm64 目录，也没有 ${path.basename(dmg)}`);
+  // 此时直接挂载对应架构的 dmg 取 .app，不再要求用户重新打一遍 macOS 包。
+  const dmg = path.join(distDir, `BFace-${pkg.version}-${arch}.dmg`);
+  if (!fs.existsSync(dmg)) fail(`dist/ 里没有 *-darwin-${arch} 目录，也没有 ${path.basename(dmg)}`);
   mountedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bface-dmg-'));
   const m = spawnSync('hdiutil', ['attach', dmg, '-nobrowse', '-readonly', '-mountpoint', mountedDir], { encoding: 'utf8' });
   if (m.status !== 0) fail(`挂载 dmg 失败：${(m.stderr || '').trim()}`);
