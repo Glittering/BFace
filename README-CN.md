@@ -65,6 +65,8 @@ npx -y @glittering0717/bface mcp
 没连上 MCP——回上面查配置并新开会话。如果你的客户端有按 agent 勾选工具的开关，也要确认
 `bface`（旧名 `ai-browser` 仍兼容）已勾选。
 
+通过 npm / npx 运行需要 **Node.js ≥ 22.12.0** 和桌面会话；当前引擎为 **Electron 45（Chromium 156）**。
+
 国内网络下载 Electron 慢的话，加镜像：`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`。
 
 如果 [Releases](https://github.com/Glittering/BFace/releases) 提供适合你设备架构的 macOS `.dmg`，可以直接下载安装，不必单独安装 Node.js；但 MCP 的 npx 桥接依然需要，它负责把服务器注册进客户端。不同版本提供的安装包可能不同，请以对应 Release 的实际附件为准。
@@ -387,7 +389,7 @@ agent 的任务一点不受影响。
 
 ## 诚实边界（请先看这里）
 
-- **平台与安装包状态**：macOS arm64、Windows x64 和 Linux 均有运行路径。预编译安装包会按平台和发布情况提供，请以 [Releases 页面](https://github.com/Glittering/BFace/releases) 的实际附件为准；没有对应安装包时使用 npm 启动方式。Windows 有真机安装/卸载和 e2e 测试路径，但 CI 目前只在 macOS 执行单测，因此 Windows 不会随每个版本自动复测。
+- **平台与安装包状态**：macOS arm64、Windows x64 和 Linux 均有运行路径。预编译安装包会按平台和发布情况提供，请以 [Releases 页面](https://github.com/Glittering/BFace/releases) 的实际附件为准；没有对应安装包时使用 npm 启动方式。Windows 有真机安装/卸载和 e2e 测试路径；CI 在 Ubuntu runner 上通过 xvfb 运行单测（不覆盖 Windows 真机），因此 Windows 不会随每个版本自动复测。
 - 首次启动要准备 ~110MB Electron 引擎
 - WebSocket 控制端口只绑 `127.0.0.1`，**且没有鉴权**——不要转发这个端口，不要在不可信网络里暴露
 - canvas 捕获默认关闭（见上）
@@ -441,10 +443,8 @@ node bin/bface.cjs call ui.server_info
 #              override_applied_tabs[]}
 ```
 
-还没消掉的真实差距：
+还没消掉的真实差距（内核已是 Electron 45 / Chromium 156）：
 
-- **内核落后 26 个大版本**（`Chrome/130` vs 现在的 `Chrome/156`）。自洽，但本身就是
-  "浏览器太旧"的信号；唯一的解法是升 Electron，那是发版级动作，不是补丁。
 - **`window.chrome.loadTimes` / `.csi` 仍为空**（老 Chrome 的遥测桩），权重低，还没补。
 - **读树时会往真实 DOM 写 `data-ai-id`**（百度首页实测 70 个）。它是 CDP 选择器路径的
   承重墙，拆它是一次重构而不是一个开关——站点脚本看得见它，这是目前最响的痕迹。

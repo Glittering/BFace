@@ -10,8 +10,8 @@
 （登录、扫码、滑块、纠偏）发生在那里，但浏览器侧没有为"人机协作"设计任何机制，
 也没有控制权仲裁层。
 
-渲染像素给人看，结构化 API 给 agent 用。**不截图、不做 OCR**：读页面走语义树 /
-CDP / 应用自己的数据模型。
+渲染像素给人看，结构化 API 给 agent 用。**语义树优先，不依赖 OCR**：常规读页面走语义树 /
+CDP / 应用自己的数据模型；`browse_screenshot` 只用于视觉诊断，不是读取页面的主路径。
 
 ## 技术栈
 
@@ -29,14 +29,14 @@ CDP / 应用自己的数据模型。
 
 ```
 agent ──MCP stdio──┐
-                   ├──► main 进程 ──► PageManager ──► BrowserView（每标签一个）
+                   ├──► main 进程 ──► PageManager ──► WebContentsView（每标签一个）
 agent ──WS JSON-RPC┘        │                        └── preload (bridge.cjs)
                             └──► CDP（附加在 webContents.debugger 上）
 ```
 
 - **preload**（`bridge.cjs` + 三个 `.cjs`）负责"读 DOM / 执行动作 / 观察变更"，
   经 `contextBridge` 暴露 `__ai_browser__`，与主进程走 `ai:*` IPC。
-  ⚠️ BrowserView 必须 `sandbox:false`（`page_manager.newTab`），否则 preload 只能
+  ⚠️ WebContentsView 必须 `sandbox:false`（`page_manager.newTab`），否则 preload 只能
   require Electron 白名单，拿不到本地 `.cjs` 模块。`nodeIntegration:false` +
   `contextIsolation:true` 不变，页面代码始终没有 Node 权限。
 - **CDP** 是主进程侧的能力通道（`webContents.debugger`）：`Runtime.evaluate`、
@@ -90,12 +90,12 @@ agent ──WS JSON-RPC┘        │                        └── preload (
   `shared/version.js` 经 IPC（`app:version-info` / `update:state`）推给标签栏。
 - **查看入口**：工具栏最右侧 `vX.Y.Z`（`#version`）；macOS「关于」面板由
   `app.setAboutPanelOptions` 显式写版本号 + Electron/Chromium/Node；`ui.server_info`
-  回执带 `version` 与 `update` 快照；CLI `ai-browser --version`。
+  回执带 `version` 与 `update` 快照；CLI `bface --version`（旧名 `ai-browser` 兼容）。
 - **在线检测只查询、只提示、只打开官方页**，不下载、不安装、不执行任何东西：
-  - 唯一数据源是 `https://registry.npmjs.org/@glittering0717%2Fai-browser/latest`
+  - 唯一数据源是 `https://registry.npmjs.org/@glittering0717%2Fbface/latest`
     （`shared/update_check.cjs` 的常量），网络出口用 Electron `net.fetch`（跟随系统代理）；
   - 响应里只取 `version` 字符串并严格校验正式 semver（`prerelease` 不提示）；
-    下载地址固定为代码常量 `https://github.com/Glittering/ai-browser/releases/latest`，
+    下载地址固定为代码常量 `https://github.com/Glittering/BFace/releases/latest`，
     不采用响应里的 URL（上游被投毒最多只会误报一次"有新版"，不能改跳转目标）；
   - 判断逻辑只在 `shared/update_check.cjs`（`compareSemver` / `evaluateUpdate`）；检查器
     `main/update_checker.js` 负责 24h 限频、5s 超时、缓存与失败静默；
@@ -311,7 +311,7 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 路径上，就是 v2.1.14 用户看到的抽搐。所以高频路径一律 soft，hard 只在"确认 surface
 真的脱节"时付代价。
 
-也不再 `removeBrowserView + addBrowserView`：那是没有 invalidate 时代唯一的手段，
+也不再走旧的 `removeBrowserView + addBrowserView`（历史 BrowserView API 方法名）：那是没有 invalidate 时代唯一的手段，
 代价是闪一帧白。
 
 `ui.window_bounds` 回执带 `repaints:{soft,hard}`；`npm run layout` 的 G4 断言
@@ -444,7 +444,7 @@ q75，取较小者；回执如实返回实际 `format:"jpeg"` / `mime:"image/jpe
 自救阶梯**有上限**：`repaint`（soft：只 `invalidate()`）→ `reload`（丢页面临时状态，
 所以排第二）→ `give-up`（落 `error.jsonl` 的 `paint_blank` + 广播，不再折腾）。
 
-### Electron 45 迁移补记（2026-11-29）
+### Electron 45 迁移补记（2026-11-29，历史迁移记录）
 
 视图层从 `BrowserView` + `window.addBrowserView/setTopBrowserView` 换成了
 `WebContentsView` + `window.contentView.addChildView/removeChildView`
@@ -500,12 +500,12 @@ Promise（不返回 null）。`ui.paint_check {tab, heal?}` 供调用方按需�
 
 「视图对象还在」≠「它还能碰」。真 Electron 探针实测三事实：
 
-1. **`webContents.close()` / `destroy()` 之后，BrowserView 对象还在，但 `view.webContents`
+1. **`webContents.close()` / `destroy()` 之后，WebContentsView 对象还在，但 `view.webContents`
    变成 `undefined`** —— 裸写 `view.webContents.isDestroyed()` 当场抛
    `Cannot read properties of undefined (reading 'isDestroyed')`。
 2. **渲染进程崩溃（`forcefullyCrashRenderer` / `render-process-gone`）后 webContents 还在、
    `isDestroyed()` 为 false，但内容不再渲染**、视图区域空白，`reload()` 能救。
-3. **`BrowserWindow.capturePage()` 对含 BrowserView 的窗口返回 `empty`** —— 抓不到 view 的
+3. **`BrowserWindow.capturePage()` 对含 WebContentsView 的窗口返回 `empty`** —— 抓不到 view 的
    合成结果，所以"窗口层像素自检"在 Electron 内置 API 上走不通（Quartz 需录屏权限）。
 
 这次事故的链条：某个视图 webContents 悬空 → `setInterval(pushNavState, 1500)` 每 1.5s 崩一次
@@ -536,7 +536,7 @@ Promise（不返回 null）。`ui.paint_check {tab, heal?}` 供调用方按需�
 （2026-10-25 用户截图）。DOM、`evaluate`、CDP 截图**全都正常** —— 只有窗口像素是错的。
 
 成因：**窗口几何变了，合成器手里的 surface 还是旧尺寸**，于是它把那张大图缩进新的
-bounds。`setBounds` 只改几何、不改 surface；`removeBrowserView + addBrowserView`
+bounds。`setBounds` 只改几何、不改 surface；旧的 `removeBrowserView + addBrowserView`（历史 BrowserView API 方法名）
 同样不保证重栅格化。真正的重栅格化只有 `webContents.invalidate()`（再叠一次 1px
 微调，因为尺寸没变时 `setBounds` 会被直接忽略，不会重算 surface）。
 
@@ -844,7 +844,7 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 **标签栏**。人的页平铺；每个 agent 组折叠成一个 pill（组色 + 名字 + 页数，满额变暖色），
 悬停展开、点击钉住；**正在看的那一组强制展开**，否则人切过去就找不到自己在看什么。
 判据在 `renderer/tab_bar_layout.js`（纯函数，`tests/test_tab_bar_layout.js` 钉住）——
-靠人肉悬停验证交互等于没验证。这里**不做**竖向下拉菜单：标签栏是固定高度的 BrowserView，
+靠人肉悬停验证交互等于没验证。这里**不做**竖向下拉菜单：标签栏是固定高度的 WebContentsView，
 往下弹会被裁掉，要能弹就得每次悬停把标签栏长高、把页面下推，那正是本文件另一头
 "渲染三宗罪"的来源。
 
@@ -877,7 +877,7 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 
 ### 2. 没有合成表面 = 截不到图（最隐蔽的一条）
 
-没挂进窗口的 `BrowserView` **没有合成表面**：读树 / 导航全部正常（走渲染进程和 CDP），
+没挂进窗口的 `WebContentsView` **没有合成表面**：读树 / 导航全部正常（走渲染进程和 CDP），
 但 `ui.screenshot` 拿 **0 字节**、`ui.paint_check` 直接
 `no-frame`。而截图正是 agent 判断"这一页到底画出什么"的唯一手段 —— 于是"后台标签页"
 会变成一个看不见也拍不到的黑盒。
@@ -887,8 +887,8 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 没拿到过页面焦点伪造的页一律 hidden，事件发出去就没了，回执却仍是 `success:true`。
 现在这一条由"受信输入的路由"那道闸负责（见上面标签页那一节），和表面无关。
 
-现在：**所有标签页都挂进窗口，用 z 序决定谁在上面**（`setTopBrowserView`，
-不再 `removeBrowserView` 全部再 add 一个）。代价是每个标签页都占一份合成资源
+现在：**所有标签页都挂进窗口，用 z 序决定谁在上面**（经 `view_layer.js` 适配层；
+历史上是旧 BrowserView API 的 `setTopBrowserView` + `removeBrowserView` 全部再 add 一个）。代价是每个标签页都占一份合成资源
 （和 Chrome 的多标签一样），换来后台标签页可截图、可自检、可录制 canvas。
 
 > ⚠️ 2026-12-22 的 A 模型更新（取代本段旧描述）：`_raiseView` 只对活动页
@@ -1130,7 +1130,7 @@ fixture：6 个标签页 —— 1 个前台静态 + 1 个后台静态 + 4 个后
 **提示方式：窗口内横幅，不是模态框。** 原生 `dialog.showMessageBox` 虽然返回 Promise，
 macOS 底层仍是 `NSAlert` 模态循环，**会阻塞主进程**（实测对照：不弹框时 WS 4ms 返回，
 弹框期间 8 秒无响应 —— 一个能自愈的 JS 异常被放大成"所有 RPC 超时"）。
-现在改成窗口底部 34px 的红色横幅（独立的 `BrowserView`，页面视图用
+现在改成窗口底部 34px 的红色横幅（独立的 `WebContentsView`，页面视图用
 `PageManager._bottomInset` 让出这条空间）：日志同步落盘 → 横幅显示异常消息 + 日志路径 →
 主进程继续跑。横幅可点 × 关闭，连续异常只更新内容不叠加（角标显示次数）。
 只有一种情况仍用原生框：**启动阶段就崩、连窗口都建不出来**，8 秒后记一条
@@ -1227,9 +1227,8 @@ GREASE 品牌（`sec-ch-ua` 里第一项）不是算出来的，是 Chromium **�
 把主进程日志刷满 uncaughtException，并把那一臂的请求整个卡住。另外每一处
 `onBeforeSendHeaders` 的回调必须**必达**：抛了又不调 `cb`，之后每一个请求永远挂住。
 
-还没修的已知差距（不影响一致性，影响的是"像不像新 Chrome"）：内核版本仍落后
-（130 vs 156，要靠升 Electron）、`window.chrome.loadTimes/csi` 仍为空、
-读树时写进真实 DOM 的 `data-ai-id` 属性站点可见。
+还没修的已知差距（不影响一致性，影响的是"像不像新 Chrome"）：`window.chrome.loadTimes/csi` 仍为空、
+读树时写进真实 DOM 的 `data-ai-id` 属性站点可见。内核已是 Electron 45 / Chromium 156（见"技术栈"）。
 
 #### Google 登录"此浏览器或应用可能不安全"：判据与修法（2026-11-05 六臂实测）
 
@@ -1238,12 +1237,14 @@ GREASE 品牌（`sec-ch-ua` 里第一项）不是算出来的，是 Chromium **�
 
 | 臂 | UA（关键部分） | `sec-ch-ua` 品牌 | 落地页 | 结果 |
 |---|---|---|---|---|
+> 下表是 2026-11-05 的历史实测（当时内核为 Electron 33 / Chromium 130）；当前发布态内核为 Electron 45 / Chromium 156，UA 产品 token 为 `BFace/<版本>`。
+
 | 真 Chrome 156 | `…Chrome/156.0.0.0 Safari/537.36` | Chromium + Google Chrome | 全量 Glif | 密码步 |
 | 本产品（旧） | `…Chrome/130.0.0.0 Safari/537.36` | Chromium + **Google Chrome** | 全量 Glif | **rrk=46** |
 | 只去品牌 | 同上（仍是纯 Chrome） | 只 Chromium | 全量 Glif | **rrk=46** |
 | 只加 Electron token | `…Chrome/130.0.0.0 … Electron/33.4.11` | Chromium + Google Chrome | WebLite | **rrk=47** |
 | 完全不覆盖身份（内核原生） | `… @glittering0717/ai-browser/2.5.2 Chrome/130.0.6723.191 Electron/33.4.11 …` | 内核自报（只 Chromium） | WebLite | **密码步** |
-| **现在的形状**（发布态） | `… ai-browser/2.5.2 Chrome/130.0.0.0 Safari/537.36` | 只 Chromium | 全量 Glif | **密码步** |
+| 当时的发布态形状（2026-11-05 历史） | `… ai-browser/2.5.2 Chrome/130.0.0.0 Safari/537.36` | 只 Chromium | 全量 Glif | **密码步** |
 
 判据读出来就一句话：**Google 对"自称是 Chrome 的浏览器"要 Chrome 浏览器层的自证**
 （`window.chrome` 那几个 Gaia 绑定 + 安装态），Electron 壳给不出，于是 rrk=46；
@@ -1259,7 +1260,7 @@ GREASE 品牌（`sec-ch-ua` 里第一项）不是算出来的，是 Chromium **�
 
 落到代码上的两条不变量（`tests/test_browser_identity.js` ID-3 / `test_config.js` C-2 钉住）：
 
-1. **UA 必须带自家产品 token**（`ai-browser/<版本>`）。Edge 带 `Edg/`、Vivaldi 带
+1. **UA 必须带自家产品 token**（`BFace/<版本>`；旧版曾用 `ai-browser/<版本>`）。Edge 带 `Edg/`、Vivaldi 带
    `Vivaldi/`，都是同一个道理：浏览器要自报家门。少了这一段，UA 就是"一个纯 Chrome"，
    Google 会按 Chrome 的标准来验。
 2. **品牌列表默认只报 Chromium**，不许出现 `Google Chrome`。我们是 Chromium 内核，
@@ -1271,7 +1272,7 @@ GREASE 品牌（`sec-ch-ua` 里第一项）不是算出来的，是 Chromium **�
 
 没验证的部分要说清楚：**密码之后的步骤没有测**（不输入用户凭据）。到密码步为止
 是 Google 自己的正常流程，之后的验证码/设备确认属于常规风控，不是"浏览器不可信"。
-另一个已知差距仍在：内核落后（130 vs 156）、`window.chrome.loadTimes/csi` 为空 ——
+另一个已知差距仍在：`window.chrome.loadTimes/csi` 为空 ——
 它们现在**不再**是登录的判据（否则发布态那一臂过不去），但仍是"像不像新 Chrome"的
 差距。
 
@@ -1328,7 +1329,7 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 | `AI_BROWSER_ERROR_BANNER` | 开 | `0` 关闭主进程异常的窗口内横幅（日志照记；e2e 截图对比用，它会改变窗口布局） |
 | `AI_BROWSER_ERROR_DIALOG` | 关 | `1` 强制改用原生模态框（阻塞主进程 8 秒，只用于人工盯着看启动崩溃） |
 | `AI_BROWSER_SELFTEST` | 关 | `crash` 在就绪后注入一次未捕获异常，用于自检错误链路 |
-| `AI_BROWSER_UA` | 按真实平台生成 | 覆盖 UA 字符串。UA-CH 的 `platform` 会**跟着 UA 里写的平台**走，不留矛盾；UA 里认不出的平台仍用真实平台。⚠️ 自定义 UA **必须带一个产品 token**（如 `ai-browser/2.5.2`）：一条纯 `Chrome/xx` 的 UA 等于自称 Chrome 官方版，Google 登录会按 Chrome 的自证标准判 rrk=46（见"Google 登录"一节） |
+| `AI_BROWSER_UA` | 按真实平台生成 | 覆盖 UA 字符串。UA-CH 的 `platform` 会**跟着 UA 里写的平台**走，不留矛盾；UA 里认不出的平台仍用真实平台。⚠️ 自定义 UA **必须带一个产品 token**（如 `BFace/3.5.9`）：一条纯 `Chrome/xx` 的 UA 等于自称 Chrome 官方版，Google 登录会按 Chrome 的自证标准判 rrk=46（见"Google 登录"一节） |
 | `AI_BROWSER_IDENTITY` | 开 | `0` = **整层不覆盖**，内核用自己那份身份（UA 里带 `Electron/<ver>`、品牌只有 Chromium）。只用于二分定位；`ui.server_info.identity.identity_override` 报的就是它 |
 | `AI_BROWSER_BRANDS` | 未设（只报 Chromium） | `chrome` = 把 `Google Chrome` 品牌加回 `sec-ch-ua` / `brands` / `fullVersionList`（冒名旧形状）。**只用于复现对照实验**：这个形状下 Google 登录必被拒 |
 | `AI_BROWSER_FOCUS` | `auto` | `auto`=只伪造页面内焦点态，不抢真实窗口焦点；`always`=旧行为；`never`=窗口与页面焦点都不碰。**不决定窗口是否显示**。⚠️ `never` 的代价实测过（2026-11-03）：隐藏窗口里每一页都自报 hidden，`ui.act` 的受信输入会被 Chromium 整条丢弃 —— 那种组合下动作只能如实失败（见 `AI_BROWSER_INPUT_FOCUS` 那行的判据） |
@@ -1357,16 +1358,17 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 ## 测试基线
 
 > 数字**每次发版后按实测更新**（`npm test` / `npm run e2e:all` 的最终摘要）。
-> 2026-11-01 v2.5.1 基线：单测 **100 文件 / 1324 条**、e2e **27 套件 / 831 断言**。
-> 下面的清单是 29 项（v2.5.1 之后进了 `shot` 与 `input_routing`），那两个数字还没重测 —— 发版时按实测覆盖。
+> 最近实测：2026-12-30（macOS，Node 22.23.2，Electron 45.5.0），命令 `npx vitest run`。
+> 单元：**174 测试文件 / 2997 条（2995 passed，2 skipped，0 failed）**。
+> e2e：29 个套件（清单见下），断言数会随代码变化，以运行输出为准；全量入口 `npm run e2e:all`。
 
-- 单元：`npm test` —— Vitest，100 文件 / 1324 条，0 skip。
+- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-30 实测 174 文件 / 2995 通过 / 2 skipped。
 - 端到端：各 `npm run <suite>` 自起 Electron（隔离 profile）：
   `smoke` / `capabilities` / `richtext` / `network` / `value` / `canvas` / `modeldiff` /
   `audit` / `nav` / `focus` / `interact` / `upload` / `view` / `readcov` / `window_open` /
   `dialog` / `wrapper` / `paint` / `layout` / `shot` / `download` / `multiagent` / `background` /
   `input_routing` / `icon` / `app_model` / `security` / `contract` / `lifecycle`。
-  **改动不得破坏任何一项。** 一次跑全部：`npm run e2e:all`（27 套件 / 831 断言）。
+  **改动不得破坏任何一项。** 一次跑全部：`npm run e2e:all`（29 套件；全量断言数以该命令输出为准）。
   - `security`：页面 → 控制面、页面 → 宿主 两条攻击链的回归。它会起**两个**实例
     （第二个带 `AI_BROWSER_WS_ALLOW_ORIGIN=1` 做阳性对照），断言"拦住"而不是"服务没起来"。
   - `input_routing`：收不到输入时**不许说成功**。同样起**两个**实例，因为要测的两种配置

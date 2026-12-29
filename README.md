@@ -126,7 +126,7 @@ It updates the skill directories of installed clients — WorkBuddy, Claude Code
 Trae CN, and the `~/.agents/skills` directory used by DeepSeek Harness — and removes
 superseded managed copies such as the old `ai-browser` skill.
 
-Requires **Node ≥ 18** and a desktop session (this is a GUI app). If a launch needs its own
+Requires **Node ≥ 22.12.0** and a desktop session (this is a GUI app). Current engine: **Electron 45 (Chromium 156)**. If a launch needs its own
 engine, the first run prepares it (~100 MB, downloaded once). npm ≥ 11 blocks dependency install
 scripts by default — the launcher detects that and runs Electron's own downloader itself, so
 nothing extra is needed. If the download from GitHub releases is slow or blocked (common on
@@ -1100,11 +1100,9 @@ machine, same account, same email-only submission: the server now continues to t
 `AI_BROWSER_BRANDS=chrome` and `AI_BROWSER_IDENTITY=0` exist only to re-run either arm of that
 comparison — do not ship them. Details and the full table: `docs/SPEC.md`, "Google 登录".
 
-What is still genuinely different, and what to do about it:
+BFace now runs **Electron 45 / Chromium 156**, so the old engine-age gap is gone. What is still
+ genuinely different, and what to do about it:
 
-- **The engine is 26 majors behind** (`Chrome/130` vs a current `Chrome/156`). Consistent, but an
-  "outdated browser" signal on its own. The only cure is upgrading Electron — a dependency bump, so
-  it is a deliberate release, not a patch.
 - **`window.chrome.loadTimes` / `.csi` are absent** (old Chrome telemetry stubs). Low weight, not
   yet filled.
 - **`data-ai-id` is written into the live DOM while reading the tree** (70 attributes on Baidu's
@@ -1410,8 +1408,8 @@ the single source for `evaluate` limits, enforced identically on both transports
 | Dimension | Support |
 |---|---|
 | Agents | Any MCP stdio client; alternatively raw WS from any language |
-| Node | ≥ 18 |
-| OS | **macOS (arm64)**, **Windows (x64)** and **Linux** have supported run paths. Prebuilt installers are published when available; check the [Releases page](https://github.com/Glittering/BFace/releases) for the assets provided for each release. If no matching installer is available, use the npm launcher. Windows has a real-machine install/uninstall and e2e test path; CI runs unit tests on macOS only, so Windows is not automatically re-checked for every release. |
+| Node | ≥ 22.12.0 |
+| OS | **macOS (arm64)**, **Windows (x64)** and **Linux** have supported run paths. Prebuilt installers are published when available; check the [Releases page](https://github.com/Glittering/BFace/releases) for the assets provided for each release. If no matching installer is available, use the npm launcher. Windows has a real-machine install/uninstall and e2e test path; CI runs unit tests on Ubuntu (xvfb), not on Windows/macOS runners, so Windows is not automatically re-checked for every release. |
 | Page frameworks | React / Vue / Angular / vanilla DOM — element locating is DOM-based, not framework-based |
 | Editors | Rich editors driven through trusted input rather than per-framework code paths |
 | Page types | Static and SPA; dynamic updates observable via the tree, `dom_change` / `state_changed` events |

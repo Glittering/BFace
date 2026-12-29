@@ -17,7 +17,7 @@ the same JSON-RPC; it is an emergency fallback, **not** a substitute for MCP reg
 
 ## Requirements
 
-- Node.js **≥ 18**
+- Node.js **≥ 22.12.0**
 - A desktop session (GUI app): macOS, Linux, or Windows (x64). Windows has a packaged NSIS
   installer (README "Option A2"); that packaged app has been installed, launched and uninstalled
   on Windows 10 x64. Linux has no package — install from npm.
