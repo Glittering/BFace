@@ -2111,6 +2111,21 @@ function createWindow() {
     const r = pageManager.toggleTabMute(tabId);
     if (r && r.ok) refreshTabBar();
   });
+  // 长活：点标签上的标志切换单个 tab；"更多"菜单切浏览器级长活模式。
+  // 与 agent 的 ui.set_tab_keep_alive / ui.set_keep_alive_all 改的是同一份 PageManager 状态。
+  ipcMain.on('tab:toggle-keep-alive', (_e, tabId) => {
+    if (!pageManager || !Number.isInteger(tabId) || !pageManager.tabs.has(tabId)) return;
+    pageManager.setTabKeepAlive(tabId, !pageManager.isTabKeepAlive(tabId));
+    refreshTabBar();
+  });
+  ipcMain.on('keepalive:all', (_e, on) => {
+    if (!pageManager) return;
+    pageManager.setKeepAliveAll(on === true);
+    refreshTabBar();
+  });
+  ipcMain.handle('keepalive:state', () => ({
+    keep_alive_all: !!(pageManager && pageManager.isKeepAliveAll()),
+  }));
   // 长按拖拽调整标签/标签组位置：顺序写回主进程，标签栏与侧栏共用同一份排序
   ipcMain.on('tab:reorder', (_e, spec) => {
     if (!pageManager) return;

@@ -182,6 +182,22 @@
     width: 14px; height: 1.5px; border-radius: 2px;
     background: currentColor; transform: translate(-50%, -50%) rotate(-45deg);
   }
+  /* 长活标志（闪电）：手动长活=实心高亮；自动理由（在播媒体/agent 刚操作/长活模式）=淡色；
+     普通页平时低透明度可见，悬停变清楚。点一下切换长活（自动态点一下升级为手动长活）。 */
+  .tab-ka {
+    flex: 0 0 auto; width: 13px; height: 13px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ink-3); opacity: .28; cursor: pointer;
+    transition: opacity .12s ease, color .12s ease;
+  }
+  .tab:hover .tab-ka { opacity: .7; }
+  .tab-ka:hover { opacity: 1 !important; color: var(--ink); }
+  .tab-ka svg { display: block; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+  .tab-ka.is-on { opacity: 1; color: var(--tint); }
+  .tab-ka.is-on svg { fill: currentColor; }
+  .tab-ka.is-auto { opacity: .55; }
+  .tab.active .tab-ka { color: color-mix(in srgb, var(--page) 55%, transparent); }
+  .tab.active .tab-ka.is-on { color: var(--tint); }
 
   #new-tab, #new-private {
     flex: none; width: 26px; height: 26px; border-radius: var(--tab-radius);
@@ -403,6 +419,8 @@
   .menu-item .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu-item .menu-value { flex: 0 0 auto; font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); }
   .menu-item .menu-value.has-update { color: var(--tint); font-weight: 600; }
+  .menu-item.is-on { color: var(--ink); }
+  .menu-item.is-on .menu-value { color: var(--tint); font-weight: 600; }
   .menu-sep { height: 1px; background: var(--line); margin: 4px 6px; }
   #downloads-count {
     flex: 0 0 auto; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
@@ -505,6 +523,13 @@
   <button class="menu-item" id="dl" title="下载当前媒体文件" style="display:none" role="menuitem">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.8v7.4"/><path d="M4.8 7.4 8 10.6l3.2-3.2"/><path d="M3 13.2h10"/></svg>
     <span class="mi-label">下载当前媒体</span>
+  </button>
+  <div class="menu-sep"></div>
+  <!-- 浏览器级长活：所有页面都不被后台节流（费电，所以有可见的勾选态） -->
+  <button class="menu-item" id="keep-alive-all" title="长活模式：整个浏览器不进入后台节流，所有标签页保持全速（费电，重启后复位）" role="menuitemcheckbox" aria-checked="false">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.9 1.6 4 8.9h3.4l-.9 5.5L11.9 7H8.4z"/></svg>
+    <span class="mi-label">长活模式</span>
+    <span class="menu-value" id="keep-alive-all-state">关</span>
   </button>
   <div class="menu-sep"></div>
   <button class="menu-item" id="check-update" title="检查更新" role="menuitem">
@@ -719,6 +744,7 @@ function makeTabEl(tab, groupColor) {
   titleEl.textContent = (tab.title || tab.url || 'New Tab').slice(0, 30);
   el.appendChild(ico);
   el.appendChild(titleEl);
+  syncTabKeepAlive(el, tab);
   syncTabFlag(el, tab);
   return el;
 }
@@ -753,6 +779,46 @@ function syncTabFlag(el, tab) {
   flag.title = t.muted ? '点击取消静音' : '点击静音此标签';
   flag.setAttribute('role', 'button');
   flag.innerHTML = '<i></i><i></i><i></i>';
+}
+
+/** 自动醒着的理由 → 说人话（给淡色长活标志的 tooltip 用）。 */
+function awakeLabel(r) {
+  switch (r) {
+    case 'media': return '正在播放媒体';
+    case 'working': return 'agent 正在操作';
+    case 'keep_alive_all': return '长活模式已开启';
+    case 'legacy': return '兼容模式（不节流）';
+    default: return '后台运行中';
+  }
+}
+
+/**
+ * 标签上的长活标志：永远在（普通页低透明度，悬停变清楚）。
+ *   keep_alive=true → 实心高亮（人/agent 明确声明，点一下关）
+ *   awake=<理由>   → 淡色（正在播媒体 / agent 刚操作 / 长活模式，点一下锁定成手动长活）
+ * 状态全部来自主进程 tab:list 的字段，这里不自己记状态。
+ */
+function syncTabKeepAlive(el, tab) {
+  const t = tab || {};
+  const manual = !!t.keep_alive;
+  const auto = !manual && !!t.awake;
+  let btn = el.querySelector('.tab-ka');
+  if (!btn) {
+    btn = document.createElement('span');
+    btn.className = 'tab-ka';
+    btn.setAttribute('role', 'button');
+    btn.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7 1.2 3.2 6.8h2.5l-.7 4L9 5.1H6.4z"/></svg>';
+    const titleEl = el.querySelector('.tab-title');
+    if (titleEl && titleEl.nextSibling) el.insertBefore(btn, titleEl.nextSibling);
+    else el.appendChild(btn);
+  }
+  btn.classList.toggle('is-on', manual);
+  btn.classList.toggle('is-auto', auto);
+  let tip;
+  if (manual) tip = '长活已开启：切到后台也不会被限流\n点击关闭';
+  else if (auto) tip = '后台运行中：' + awakeLabel(t.awake) + '\n点击锁定长活（不再依赖自动理由）';
+  else tip = '长活：点一下，这个标签页在后台也全速运行（不被限流）';
+  if (btn.title !== tip) btn.title = tip;
 }
 
 /** 一个折叠组：页数徽标 + 名字 + 「＋」（满额时徽标变暖色，提示该关了）。
@@ -869,6 +935,7 @@ async function renderTabs() {
         const favEl = el.querySelector('.fav');
         const favKey = String(t.favicon || '') + '|' + String(t.url || '');
         if (favEl && favEl.dataset.key !== favKey) favEl.replaceWith(createFavEl(t));
+        syncTabKeepAlive(el, t);
         syncTabFlag(el, t);
       }
       // 浮层开合 / 当前组变化也走增量：换 class，不换节点。重建会让浏览器给鼠标
@@ -907,6 +974,8 @@ async function renderTabs() {
     const activeId = active ? active.id : null;
     if (activeId !== null && activeId !== lastActiveId) scrollTabIntoView(activeId);
     if (activeId !== null) lastActiveId = activeId;
+    // 全局长活模式的勾选态：agent 也会改它，所以跟着这轮 1.5s 轮询刷新，不只在点菜单时查。
+    Promise.resolve(invoke('keepalive:state')).then(applyKeepAliveAllState).catch(function () {});
     syncTabsScrollable();
   } catch (e) { /* ipcRenderer 尚未就绪 */ }
 }
@@ -1025,6 +1094,16 @@ tabsEl.addEventListener('click', function (e) {
     // 手稍一抖在 pill 内部跨 span 都会补发 mouseover，不压住就会自己弹回来。
     suppressHover = g;
     send('group:page', { group: g });
+    return;
+  }
+  const kaEl = e.target.closest ? e.target.closest('.tab-ka') : null;
+  if (kaEl) {
+    const tabEl = kaEl.closest ? kaEl.closest('.tab') : null;
+    const kid = tabEl ? parseInt(tabEl.dataset.id) : NaN;
+    if (Number.isInteger(kid)) {
+      e.stopPropagation();
+      send('tab:toggle-keep-alive', kid);
+    }
     return;
   }
   const flagEl = e.target.closest ? e.target.closest('.tab-flag.is-audio') : null;
@@ -1419,7 +1498,7 @@ function setMenuOpen(open) {
   moreBtn.classList.toggle('is-on', menuOpen);
   moreBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
   menuPopEl.setAttribute('aria-hidden', menuOpen ? 'false' : 'true');
-  send('tabbar:menu', { open: menuOpen, height: 230 });
+  send('tabbar:menu', { open: menuOpen, height: 264 });
 }
 if (moreBtn) moreBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
 if (menuBackdropEl) menuBackdropEl.addEventListener('click', () => setMenuOpen(false));
@@ -1515,6 +1594,27 @@ if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', async () => {
     showNotice('当前已是最新版本 v' + r.current, 3500);
   }
 });
+// ---- 长活模式（浏览器级）：所有页面都不被后台节流 ----
+// 状态由主进程持有（与 agent 的 ui.set_keep_alive_all 同一份）；这里只显示 + 发开关。
+const keepAliveAllBtn = $('keep-alive-all');
+const keepAliveAllStateEl = $('keep-alive-all-state');
+let keepAliveAllOn = false;
+function applyKeepAliveAllState(st) {
+  if (!st || typeof st !== 'object') return;
+  keepAliveAllOn = st.keep_alive_all === true;
+  if (keepAliveAllBtn) {
+    keepAliveAllBtn.classList.toggle('is-on', keepAliveAllOn);
+    keepAliveAllBtn.setAttribute('aria-checked', keepAliveAllOn ? 'true' : 'false');
+  }
+  if (keepAliveAllStateEl) keepAliveAllStateEl.textContent = keepAliveAllOn ? '开' : '关';
+}
+if (keepAliveAllBtn) keepAliveAllBtn.addEventListener('click', () => {
+  keepAliveAllOn = !keepAliveAllOn;
+  applyKeepAliveAllState({ keep_alive_all: keepAliveAllOn });
+  send('keepalive:all', keepAliveAllOn);
+});
+if (ipcRenderer) Promise.resolve(invoke('keepalive:state')).then(applyKeepAliveAllState).catch(() => {});
+
 fwdBtn.addEventListener('click', () => send('nav:forward'));
 reloadBtn.addEventListener('click', () => send('nav:reload'));
 stopBtn.addEventListener('click', () => send('nav:stop'));

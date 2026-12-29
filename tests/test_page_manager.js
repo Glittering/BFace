@@ -548,6 +548,109 @@ describe('标签活动节流（active / working / idle）', () => {
       vi.useRealTimers();
     }
   });
+
+  it('PM-ACT-9 setTabKeepAlive 让后台页过租约也全速；关掉后回到节流', () => {
+    vi.useFakeTimers();
+    try {
+      pm.newTab('https://active.example/');
+      const bg = pm.newTab('https://bg.example/', { show: false });
+      const wc = pm.tabs.get(bg).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      expect(pm.setTabKeepAlive(bg, true)).toBe(true);
+      expect(pm.isTabKeepAlive(bg)).toBe(true);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      vi.advanceTimersByTime(24 * 3600 * 1000); // 没有到期时间
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      expect(pm.setTabKeepAlive(bg, false)).toBe(false);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      expect(pm.setTabKeepAlive(99999, true)).toBe(false); // 不存在的页不建状态
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-10 长活绑 tab 不绑文档：导航换页 / 媒体暂停都不清 keepAlive', () => {
+    vi.useFakeTimers();
+    try {
+      pm.newTab('https://active.example/');
+      const bg = pm.newTab('https://bg.example/', { show: false });
+      const wc = pm.tabs.get(bg).webContents;
+      pm.setTabKeepAlive(bg, true);
+      wc.emit('media-started-playing');
+      wc.emit('media-paused');
+      wc.emit('did-navigate', {}, 'https://bg.example/next');
+      vi.advanceTimersByTime(60_002);
+      expect(pm.isTabKeepAlive(bg)).toBe(true);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-11 setKeepAliveAll 让所有页（含之后新开的）全速；关掉后保留单页长活', () => {
+    vi.useFakeTimers();
+    try {
+      pm.newTab('https://active.example/');
+      const bg = pm.newTab('https://bg.example/', { show: false });
+      const wc = pm.tabs.get(bg).webContents;
+      vi.advanceTimersByTime(60_002);
+      expect(wc.getBackgroundThrottling()).toBe(true);
+      expect(pm.setKeepAliveAll(true)).toBe(true);
+      expect(pm.isKeepAliveAll()).toBe(true);
+      expect(wc.getBackgroundThrottling()).toBe(false);
+      const later = pm.newTab('https://later.example/', { show: false });
+      vi.advanceTimersByTime(60_002);
+      expect(pm.tabs.get(later).webContents.getBackgroundThrottling()).toBe(false); // 新模式下的新页自动全速
+      // 顺手给 bg 打上单页长活，关掉全局模式后它必须还在
+      pm.setTabKeepAlive(bg, true);
+      expect(pm.setKeepAliveAll(false)).toBe(true);
+      expect(pm.isKeepAliveAll()).toBe(false);
+      expect(wc.getBackgroundThrottling()).toBe(false); // 单页长活保留
+      expect(pm.tabs.get(later).webContents.getBackgroundThrottling()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PM-ACT-12 closeTab 清掉长活状态（tabId 复用时不能带病）', () => {
+    pm.newTab('https://active.example/');
+    const bg = pm.newTab('https://bg.example/', { show: false });
+    pm.setTabKeepAlive(bg, true);
+    expect(pm._tabKeepAlive.has(bg)).toBe(true);
+    pm.closeTab(bg);
+    expect(pm._tabKeepAlive.has(bg)).toBe(false);
+  });
+
+  it('PM-ACT-13 listTabs 暴露长活/自动醒着/节流三态（与 _applyTabActivity 同一判据）', () => {
+    vi.useFakeTimers();
+    try {
+      pm.newTab('https://active.example/');
+      const bg = pm.newTab('https://bg.example/', { show: false });
+      vi.advanceTimersByTime(60_002);
+      const row = () => pm.listTabs().find((t) => t.id === bg);
+      expect(row().throttled).toBe(true);
+      expect(row().keep_alive).toBeUndefined();
+      expect(row().awake).toBeUndefined();
+      pm.tabs.get(bg).webContents.emit('media-started-playing');
+      expect(row().throttled).toBeUndefined();
+      expect(row().awake).toBe('media');
+      pm.setTabKeepAlive(bg, true);
+      expect(row().keep_alive).toBe(true);
+      expect(row().awake).toBe('media'); // 自动理由仍在，只是 UI 优先显示手动长活
+      pm.tabs.get(bg).webContents.emit('media-paused');
+      expect(row().keep_alive).toBe(true);
+      expect(row().awake).toBeUndefined();
+      expect(row().throttled).toBeUndefined();
+      pm.setTabKeepAlive(bg, false);
+      expect(row().throttled).toBe(true);
+      pm.setKeepAliveAll(true);
+      expect(row().awake).toBe('keep_alive_all');
+      expect(row().throttled).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('关 tab 的 per-tab 清理（Bug 5 / tab_state.cjs 的真实行为）', () => {

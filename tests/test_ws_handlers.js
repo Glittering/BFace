@@ -403,6 +403,89 @@ describe('ws_server 页面 RPC 的活动租约', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 长活（keep_alive）RPC：人点标签标志和 agent 调这两个方法改的是同一份状态
+// ---------------------------------------------------------------------------
+describe('ws_server 长活 RPC（ui.set_tab_keep_alive / ui.set_keep_alive_all）', () => {
+  function makeKeepAlivePM() {
+    const alive = new Set();
+    const marked = [];
+    let all = false;
+    const local = makeStubPM({
+      tabs: new Map([[1, {}], [2, {}]]),
+      activeTab: 1,
+      listTabs: () => [],
+      markTabWorking: (tabId) => { marked.push(tabId); },
+      setTabKeepAlive(tabId, on) {
+        if (!local.tabs.has(tabId)) return false;
+        if (on) alive.add(tabId); else alive.delete(tabId);
+        return on;
+      },
+      isTabKeepAlive: (tabId) => alive.has(tabId),
+      setKeepAliveAll(on) { const was = all; all = on === true; return all !== was; },
+      isKeepAliveAll: () => all,
+    });
+    return { local, alive, marked, getAll: () => all };
+  }
+
+  it('KA-1: set_tab_keep_alive 缺省 on=true；on:false 释放；回执带当前状态', async () => {
+    const { local, alive, marked } = makeKeepAlivePM();
+    const server = startWSServer(local, 0);
+    await server.ready;
+    const c = await openClient(server.port);
+    try {
+      let res = await rpc(c, 'ui.set_tab_keep_alive', { tab: 2 }, 9201);
+      expect(res.result).toEqual({ ok: true, tab: 2, keep_alive: true });
+      expect(alive.has(2)).toBe(true);
+      res = await rpc(c, 'ui.set_tab_keep_alive', { tab: 2, on: false }, 9202);
+      expect(res.result).toEqual({ ok: true, tab: 2, keep_alive: false });
+      expect(alive.has(2)).toBe(false);
+      expect(marked, '长活不是页面 RPC，不该续 working 租约').toEqual([]);
+    } finally {
+      c.close();
+      server.close();
+    }
+  });
+
+  it('KA-2: 不存在的 tab 回 {ok:false, error:"no-such-tab"}（结果而非 RPC error）', async () => {
+    const { local } = makeKeepAlivePM();
+    const server = startWSServer(local, 0);
+    await server.ready;
+    const c = await openClient(server.port);
+    try {
+      const res = await rpc(c, 'ui.set_tab_keep_alive', { tab: 99 }, 9203);
+      expect(res.error).toBeUndefined();
+      expect(res.result.ok).toBe(false);
+      expect(res.result.error).toBe('no-such-tab');
+    } finally {
+      c.close();
+      server.close();
+    }
+  });
+
+  it('KA-3: set_keep_alive_all 开关 + list_tabs 顶层报 keep_alive_all', async () => {
+    const { local, getAll } = makeKeepAlivePM();
+    local.listTabs = () => [{ id: 1, active: true }, { id: 2 }];
+    const server = startWSServer(local, 0);
+    await server.ready;
+    const c = await openClient(server.port);
+    try {
+      let res = await rpc(c, 'ui.set_keep_alive_all', { on: true }, 9204);
+      expect(res.result).toEqual({ ok: true, keep_alive_all: true });
+      expect(getAll()).toBe(true);
+      res = await rpc(c, 'ui.list_tabs', {}, 9205);
+      expect(res.result.keep_alive_all).toBe(true);
+      res = await rpc(c, 'ui.set_keep_alive_all', { on: false }, 9206);
+      expect(res.result).toEqual({ ok: true, keep_alive_all: false });
+      res = await rpc(c, 'ui.list_tabs', {}, 9207);
+      expect(res.result.keep_alive_all).toBeUndefined();
+    } finally {
+      c.close();
+      server.close();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // ui.wait 抗导航抖动（AUDIT-2026-10-30 P1-3）
 //
 // 事故形态：`browse_wait({cond:'text_contains'})` 最常见的用法就在 navigate 之后，

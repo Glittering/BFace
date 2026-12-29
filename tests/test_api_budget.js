@@ -69,8 +69,12 @@ const ROOT = join(HERE, '..');
 //      调试字段 attributes/states/bounds，降低大页面（DSM 终端树 48 KB）的读树
 //      每轮载荷。新增 1 个可选参数、无新工具、不删旧语义；按预算规则登记为有意
 //      的能力面涨价，不是文案回退。
+//   2026-12-29 实测 18,884 B / 上限设 19,000 / 18 个工具
+//      + browse_tabs op keep_alive（+on/all 两个可选参数）：把"后台页不被节流"的
+//      声明式意图开放给 agent（与标签上的长活标志同一份状态），新增 1 个 op 而非新
+//      工具；描述只写语义与用法，涨的是新能力契约，不是文案回退。
 const BUDGET = {
-  totalBytes: 18_500,
+  totalBytes: 19_000,
   maxToolBytes: 4_200,
   maxTopLevelParams: 14,
   maxTools: 18,

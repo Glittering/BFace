@@ -61,10 +61,12 @@ const TABLESS_METHODS = new Set([
   'ui.window', 'ui.window_bounds', 'ui.window_shown', 'ui.quit',
   'ui.subscribe', 'ui.unsubscribe', 'ui.groups_debug', 'ui.panel_debug',
   'ui.profile_list', 'ui.profile_delete', 'ui.check_update', 'ui.shell',
+  'ui.set_keep_alive_all',
 ]);
 // 这些方法本来就在"管理标签页"，不能先替调用方开一个工作页再执行。
 const TAB_OWN_METHODS = new Set([
   'ui.new_tab', 'ui.list_tabs', 'ui.close_tab', 'ui.set_active_tab',
+  'ui.set_tab_keep_alive', 'ui.set_keep_alive_all',
   'ui.server_info', 'ui.errors', 'ui.window', 'ui.window_bounds',
   'ui.window_shown', 'ui.quit', 'ui.subscribe', 'ui.unsubscribe', 'ui.hello',
   'ui.groups_debug', 'ui.panel_debug', 'ui.profile_list', 'ui.profile_delete',
@@ -956,6 +958,8 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
                   })),
                 } : {}),
                 ...(evicted.length ? { evicted } : {}),
+                // 浏览器级长活模式开着时只在顶层说一次，不往每个 tab 上复制。
+                ...(pageManager.isKeepAliveAll() ? { keep_alive_all: true } : {}),
               },
             });
             break;
@@ -990,6 +994,27 @@ export function startWSServer(pageManager, port = config.wsPort, onQuit = null, 
             send({ jsonrpc: '2.0', id, result: ok
               ? (params.show === false ? { ok: true, shown: false } : { ok: true })
               : { ok: false, error: 'no-such-tab', tab: target } });
+            break;
+          }
+          // 长活：人点标签上的标志与这两个 RPC 改的是同一份状态（PageManager._tabKeepAlive /
+          // _keepAliveAll）。它是声明式意图，没有到期时间：只有 on:false 或关页才收回。
+          // on 缺省 = true（"让这页长活"是最常见的说法）；其他一律按 false。
+          case 'ui.set_tab_keep_alive': {
+            const target = params.tab !== undefined && params.tab !== null ? params.tab : tabId;
+            const exists = target !== undefined && target !== null && pageManager.tabs.has(target);
+            if (!exists) {
+              send({ jsonrpc: '2.0', id, result: { ok: false, error: 'no-such-tab', tab: target } });
+              break;
+            }
+            const on = params.on === undefined ? true : params.on === true;
+            pageManager.setTabKeepAlive(target, on);
+            send({ jsonrpc: '2.0', id, result: { ok: true, tab: target, keep_alive: pageManager.isTabKeepAlive(target) } });
+            break;
+          }
+          case 'ui.set_keep_alive_all': {
+            const on = params.on === undefined ? true : params.on === true;
+            pageManager.setKeepAliveAll(on);
+            send({ jsonrpc: '2.0', id, result: { ok: true, keep_alive_all: pageManager.isKeepAliveAll() } });
             break;
           }
           // 窗口可见性 / 最小化。后台运行（无头式无人值守）的唯一开关，

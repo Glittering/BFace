@@ -191,3 +191,24 @@ press / drag / wheel / paste / setContent / clear）投递之前，浏览器会�
 
 ⚠️ 只有隐藏窗口**不等于**没人看：用户可能正盯着你那一页。别在页面上做会让人
 误解的连续操作（比如连续删除）。
+
+## 长活：让后台页继续全速跑
+
+后台标签页默认被 Chromium 节流（定时器 ~1Hz、rAF 停）。全速理由：人正看着（`active`）、
+你刚操作过（60s working 租约）、页面在自己播媒体、以及**长活**。前三种会自己过期 ——
+视频被暂停（比如站点的"学习小测试"弹窗）或租约到期，页就静默回节流。
+
+要一个页面**长期**在后台跑（挂课、播视频、计时、长轮询），声明一次：
+
+```
+browse_tabs {"op":"keep_alive","tab":7}            # 开（on 缺省 true）
+browse_tabs {"op":"keep_alive","tab":7,"on":false} # 关
+browse_tabs {"op":"keep_alive","all":true}        # 整个浏览器长活（所有页不节流）
+```
+
+- 与人点标签上的闪电图标是**同一份状态**；只在 `on:false` 或关页时收回，tab 内导航不清。
+- 调一次就够，**不要靠循环轮询续租**来保活。
+- `browse_tabs {op:"list"}` 里：`keep_alive:true` = 已开长活；非前台页的 `awake` 说明
+  自动全速理由（`media` / `working` / `keep_alive_all`）；`throttled:true` = 正在被节流。
+  后台页既没有 `keep_alive` 也没有 `awake`，就是被节流了。
+- 用完记得 `on:false`（长活页不会自己睡）；全局 `all:true` 不跨重启，重启即复位。

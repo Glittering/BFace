@@ -899,11 +899,16 @@ hidden 文档收到输入（`Emulation.setPageVisibilityOverride` 在 Chromium 1
 > 不改变 active tab 或叠放顺序（2026-12-23）。
 
 后台节流按 tab 管理（2026-12-25 起，取代“每个标签页从出生起 `setBackgroundThrottling(false)`”）：
-只有 `activeTab`、持有 working 租约的页、以及正在播放媒体的页全速（由 `_applyTabActivity` 唯一一处
-`setBackgroundThrottling` 下发）；其余页交回 Chromium 后台策略，并把曾开启的 focus emulation
-收回。媒体在播是 media-started-playing / media-paused / did-navigate 维护的 working 例外
-（Chromium 会暂停后台“始终静音”的视频）；它不改变声音归属，后台仍 muted。租约默认 60s
-（`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
+`_applyTabActivity` 是唯一一处 `setBackgroundThrottling` 下发点，判据全部收敛在
+`shared/tab_activity.cjs` 的 `awakeReasons()`（`shouldThrottle` 即“没有理由”）。全速理由：
+`active`、working 租约、媒体在播（media-started-playing / media-paused / did-navigate 维护，
+Chromium 会暂停后台“始终静音”的视频；不改变声音归属，后台仍 muted）、**长活**
+`keep_alive`（人点标签闪电图标 / agent `ui.set_tab_keep_alive` 或 `browse_tabs {op:"keep_alive"}`）
+与浏览器级 **长活模式** `keep_alive_all`（`ui.set_keep_alive_all` / 「更多 → 长活模式」，不跨重启）。
+理由状态分开记（`_tabKeepAlive` 登记在 tab_state.cjs，随 tab 关闭清；长活绑 tab 不绑文档，导航不清），
+“是否节流”是派生值——`list_tabs` 的 `keep_alive` / `awake` / `throttled` 与
+`_applyTabActivity` 共用 `_tabActivityInput`。其余页交回 Chromium 后台策略并收回 focus emulation。
+租约默认 60s（`AI_BROWSER_TAB_WORK_MS`），`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` 可回退。
 后台输入仍由上面的焦点伪造/租约路径保证。
 
 对称的另一半在**窗口可见**时：被兄弟视图整个盖住的那一张，CDP 截图同样永远等不到帧

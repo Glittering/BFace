@@ -240,7 +240,7 @@ export const MCP_TOOLS = [
   {
     name: 'browse_tabs',
     title: 'Tabs',
-    description: 'Tabs: list/new/close/switch/window. Grouped, capped; new stays background unless show. new+profile = separate cookie jar.',
+    description: 'Tabs: list/new/close/switch/window/keep_alive. Grouped, capped; new stays background unless show. new+profile = separate cookie jar. keep_alive: background tab stays full-speed until released/closed.',
     // 合并前是 4 个工具（list / new / close / set_active），每个只承载一个动词。
     // 合并后 destructiveHint 只能是 false —— 否则 op=list 也会被标成破坏性操作；
     // close 的破坏性写在 description 里。这是合并的唯一语义代价，接受。
@@ -248,12 +248,14 @@ export const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        op: { type: 'string', enum: ['list', 'new', 'close', 'switch', 'window'], description: 'list | new | close | switch | window; switch = default.' },
-        tab: { type: 'integer', description: 'close/switch: tab id; omit → session default.' },
+        op: { type: 'string', enum: ['list', 'new', 'close', 'switch', 'window', 'keep_alive'], description: 'list | new | close | switch | window | keep_alive; switch = default.' },
+        tab: { type: 'integer', description: 'close/switch/keep_alive: tab id; omit → session default.' },
         url: { type: 'string', description: 'new: URL (default about:blank).' },
         show: { type: 'boolean', description: 'new/switch: bring to front.' },
         visible: { type: 'boolean', description: 'window: true=show.' },
-        profile: { type: 'string', description: 'new: private cookie jar; same name = same jar; omit = public.' }
+        profile: { type: 'string', description: 'new: private cookie jar; same name = same jar; omit = public.' },
+        on: { type: 'boolean', description: 'keep_alive: true (default) = keep tab full-speed in background (video/lesson/timer); false = release.' },
+        all: { type: 'boolean', description: 'keep_alive: true = whole-browser keep-alive mode (no tab throttled); on:false turns off.' }
       },
       required: ['op']
     }

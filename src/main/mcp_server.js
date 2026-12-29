@@ -387,8 +387,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await wsClient.call('ui.window', params);
         return { content: [{ type: 'text', text: JSON.stringify(result) }] };
       }
+      if (op === 'keep_alive') {
+        // on 缺省 = true（"让这页长活"）；all:true 作用于整个浏览器（"长活模式"）。
+        // 改的是人点标签上那个标志的同一份状态：调用一次即持久，直到 on:false 或关页。
+        const on = args.on === undefined ? true : args.on === true;
+        const result = args.all === true
+          ? await wsClient.call('ui.set_keep_alive_all', { on })
+          : await wsClient.call('ui.set_tab_keep_alive', { tab: args.tab, on });
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+      }
       return {
-        content: [{ type: 'text', text: `Error: unknown op "${op}" — use list / new / close / switch / window` }],
+        content: [{ type: 'text', text: `Error: unknown op "${op}" — use list / new / close / switch / window / keep_alive` }],
         isError: true
       };
     }

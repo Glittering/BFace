@@ -205,8 +205,10 @@ focuses the existing window (single instance lock).
 - `browse_repaint` — force compositor redraw when the window shows a stale page.
 - `browse_downloads` — list downloads with on-disk paths (poll after clicking
   export/download; downloads are asynchronous).
-- `browse_tabs` — tab management: `{op: "list" | "new" | "close" | "switch" | "window"}`.
+- `browse_tabs` — tab management: `{op: "list" | "new" | "close" | "switch" | "window" | "keep_alive"}`.
   `switch` = default; add `show:true`; `new` never steals the view unless `show:true`.
+  `keep_alive` keeps a background tab full-speed (video/lessons/timers) until `on:false` or close;
+  `all:true` = whole-browser keep-alive mode.
 **Which door should you use?** Register MCP first and use the `browse_*` tools — that is the
 supported path for every agent. The CLI hits the same `page_manager` and is an emergency
 fallback when the MCP tools are genuinely unavailable, not a reason to skip registration.

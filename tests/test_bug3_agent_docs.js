@@ -34,13 +34,14 @@ describe('Bug 3 — agent-facing tab docs / browse_tabs schema must not stay sta
     expect(navigate.description, 'browse_navigate 应描述自己的 tab').toContain('your tab');
   });
 
-  it('BUG3-2: browse_tabs.op description 必须覆盖全部五个 op，且不能是旧的“list+switch+window only”写法', () => {
+  it('BUG3-2: browse_tabs.op description 必须覆盖全部 op，且不能是旧的“list+switch+window only”写法', () => {
     expect(browseTabs.inputSchema.properties.op.enum, 'op enum').toEqual([
       'list',
       'new',
       'close',
       'switch',
       'window',
+      'keep_alive',
     ]);
     expect(opDesc, 'browse_tabs.op description').toContain('new');
     expect(opDesc, 'browse_tabs.op description').toContain('close');

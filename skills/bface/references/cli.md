@@ -33,7 +33,7 @@ MCP 工具名去掉 `browse_`，换成 `ui.`，就是 CLI 方法名。
 
 | 一一对应 | get_tree · act · navigate · evaluate · scroll · wait · screenshot · errors · capabilities · downloads · auth_state · repaint |
 |---|---|
-| `browse_tabs` | `ui.list_tabs` / `ui.new_tab` / `ui.close_tab` / `ui.set_active_tab` |
+| `browse_tabs` | `ui.list_tabs` / `ui.new_tab` / `ui.close_tab` / `ui.set_active_tab` / `ui.set_tab_keep_alive` / `ui.set_keep_alive_all` |
 | `browse_network` | `ui.network_list` / `ui.network_get`（两个，不是一个） |
 | `browse_canvas` | `ui.canvas_list` / `ui.canvas_read` / `ui.canvas_capture` / `ui.canvas_configure` |
 | `browse_diff` | `ui.snapshot` / `ui.diff` |

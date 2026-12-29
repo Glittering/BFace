@@ -231,6 +231,11 @@ Docker 目录的文件职责索引见 [`docker/README.md`](docker/README.md)。
 - `browse_tabs {"op":"new"}` 开新页**不顶掉用户正在看的那一页**（要让人看就 `show:true`）。
   唯一例外：人眼前还是没被动过的启动页——否则用户会盯着百度首页看 agent 干活。
 - `browse_tabs {"op":"list"}` 在你自己那条上标 `mine: true`。
+- 后台标签页默认被 Chromium 节流（定时器降频、rAF 停）；活跃页、working 租约内、正在播媒体的页
+  自动全速。需要**长期**后台全速的页（挂课、播视频、计时）点标签上的闪电图标，或由 agent 调
+  `browse_tabs {"op":"keep_alive","tab":N}`（与人点的是同一份状态，直到 `on:false` 或关页；
+  tab 内跳转不清）；`{"op":"keep_alive","all":true}`（或顶栏「更多 → 长活模式」）让整个浏览器
+  不节流（重启复位）。`ui.list_tabs` 会报 `keep_alive` / `awake`（自动理由）/ `throttled`。
 - 你的页被**别人**关掉，下一次调用明确报错（`-32001`），不会静默落到别人的页面上；
   自己关自己的页则照浏览器惯例落回可见页。
 - 点链接弹出的新页只把**目标**挪过去；只有打开者本身是可见页时，才会挪**视野**。

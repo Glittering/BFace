@@ -289,7 +289,7 @@ small surface, since every tool schema is injected into your agent's context on 
 | `browse_evaluate` | Run a JS *expression* in page context (5000-char cap, Node identifiers rejected). |
 | `browse_scroll` | Scroll the page, or scroll an element into view. |
 | `browse_wait` | Poll until `button_enabled` / `modal_appeared` / `text_contains` / `url_contains`. |
-| `browse_tabs` | Tabs: `list` / `new` / `close` / `switch` / `window`. `switch` = default; add `show:true`. `new` never steals the view unless `show:true`. |
+| `browse_tabs` | Tabs: `list` / `new` / `close` / `switch` / `window` / `keep_alive`. `switch` = default; add `show:true`. `new` never steals the view unless `show:true`. `keep_alive` keeps a background tab full-speed (video/lesson/timers) until released or closed; `all:true` = whole-browser keep-alive mode. |
 | `browse_network` | Chrome-DevTools-style network inspection: `list` (filter by method / URL / status / type), `get` (request + response headers and bodies), `clear`, `configure`. |
 | `browse_auth_state` | Login-state self-check for a tab: are we logged in, or bounced to a login wall. Cheap — no tree is built. |
 | `browse_screenshot` | Diagnostic viewport/element capture (`png`/`jpeg`/`webp`, `clip`, `fullPage`, `source: auto`/`surface`/`cdp`). Not the read path — use it when the tree and the screen disagree. The receipt says which tier answered. |
@@ -523,14 +523,26 @@ Notes that save round-trips:
 
 The agent works fine while the window is in the **background**, minimised, or **not shown at all**.
 CDP trusted input (`Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`) does not need the window to
-be frontmost. The active tab and tabs the agent touched within a working lease (default 60s,
-`AI_BROWSER_TAB_WORK_MS`) run unthrottled, as do tabs currently playing media (Chromium pauses a
-muted video when its background tab is throttled; it stays muted). Every other tab gets Chromium's
+be frontmost. The active tab, tabs the agent touched within a working lease (default 60s,
+`AI_BROWSER_TAB_WORK_MS`), tabs currently playing media (Chromium pauses a
+muted video when its background tab is throttled; it stays muted), and **kept-alive** tabs run
+unthrottled. Every other tab gets Chromium's
 normal background throttling (`setBackgroundThrottling(true)`), so an idle background tab no longer burns CPU with
 full-rate timers and rAF. There are no process-wide disable-backgrounding switches. A background tab
 still receives trusted input: the input gate uses the focus-emulation path below for that tab and
 refreshes its working lease; that emulation is retracted when the tab goes idle again.
 `AI_BROWSER_TAB_THROTTLE_POLICY=legacy` restores the old always-unthrottled behaviour for bisecting.
+
+**Keep-alive** is the explicit, persistent way to exempt a background tab (working leases expire and
+media can pause): click the bolt icon on the tab, or from an agent `browse_tabs {op:"keep_alive",
+tab}` (default `on:true`; the same state the human toggles). It lasts until `on:false` or the tab
+closes, survives in-tab navigation, and is cleared only by an explicit release. `browse_tabs
+{op:"keep_alive", all:true}` (or More → 长活模式 in the toolbar) is browser-wide: no tab is
+throttled. The browser-wide mode is session-only (resets on restart). `ui.list_tabs` reports
+`keep_alive:true` on kept-alive tabs, `awake:"media"|"working"|"keep_alive_all"` on non-active tabs
+that stay awake for an automatic reason, `throttled:true` when a tab is actually throttled, and
+`keep_alive_all:true` at top level while the mode is on; a background tab with neither `awake` nor
+`keep_alive` is throttled.
 
 Three things used to make "run it in the background" impossible, and all three are fixed:
 

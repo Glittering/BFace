@@ -356,6 +356,13 @@ class PageManager {
     // tabId -> 页面里有媒体正在播放。只用于活动节流：Chromium 会暂停后台“始终静音”
     // 的视频，所以播放中的页需要保持可运行，暂停后立刻交回节流（声音另由 _applyMute 管）。
     this._tabMediaPlaying = new Set();
+    // tabId -> 人/agent 明确声明"这一页长活"。与 working 租约的区别是**没有到期时间**：
+    // 只能被显式关闭或随 tab 关闭收回（登记在 tab_state.cjs 的 PER_TAB）。导航不清 ——
+    // 它绑的是这个标签页，不是当前这份文档。
+    this._tabKeepAlive = new Set();
+    // 浏览器级长活模式（"更多"菜单 / agent RPC）。独立布尔，不实现成"给所有 tab 打长活"：
+    // 开关模式不该改动每页自己的长活位，模式开着时新开的页也自动全速。
+    this._keepAliveAll = false;
     this._tabWorkTtlMs = tabActivity.readWorkTtlMs();
     this._tabThrottlePolicy = tabActivity.readPolicy();
     this._tabActivityTimer = null;
@@ -1464,6 +1471,61 @@ class PageManager {
     return true;
   }
 
+  /**
+   * 设 / 清"这一页长活"：人点标签上的标志与 agent 调 ui.set_tab_keep_alive 都改这一份状态。
+   * 声明式意图，没有到期时间：只能显式关闭或随 tab 关闭（tab_state.cjs 的 PER_TAB）收回。
+   * 返回值是这次调用后该页是否处于长活。
+   */
+  setTabKeepAlive(tabId, on) {
+    if (tabId === undefined || tabId === null || !this.tabs.has(tabId)) return false;
+    const want = on === true;
+    if (want === this._tabKeepAlive.has(tabId)) return want;
+    if (want) this._tabKeepAlive.add(tabId);
+    else this._tabKeepAlive.delete(tabId);
+    this._applyTabActivity(tabId);
+    this._scheduleTabActivitySweep();
+    return want;
+  }
+
+  isTabKeepAlive(tabId) {
+    return this._tabKeepAlive.has(tabId);
+  }
+
+  /** 浏览器级长活模式：所有页全速（"更多"菜单里的开关 / ui.set_keep_alive_all）。 */
+  setKeepAliveAll(on) {
+    const want = on === true;
+    if (want === this._keepAliveAll) return false;
+    this._keepAliveAll = want;
+    this._syncTabActivity();
+    return true;
+  }
+
+  isKeepAliveAll() {
+    return this._keepAliveAll;
+  }
+
+  /**
+   * 活动判据的全部输入（共享给 awakeReasons / shouldThrottle）。
+   * 只在这一处拼参数：_applyTabActivity、listTabs、_scheduleTabActivitySweep 共用同一判据，
+   * 不许各自拼一份——两边判出两种结果时，"状态看不见"的坑就又回来了。
+   */
+  _tabActivityInput(tabId) {
+    return {
+      policy: this._tabThrottlePolicy,
+      isActive: tabId === this.activeTab,
+      keepAlive: this._tabKeepAlive.has(tabId),
+      keepAliveAll: this._keepAliveAll,
+      mediaPlaying: this._tabMediaPlaying.has(tabId),
+      workUntil: this._tabWorkUntil.get(tabId) || 0,
+      now: Date.now(),
+    };
+  }
+
+  /** 这一页此刻全速的全部理由（空数组 = 该节流）。 */
+  _awakeReasonsOf(tabId) {
+    return tabActivity.awakeReasons(this._tabActivityInput(tabId));
+  }
+
   /** 记录页面媒体播放状态；只对活动节流有意义，不改变声音输出。 */
   _setTabMediaPlaying(tabId, playing) {
     if (!this.tabs.has(tabId)) return;
@@ -1476,23 +1538,14 @@ class PageManager {
     this._applyTabActivity(tabId);
   }
 
-  /** 唯一的活动状态下发点：人眼前、agent 租约、媒体在播、旧策略回退。 */
+  /** 唯一的活动状态下发点：判据全部来自 _awakeReasonsOf（理由见 shared/tab_activity.cjs）。 */
   _applyTabActivity(tabId) {
     const view = this._getView(tabId);
     const wc = view && view.webContents;
     if (!wc || typeof wc.setBackgroundThrottling !== 'function') return;
-    let throttle = tabActivity.shouldThrottle({
-      policy: this._tabThrottlePolicy,
-      isActive: tabId === this.activeTab,
-      workUntil: this._tabWorkUntil.get(tabId) || 0,
-      now: Date.now(),
-    });
+    const throttle = tabActivity.shouldThrottle(this._tabActivityInput(tabId));
     let currentlyThrottled = null;
     try { currentlyThrottled = typeof wc.getBackgroundThrottling === 'function' ? wc.getBackgroundThrottling() : null; } catch (_) { /* 已销毁 */ }
-    // Chromium 会暂停后台“始终静音”的 video（实测：切到后台的瞬间，以及后台页经
-    // CDP 恢复播放约 2.5s 后停住，即使 video.paused=false）。只要媒体在播就不是
-    // idle，保持可运行直到 media-paused；声音仍只由 _applyMute 决定。
-    if (this._tabMediaPlaying.has(tabId)) throttle = false;
     try {
       if (currentlyThrottled === null || currentlyThrottled !== throttle) {
         wc.setBackgroundThrottling(throttle);
@@ -1516,11 +1569,13 @@ class PageManager {
       clearTimeout(this._tabActivityTimer);
       this._tabActivityTimer = null;
     }
-    if (this._tabThrottlePolicy === tabActivity.POLICY_LEGACY) return;
+    if (this._tabThrottlePolicy === tabActivity.POLICY_LEGACY || this._keepAliveAll) return;
     const now = Date.now();
     let next = Infinity;
     for (const [tabId, until] of this._tabWorkUntil) {
       if (!this.tabs.has(tabId) || tabId === this.activeTab) continue;
+      // 长活页租约到期也不改变状态（仍有 keep_alive 理由），不需要为它挂 timer。
+      if (this._tabKeepAlive.has(tabId)) continue;
       if (until > now && until < next) next = until;
     }
     if (!Number.isFinite(next)) return;
@@ -6474,6 +6529,14 @@ class PageManager {
       const isPrivate = g.kind === 'private';
       const pending = this.pendingNavUrl(id);
       const liveUrl = live ? view.webContents.getURL() : '';
+      // 活动判据只算一次：它同时是 _applyTabActivity 的判据，也是这里对外报告的
+      // keep_alive/awake/throttled —— 两边用同一个函数，不能各写一份。
+      const awakeNow = this._awakeReasonsOf(id);
+      // 非前台页被"自动"理由托着的那个：全局长活 / 媒体在播 / working 租约 / legacy。
+      // 手动 keep_alive 单独有字段（UI 靠它区分实心=手动、淡色=自动）。
+      const awakeAuto = id === this.activeTab
+        ? null
+        : (awakeNow.find((r) => r !== 'active' && r !== 'keep_alive') || null);
       list.push({
         id,
         url: liveUrl,
@@ -6521,6 +6584,13 @@ class PageManager {
         ...(live && typeof view.webContents.isCurrentlyAudible === 'function' &&
           view.webContents.isCurrentlyAudible() ? { audible: true } : {}),
         ...(this._muteOverrides.get(id) === true ? { user_muted: true } : {}),
+        // 长活（人/agent 显式声明"这页别节流"）。只在为真时给字段，省 token。
+        ...(this._tabKeepAlive.has(id) ? { keep_alive: true } : {}),
+        // 非前台页此刻还醒着的自动理由（media / working / keep_alive_all / legacy）。
+        // UI 据此画淡色标志（鼠标悬停写明"正在播放媒体"等），人点一下可升级为手动长活。
+        ...(awakeAuto ? { awake: awakeAuto } : {}),
+        // 真的在被节流（没任何理由）。agent 靠它复核"我这页到底限没限流"。
+        ...(awakeNow.length === 0 ? { throttled: true } : {}),
       });
     }
     return list;
