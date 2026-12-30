@@ -91,6 +91,43 @@ def analyze_snapshot(path, scale, x, y, width, gap):
     }
 
 
+def analyze_theme(path, scale, gap_rect, center, card_rect):
+    pixels = np.asarray(Image.open(path).convert("RGB"))
+    x, y, width, height = gap_rect
+    px, py = round(x * scale), round(y * scale)
+    pw, ph = max(1, round(width * scale)), max(1, round(height * scale))
+    region = pixels[py:py + ph, px:px + pw, :]
+    gap_mean = [int(round(v)) for v in region.reshape(-1, 3).mean(axis=0)] if region.size else None
+    gap_std = float(region.std(axis=0).max()) if region.size else None
+
+    cx, cy = round(center[0] * scale), round(center[1] * scale)
+    cx = max(0, min(pixels.shape[1] - 1, cx))
+    cy = max(0, min(pixels.shape[0] - 1, cy))
+    center_rgb = [int(v) for v in pixels[cy, cx, :]]
+
+    # Points just inside each bounding-box corner but outside the 12px rounded
+    # card clip: they must stay chrome background, never page fixture color.
+    cx0, cy0, cw, ch = card_rect
+    corner_points = [
+        (cx0 + 1, cy0 + 1), (cx0 + cw - 2, cy0 + 1),
+        (cx0 + 1, cy0 + ch - 2), (cx0 + cw - 2, cy0 + ch - 2),
+    ]
+    corners = []
+    for gx, gy in corner_points:
+        ix = max(0, min(pixels.shape[1] - 1, round(gx * scale)))
+        iy = max(0, min(pixels.shape[0] - 1, round(gy * scale)))
+        corners.append([int(v) for v in pixels[iy, ix, :]])
+
+    return {
+        "ok": bool(gap_mean),
+        "image_size": [int(pixels.shape[1]), int(pixels.shape[0])],
+        "gap_mean": gap_mean,
+        "gap_std": round(gap_std, 4) if gap_std is not None else None,
+        "center": center_rgb,
+        "corners": corners,
+    }
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "snapshot":
         result = snapshot_window(int(sys.argv[2]), sys.argv[3])
@@ -105,10 +142,20 @@ def main():
         print(json.dumps(result))
         return 0 if result.get("ok") else 6
 
+    if len(sys.argv) == 7 and sys.argv[1] == "analyze-theme":
+        _, _, path, scale, gap_json, center_json, card_json = sys.argv
+        result = analyze_theme(
+            path, float(scale), json.loads(gap_json),
+            json.loads(center_json), json.loads(card_json),
+        )
+        print(json.dumps(result))
+        return 0 if result.get("ok") else 7
+
     print(json.dumps({
         "ok": False,
-        "error": "usage: snapshot <pid> <png> | analyze-snapshot <png> <scale> <x> <y> <width> <gap>",
+        "error": "usage: snapshot <pid> <png> | analyze-snapshot <path> <scale> <x> <y> <width> <gap> | analyze-theme <path> <scale> <gapRect> <center> <cardRect>",
     }))
+    return 64
     return 64
 
 

@@ -1,5 +1,6 @@
 // e2e/compositing_ws.cjs — 页面卡片顶部 Chrome gap 不得泄漏网页像素。
 // Run: PATH=/opt/homebrew/bin:$PATH node e2e/compositing_ws.cjs
+// Optional: AIB_PYTHON=/path/to/venv/python AIB_CDP_PORT=9308
 
 const { windowEnv } = require('./_window_mode.cjs');
 const harness = require('./_harness.cjs');
@@ -8,11 +9,13 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const guard = require('./_spawn_guard.cjs');
+const WebSocket = require('ws');
 
 const ROOT = path.resolve(__dirname, '..');
 const { Browser } = require(path.join(ROOT, 'tools/browser.cjs'));
 const ANALYZER = path.join(__dirname, '_compositing_pixels.py');
 const WS_PORT = Number(process.env.AI_BROWSER_PORT) || 9258;
+const CDP_PORT = Number(process.env.AIB_CDP_PORT) || (WS_PORT + 50);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unwrap = (r) => (r && r.result !== undefined ? r.result : r);
 
@@ -61,7 +64,7 @@ async function spawnElectron(port) {
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.NODE_OPTIONS;
   if (!env.AI_BROWSER_USER_DATA) env.AI_BROWSER_USER_DATA = path.join(os.tmpdir(), 'bface-e2e-compositing-' + port);
-  const child = spawn(require('electron'), ['.'], {
+  const child = spawn(require('electron'), ['--remote-debugging-port=' + CDP_PORT, '.'], {
     cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'], detached: true, env,
   });
   const lines = [];
@@ -101,6 +104,151 @@ function runPython(python, args, timeout) {
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 }
 
+function httpJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => {
+        try { resolve(JSON.parse(body)); } catch (e) { reject(e); }
+      });
+    });
+    req.setTimeout(3000, () => req.destroy(new Error('CDP HTTP timeout')));
+    req.on('error', reject);
+  });
+}
+
+async function cdpList() {
+  const deadline = Date.now() + 8000;
+  let lastErr = null;
+  while (Date.now() < deadline) {
+    try { return await httpJson('http://127.0.0.1:' + CDP_PORT + '/json/list'); }
+    catch (e) { lastErr = e; await sleep(120); }
+  }
+  throw lastErr || new Error('CDP target list unavailable');
+}
+
+function cdpEval(wsUrl, expression) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl, { perMessageDeflate: false });
+    const timer = setTimeout(() => { try { ws.terminate(); } catch (_) {} reject(new Error('CDP evaluate timeout')); }, 4000);
+    const finish = (fn, value) => { clearTimeout(timer); try { ws.close(); } catch (_) {} fn(value); };
+    ws.on('open', () => {
+      ws.send(JSON.stringify({
+        id: 1, method: 'Runtime.evaluate',
+        params: { expression, returnByValue: true, awaitPromise: true },
+      }));
+    });
+    ws.on('message', (raw) => {
+      let msg = null;
+      try { msg = JSON.parse(String(raw)); } catch (_) { return; }
+      if (!msg || msg.id !== 1) return;
+      if (msg.error) return finish(reject, new Error(JSON.stringify(msg.error)));
+      const out = msg.result || {};
+      if (out.exceptionDetails) return finish(reject, new Error(JSON.stringify(out.exceptionDetails)));
+      finish(resolve, out.result ? out.result.value : undefined);
+    });
+    ws.on('error', (err) => finish(reject, err));
+  });
+}
+
+async function findThemeTarget() {
+  const targets = await cdpList();
+  for (const t of targets) {
+    if (t.type !== 'page' || !String(t.url).endsWith('/tab_bar.html')) continue;
+    try {
+      const has = await cdpEval(t.webSocketDebuggerUrl, '!!document.getElementById("themeBtn")');
+      if (has) return t;
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function themePressed() {
+  const t = await findThemeTarget();
+  if (!t) return null;
+  try {
+    return await cdpEval(t.webSocketDebuggerUrl,
+      'document.getElementById("themeBtn").getAttribute("aria-pressed")');
+  } catch (_) { return null; }
+}
+
+async function setTheme(light, midHook) {
+  const want = light ? 'false' : 'true';
+  let pressed = await themePressed();
+  if (pressed !== want) {
+    const t = await findThemeTarget();
+    if (!t) return false;
+    await cdpEval(t.webSocketDebuggerUrl, 'document.getElementById("themeBtn").click()');
+    if (midHook) { await sleep(80); try { await midHook(); } catch (_) {} }
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      await sleep(120);
+      pressed = await themePressed();
+      if (pressed === want) break;
+    }
+  }
+  if (pressed !== want) return false;
+  await sleep(650);
+  return true;
+}
+
+async function dataDocsSnapshot() {
+  const targets = await cdpList();
+  const docs = [];
+  for (const t of targets) {
+    if (t.type !== 'page' || !String(t.url).startsWith('data:text/html')) continue;
+    const raw = await cdpEval(t.webSocketDebuggerUrl,
+      'JSON.stringify({bg:getComputedStyle(document.body).backgroundColor,origin:performance.timeOrigin})');
+    const info = JSON.parse(raw);
+    docs.push({ id: t.id, url: t.url, bg: info.bg, origin: info.origin });
+  }
+  return docs;
+}
+
+function rgbNear(actual, expected, tol) {
+  return Array.isArray(actual) && actual.length === 3 &&
+    actual.every((v, i) => Math.abs(Number(v) - expected[i]) <= (tol || 4));
+}
+
+async function captureThemeMetrics(ctx, name, geometry, mode) {
+  const { python, child, tab } = ctx;
+  const gap = 8;
+  const page = (geometry.views || {})[tab];
+  const backdrop = geometry.backdrop && geometry.backdrop.bounds;
+  let gapRect;
+  let center;
+  let cardRect;
+  if (mode === 'backdrop') {
+    if (!backdrop) return { ok: false, error: 'no backdrop bounds' };
+    gapRect = [backdrop.x + 16, backdrop.y - gap, Math.max(1, backdrop.width - 32), gap];
+    center = [backdrop.x + backdrop.width / 2, backdrop.y + backdrop.height / 2];
+    cardRect = [backdrop.x, backdrop.y, backdrop.width, backdrop.height];
+  } else {
+    if (!page) return { ok: false, error: 'no active page bounds' };
+    gapRect = [page.x + 16, page.y - gap, Math.max(1, page.width - 32), gap];
+    center = [page.x + page.width / 2, page.y + page.height / 2];
+    cardRect = [page.x, page.y, page.width, page.height];
+  }
+  const snapshotPath = path.join(os.tmpdir(), 'bface-compositing-' + name + '-' + WS_PORT + '.png');
+  const capture = runPython(python, [ANALYZER, 'snapshot', String(child.pid), snapshotPath], 15000);
+  const windowImage = lastJson(capture.stdout);
+  if (capture.status !== 0 || !windowImage || !windowImage.ok) {
+    return { ok: false, error: 'Quartz capture failed: ' + (capture.stdout + capture.stderr).slice(-300) };
+  }
+  const analysis = runPython(python, [
+    ANALYZER, 'analyze-theme', snapshotPath, String(windowImage.scale),
+    JSON.stringify(gapRect), JSON.stringify(center), JSON.stringify(cardRect),
+  ], 15000);
+  return {
+    ok: analysis.status === 0,
+    windowImage,
+    result: lastJson(analysis.stdout),
+    error: analysis.status === 0 ? null : (analysis.stdout + analysis.stderr).slice(-300),
+  };
+}
+
 async function main() {
   const python = pickPython();
   if (!python) {
@@ -111,6 +259,10 @@ async function main() {
   const url = 'http://127.0.0.1:' + server.address().port + '/';
   if (!(await harness.waitPortFree(WS_PORT, 15000))) {
     console.error('!! 端口 ' + WS_PORT + ' 被占用 —— 设置 AI_BROWSER_PORT 后重试');
+    process.exit(3);
+  }
+  if (!(await harness.waitPortFree(CDP_PORT, 5000))) {
+    console.error('!! CDP 端口 ' + CDP_PORT + ' 被占用 —— 设置 AIB_CDP_PORT 后重试');
     process.exit(3);
   }
 
@@ -203,6 +355,132 @@ async function main() {
           result.gap_marker_ratio <= 0.0005,
           JSON.stringify(result));
       }
+    }
+
+    if (python) {
+      console.log('\n-- P1-E1: light -> dark -> light theme transition --');
+      const ctx = { python, child, tab };
+      const parseRgb = (value) => {
+        const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(String(value || ''));
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      };
+      const CHROME = { light: [250, 244, 239], dark: [29, 24, 26] };
+      const SURFACE = { light: [250, 248, 244], dark: [15, 15, 19] };
+      const docIdentity = (docs) => JSON.stringify((docs || [])
+        .map((d) => ({ id: d.id, url: d.url, origin: d.origin }))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id))));
+      const isMagenta = (rgb) => Array.isArray(rgb) &&
+        rgb[0] > 150 && rgb[1] < 130 && rgb[2] > 150 &&
+        (rgb[0] - rgb[1]) > 70 && (rgb[2] - rgb[1]) > 70;
+
+      let baselineIdentity = null;
+      let chromeId = null;
+      let backdropId = null;
+      const verifyDocs = async (label, light, checkIdentity) => {
+        const docs = await dataDocsSnapshot();
+        if (checkIdentity && !baselineIdentity) {
+          const cl = docs.find((d) => rgbNear(parseRgb(d.bg), CHROME.light, 1));
+          const bl = docs.find((d) => rgbNear(parseRgb(d.bg), SURFACE.light, 1));
+          check('theme(' + label + '): 找到 Chrome base 与 Page Backdrop 两个 data 文档',
+            !!cl && !!bl && cl.id !== bl.id,
+            JSON.stringify(docs.map((d) => ({ id: d.id, bg: d.bg }))));
+          chromeId = cl ? cl.id : null;
+          backdropId = bl ? bl.id : null;
+          baselineIdentity = docIdentity(docs);
+          check('theme(' + label + '): Chrome base 与 Page Backdrop 文档 ID/URL/timeOrigin 基线已建立',
+            !!chromeId && !!backdropId && docs.length >= 2);
+        } else {
+          check('theme(' + label + '): Chrome base 与 Page Backdrop 文档身份/URL 在切换后保持不变',
+            !!baselineIdentity && docIdentity(docs) === baselineIdentity,
+            JSON.stringify(docs.map((d) => ({ id: d.id, url: d.url }))));
+        }
+        const chromeDoc = docs.find((d) => d.id === chromeId);
+        const backdropDoc = docs.find((d) => d.id === backdropId);
+        check('theme(' + label + '): Chrome base computed 背景色到达选定主题',
+          !!chromeDoc && rgbNear(parseRgb(chromeDoc.bg), CHROME[light ? 'light' : 'dark'], 2),
+          chromeDoc ? chromeDoc.bg : 'missing');
+        check('theme(' + label + '): Page Backdrop computed 背景色到达选定主题',
+          !!backdropDoc && rgbNear(parseRgb(backdropDoc.bg), SURFACE[light ? 'light' : 'dark'], 2),
+          backdropDoc ? backdropDoc.bg : 'missing');
+      };
+
+      const captureAndCheck = async (label, light, mode, geometry) => {
+        const m = await captureThemeMetrics(ctx, label, geometry, mode);
+        check('theme(' + label + '): Quartz 截屏与像素分析成功', !!(m && m.ok && m.result && m.result.ok),
+          m && m.error ? m.error : JSON.stringify(m && m.result));
+        if (!m || !m.ok || !m.result) return;
+        const r = m.result;
+        const chrome = CHROME[light ? 'light' : 'dark'];
+        const surface = SURFACE[light ? 'light' : 'dark'];
+        check('theme(' + label + '): Chrome gap 像素到达 ' + (light ? 'light' : 'dark') + ' 主题色',
+          rgbNear(r.gap_mean, chrome, 4) && Number(r.gap_std) <= 3,
+          JSON.stringify({ gap_mean: r.gap_mean, gap_std: r.gap_std, expected: chrome }));
+        if (mode === 'active') {
+          check('theme(' + label + '): 活动 fixture 内容像素仍为页面底色（未被主题重载/空白化）',
+            rgbNear(r.center, [17, 48, 78], 5),
+            JSON.stringify({ center: r.center, expected: [17, 48, 78] }));
+          check('theme(' + label + '): 页面圆角外四角像素为 Chrome 主题色且无洋红泄漏',
+            Array.isArray(r.corners) && r.corners.length === 4 &&
+            r.corners.every((c) => rgbNear(c, chrome, 5) && !isMagenta(c)),
+            JSON.stringify({ corners: r.corners, expected: chrome }));
+        } else {
+          check('theme(' + label + '): Page Backdrop 表面像素到达 ' + (light ? 'light' : 'dark') + ' 主题色',
+            rgbNear(r.center, surface, 4),
+            JSON.stringify({ center: r.center, expected: surface }));
+        }
+      };
+
+      // Normalize to light first (the machine's system theme may be dark).
+      check('theme: 通过生产主题按钮切到 light 基线', await setTheme(true));
+      let geo = unwrap(await browser.call('ui.window_bounds', {}));
+      await verifyDocs('light-1', true, true);
+      await captureAndCheck('light-1', true, 'active', geo);
+
+      let midResult = null;
+      const toDark = await setTheme(false, async () => {
+        const g = unwrap(await browser.call('ui.window_bounds', {}));
+        midResult = await captureThemeMetrics(ctx, 'mid-light-to-dark', g, 'active');
+      });
+      check('theme: 生产主题按钮 light→dark 状态更新', toDark);
+      check('theme: 切换过程中 Chrome gap/圆角未出现 fixture 洋红像素',
+        !!(midResult && midResult.ok && midResult.result) &&
+        !isMagenta(midResult.result.gap_mean) &&
+        Array.isArray(midResult.result.corners) &&
+        midResult.result.corners.every((c) => !isMagenta(c)),
+        midResult ? JSON.stringify(midResult.result) : 'no mid snapshot');
+      geo = unwrap(await browser.call('ui.window_bounds', {}));
+      await verifyDocs('dark', false, false);
+      await captureAndCheck('dark', false, 'active', geo);
+
+      check('theme: 生产主题按钮 dark→light 状态更新', await setTheme(true));
+      geo = unwrap(await browser.call('ui.window_bounds', {}));
+      await verifyDocs('light-2', true, false);
+      await captureAndCheck('light-2', true, 'active', geo);
+
+      // Page Backdrop is covered by the opaque fixture; close the fixture tab
+      // to sample its visible surface pixels under both themes.
+      const closed = unwrap(await browser.call('ui.close_tab', { tab }));
+      check('theme: 关闭 fixture 后 Page Backdrop 仍 attached 可见',
+        !!(closed && closed.ok), JSON.stringify(closed));
+      await sleep(700);
+      geo = unwrap(await browser.call('ui.window_bounds', {}));
+      check('theme: 关闭 fixture 后视图栈仍含可见 Page Backdrop',
+        !!(geo.backdrop && geo.backdrop.attached) &&
+        (geo.viewStack || []).some((v) => v.role === 'page-backdrop' && v.visible),
+        JSON.stringify(geo.backdrop));
+      await captureAndCheck('backdrop-light-1', true, 'backdrop', geo);
+
+      check('theme: Backdrop 阶段 light→dark 状态更新', await setTheme(false));
+      await verifyDocs('backdrop-dark', false, false);
+      geo = unwrap(await browser.call('ui.window_bounds', {}));
+      await captureAndCheck('backdrop-dark', false, 'backdrop', geo);
+
+      check('theme: Backdrop 阶段 dark→light 状态更新', await setTheme(true));
+      await verifyDocs('backdrop-light-2', true, false);
+      geo = unwrap(await browser.call('ui.window_bounds', {}));
+      await captureAndCheck('backdrop-light-2', true, 'backdrop', geo);
+    } else {
+      console.log('[SKIP] 主题像素回归：缺少 Quartz/numpy/Pillow Python 环境。');
     }
 
     console.log('\ncompositing: PASS ' + PASS + ' / FAIL ' + FAIL);

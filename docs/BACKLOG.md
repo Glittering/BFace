@@ -15,7 +15,7 @@
 
 | ID | 主题 | 说明 | 验证方式 | 状态 |
 |---|---|---|---|---|
-| p2-1 | 页面合成边界验收遗留（来源：`.planning/2026-12-22-page-compositing-integrity`） | 主体修复 `d20b28e` 已随 3.5.2 发布（单一活动页面表面，单元/Quartz 像素/真实简化站点切换已验证）；仍缺 P1-E1 自动化 light→dark→light 主题像素回归（测试工具无法可靠触发主题按钮）、用户在已登录 Doubao/DeepSeek 的真实主题双向切换与长时导航/resize/全屏/音视频/弹窗/下载交叉 soak | 补自动化主题像素断言或可靠测试入口；完成真实登录站点手动/长时验收并记录证据 | 待办 |
+| p2-1 | 页面合成边界验收遗留（来源：`.planning/2026-12-22-page-compositing-integrity`） | 主体修复 `d20b28e` 已随 3.5.2 发布（单一活动页面表面，单元/Quartz 像素/真实简化站点切换已验证）；2026-12-30 已补 P1-E1 自动化 light→dark→light 主题像素回归：`e2e/compositing_ws.cjs` 通过 CDP 点击生产主题按钮，Quartz 断言 Chrome gap/页面圆角/Page Backdrop 表面像素与文档身份/URL/timeOrigin 不变，套件 78 断言 0 失败；仍缺用户在已登录 Doubao/DeepSeek 的真实主题双向切换与长时导航/resize/全屏/音视频/弹窗/下载交叉 soak | 完成真实登录站点手动/长时验收并记录证据（录屏/日志/像素或 DOM 断言记录）；自动化运行需 `AIB_PYTHON` 指向含 pyobjc-framework-Quartz/numpy/Pillow 的 Python | 部分完成（P1-E1 自动化已完成；真实登录 soak 待办） |
 | p2-3 | 公开仓库旧对象缓存清理跟进 | GitHub Support 工单 `#5230017`（open，2 条评论）请求清理 unreachable objects 与 PR #9 `refs/pull/9/head` 中的旧 `.planning/` 引用；在 Support 处理前旧 SHA/raw URL 仍可能返回 200 | 查看工单回复；用全新 `git clone --mirror` 与旧 SHA API 验证 404/无 `.planning`；若需删库重建须先获用户明确确认 | 待处理 |
 
 ## P3
