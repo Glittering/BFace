@@ -33,6 +33,8 @@ import { askAi } from './ai_ask.js';
 import { parseWatchdogTargets, isWatchdogEnabled, decideWatchdogAction, pruneRestartLog, WATCHDOG_FAIL_LIMIT } from '../shared/watchdog.js';
 import { wrapSetActive } from '../shared/tab_hooks.js';
 import addressInput from '../shared/address_input.cjs';
+import outputPipeGuard from '../shared/output_pipe_guard.cjs';
+outputPipeGuard.installOutputPipeGuards();
 const { normalizeUrlInput } = addressInput;
 // 卡片布局的唯一公式（顶栏 / 固定侧栏 / 页面卡片的矩形都在这里算）。
 import panelLayout from '../shared/panel_layout.cjs';
@@ -1265,6 +1267,7 @@ function reportFatalInner(detail) {
 
 process.on('uncaughtException', (err, origin) => {
   const e = err instanceof Error ? err : new Error(String(err));
+  if (outputPipeGuard.isBrokenPipeError(e)) return; // broken diagnostic pipe must never recurse into fatal banner
   try {
     recordError('uncaught_exception', {
       origin: origin || null,

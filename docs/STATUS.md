@@ -10,7 +10,7 @@
 
 | 项目 | 结果 | 日期 / 命令 |
 |---|---|---|
-| 单元测试 | **176 测试文件 / 3020 条（3018 passed，2 skipped，0 failed）** | 2026-12-30，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
+| 单元测试 | **177 测试文件 / 3025 条（3023 passed，2 skipped，0 failed）** | 2026-12-30，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
 | 文档一致性 | `test_docs_consistency.js` 14 条 + `test_doc_links.js` 18 条通过（工具数 / 过期说法 / 链接 / 文档索引 / Node engines / 引擎版本） | 2026-12-30，`npx vitest run tests/test_docs_consistency.js tests/test_doc_links.js` |
 | CI（Ubuntu xvfb / Node 22） | 成功（run `52621736737`，commit `3e2fae4`；含 lint、syntax、全量单测、e2e-core 5 套件；此前 v3.5.10 修复提交 `aaa409e` run `52619782547` 亦绿） | 2026-12-30 |
 | e2e | 核心 5 套件（smoke/interact/upload/security/contract）120 断言 0 失败（CI + release 闸门）；v3.5.11 发版脚本安装本机 App 后 `shipped_ws` PASS=23 / FAIL=0 | 2026-12-30，证据见发布记录 |
@@ -28,6 +28,7 @@
 - 发布说明：[docs/release-notes/README.md](release-notes/README.md)（3.5.2–3.5.11 已补齐，最新 [3.5.11.md](release-notes/3.5.11.md)）。
 
 ## 当前已知限制与风险
+- **诊断输出断管保护**：`src/shared/output_pipe_guard.cjs` 监听 stdout/stderr 的 `error` 事件；父进程/终端关闭管道产生 `EPIPE` 时不再进入 `uncaughtException → console.error → EPIPE` 无限循环与错误横幅刷屏（2026-12-30 修复）。
 
 - **控制面 WebSocket 没有 token 鉴权（D-023，已决策）**：仅绑定 `127.0.0.1`，拒绝带 `Origin` 的握手，本机同用户进程可连接；不要把端口转发到不可信网络。强制 token 的触发条件见 `docs/product/DECISIONS.md` D-023，满足时另立计划。
 - **浏览器身份残余差异**：内核已是 Electron 45 / Chromium 156；仍存在 `window.chrome.loadTimes` / `.csi` 为空，以及读树时向真实 DOM 写入 `data-ai-id` 属性（站点脚本可见）。
