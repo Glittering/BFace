@@ -25,11 +25,11 @@
 **一句话开始**：把[这句安装提示词](#one-line)发给你正在用的 Agent，或终端一行 `npx -y @glittering0717/bface start`。
 
 <p align="center">
-  <em>85 秒实录：三句提示词，三个真实后台——在淘宝开个店、在群晖上开个 Docker 部署测试网站、在 npm 创建 Token 再撤销。</em><br>
+  <em>57 秒实录：三句提示词，三个真实后台——在淘宝开个店、在群晖上开个 Docker 部署测试网站、在 npm 创建 Token 再撤销。</em><br>
   <em>画面只有 BFace 浏览器，字幕只有你发出去的那句话。</em>
 </p>
 
-https://github.com/user-attachments/assets/dc3db359-382e-49d3-ade0-610c253b910e
+https://github.com/user-attachments/assets/5c3b684b-63c3-4662-9e9d-653de7d6140d
 
 <p align="center">
   <sub>视频原文件：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · 分镜与剪辑规划：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/DEMO_VIDEO_STORYBOARD.md">DEMO_VIDEO_STORYBOARD.md</a> · 人机轮流操作原版演示：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>

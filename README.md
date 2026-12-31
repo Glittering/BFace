@@ -26,11 +26,11 @@ QR codes, 2FA, sliders and payment confirmations stop it; guessing pages from sc
 **One sentence to start:** send [this install prompt](#one-line) to the agent you already use — or run `npx -y @glittering0717/bface start` in a terminal.
 
 <p align="center">
-  <em>85 seconds, three prompts, three real dashboards: open a Taobao shop, run a Docker container on a Synology NAS to serve a test site, and create-then-delete an npm token.</em><br>
+  <em>57 seconds, three prompts, three real dashboards: open a Taobao shop, run a Docker container on a Synology NAS to serve a test site, and create-then-delete an npm token.</em><br>
   <em>No sandbox, no agent window — just BFace and the sentence you sent.</em>
 </p>
 
-https://github.com/user-attachments/assets/dc3db359-382e-49d3-ade0-610c253b910e
+https://github.com/user-attachments/assets/5c3b684b-63c3-4662-9e9d-653de7d6140d
 
 <p align="center">
   <sub>Raw file: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · Storyboard: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/DEMO_VIDEO_STORYBOARD.md">DEMO_VIDEO_STORYBOARD.md</a> · Original human-takeover demo: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>

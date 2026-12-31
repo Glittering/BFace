@@ -132,7 +132,7 @@
 | [docs/marketing/ACCOUNT_CHECKLIST.md](marketing/ACCOUNT_CHECKLIST.md) | D-Day 账号自查清单（约 10 分钟，D-3 前完成） | 历史归档 | 2026-12-30 |
 | [docs/marketing/CHANNEL_POSTS.md](marketing/CHANNEL_POSTS.md) | D+1~D+3 渠道发帖包（即取即用） | 历史归档 | 2026-12-30 |
 | [docs/marketing/CONTENT_CANVAS_DEMO.md](marketing/CONTENT_CANVAS_DEMO.md) | 内容包：Canvas 杀手场景（CONTENT_CANVAS_DEMO） | 历史归档 | 2026-12-30 |
-| [docs/marketing/DEMO_VIDEO_STORYBOARD.md](marketing/DEMO_VIDEO_STORYBOARD.md) | 演示视频分镜与剪辑规划（85 秒三案例成片 + 首屏循环动图） | 参考 | 2026-12-31 |
+| [docs/marketing/DEMO_VIDEO_STORYBOARD.md](marketing/DEMO_VIDEO_STORYBOARD.md) | 演示视频分镜与剪辑规划（57 秒三案例成片 + 首屏循环动图） | 参考 | 2026-12-31 |
 | [docs/marketing/COPY_51CTO.md](marketing/COPY_51CTO.md) | 51CTO 成稿（实践向 · 约 1400 字） | 历史归档 | 2026-12-30 |
 | [docs/marketing/COPY_51CTO2.md](marketing/COPY_51CTO2.md) | COPY_51CTO2 — 51CTO 第二篇（运维/开发实践向 · canvas 读取） | 历史归档 | 2026-12-30 |
 | [docs/marketing/COPY_51CTO3.md](marketing/COPY_51CTO3.md) | COPY_51CTO3 — 51CTO 第三篇（Agent 多平台自动运营 · 落地实践向） | 历史归档 | 2026-12-30 |
