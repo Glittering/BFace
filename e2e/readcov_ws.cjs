@@ -176,14 +176,17 @@ const EXPECT = [
     mustContain: ["SROMARK"], mustHaveState: "screen_reader_only", axMustContain: ["SROMARK"] },
   { path: "/shadow.html", band: [0.5, 1], name: "open shadow root 要能读", mustContain: ["影子树里的标题"] },
   // 重复的可见文本 div 叶节点属于 DOM 树；六行必须逐条可读。
-  // 独立 HUD 不满足重复叶节点规则，因此覆盖率不是本用例的正确性判据。
-  // 低覆盖率时仍须给出 AX 读取路径，AX 至少要能读到末行。
+  // PLAN-v2 P3 内容模型：纯文本 leaf 现在各自成内容块（role:text + value/get_value），
+  // 虚拟列表当前渲染的六行全部可读、覆盖率 100%，不再需要 AX hint 兜底；
+  // AX 仍作为第二条可读路径验末行。
   { path: "/virtual.html", band: null, name: "虚拟列表：当前渲染的六行都可读，AX 能读到末行",
     mustContain: ["第 1 行", "第 2 行", "第 3 行", "第 4 行", "第 5 行", "第 6 行"],
-    needHint: /ax:true/, axMustContain: ["第 6 行"] },
+    axMustContain: ["第 6 行"] },
   { path: "/table.html", band: [0.9, 1], name: "表格每个 cell 都要读到", mustContain: ["课程", "成绩"] },
   { path: "/empty.html", band: null, name: "空页给 null 而不是 0", needNull: true },
-  { path: "/late.html", band: [0.4, 0.95], name: "晚注入的内容等一会儿要读到", waitMs: 8000,
+  // PLAN-v2 P3：延迟注入的正文作为内容块按 value_full_length 计入，覆盖率实测 100%；
+  // 上限收紧到 1（不许 over_measured），下限随 P3 内容模型上调。
+  { path: "/late.html", band: [0.9, 1], name: "晚注入的内容等一会儿要读到", waitMs: 8000,
     mustContain: ["终于来了", "延迟注入"], axMustContain: ["延迟注入"] },
   { path: "/script-text.html", band: [0.5, 1], name: "script 源码不许进 label", forbid: "SECRETMARK" },
 ];

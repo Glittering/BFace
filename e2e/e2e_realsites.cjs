@@ -9,6 +9,7 @@ const { windowEnv } = require('./_window_mode.cjs');
 const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
+const guard = require('./_spawn_guard.cjs');
 const { runContract, formatSummary, SITES } = require('./realsites/runner.cjs');
 const flows = require('./realsites/flows.cjs');
 const { Browser } = require(path.join(__dirname, '..', 'tools/browser.cjs'));
@@ -47,7 +48,6 @@ async function ensureElectron() {
   if (await checkPort(WS_PORT)) return null;
   console.log('port ' + WS_PORT + ' 未监听 — spawn Electron');
   const electronPath = require('electron');
-const guard = require('./_spawn_guard.cjs');
   const childEnv = { ...process.env, ...windowEnv('e2e_realsites'), AI_BROWSER_PORT: String(WS_PORT) };
   // ELECTRON_RUN_AS_NODE 会让 Electron 以纯 Node 模式启动（不起窗口、不监听 WS）。
   delete childEnv.ELECTRON_RUN_AS_NODE;
