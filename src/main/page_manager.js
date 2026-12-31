@@ -3992,14 +3992,16 @@ class PageManager {
    */
   async _awaitOpenedTab(tid, keep, startedAt, params, target) {
     const graceMs = openedTabGraceMs(params);
+    const explicitWait = params && params.opened_tab_wait_ms !== undefined && params.opened_tab_wait_ms !== null;
     // 快路径 1：已经有属于本次动作的记录，零等待。
     if (pickOpenedTab(this._openedTabs.get(tid), startedAt) || graceMs <= 0) {
       return this._consumeOpenedTab(tid, keep, startedAt);
     }
     const view = this._getView(tid);
     // 快路径 2：本 tab 已经开始原地导航 —— 站内跳转不会同时开新标签，别等。
-    // 这一类（点链接跳走）是最高频的点击，跳过它等于让绝大多数点击零额外成本。
-    if (isAlive(view) && view.webContents.isLoading()) {
+    // 但调用方显式传 opened_tab_wait_ms 时已接受等待成本，页面 loading 不能抢跑
+    // （UGOS 在线文档：双击行期间主文档短暂 loading，新标签 100ms 后才出现）。
+    if (!explicitWait && isAlive(view) && view.webContents.isLoading()) {
       return this._consumeOpenedTab(tid, keep, startedAt);
     }
     // 快路径 3：目标不是链接 → 不等。
@@ -4008,7 +4010,6 @@ class PageManager {
     // 弹层也存在，但少），所以用 tagName 做闸门：探一次开销约几毫秒，换来把
     // 250ms 的税从绝大多数点击上摘掉。
     // 非链接的弹层场景由调用方显式传 opened_tab_wait_ms 打开等待。
-    const explicitWait = params && params.opened_tab_wait_ms !== undefined && params.opened_tab_wait_ms !== null;
     if (!explicitWait && !(await this._targetIsLink(view, target, tid))) {
       return this._consumeOpenedTab(tid, keep, startedAt);
     }
@@ -4016,8 +4017,8 @@ class PageManager {
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25));
       if (pickOpenedTab(this._openedTabs.get(tid), startedAt)) break;
-      // 等待期间页面开始导航了，同样立刻收工。
-      if (view && view.webContents.isLoading()) break;
+      // 等待期间页面开始导航了，同样立刻收工（显式等待除外）。
+      if (!explicitWait && view && view.webContents.isLoading()) break;
     }
     return this._consumeOpenedTab(tid, keep, startedAt);
   }
