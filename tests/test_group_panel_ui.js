@@ -54,8 +54,11 @@ describe('GP-UI 布局契约', () => {
   it('GPN-14: 悬停列表面板渲染完把量到的几何（head/content）连同 seq 报回主进程', async () => {
     const h = makeHarness();
     h.window.__render(payload('list', items()));
-    await new Promise((r) => setTimeout(r, 10));
-    const m = h.sent.filter((x) => x[0] === 'gp:measure').pop();
+    let m;
+    for (let i = 0; i < 50 && !m; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      m = h.sent.filter((x) => x[0] === 'gp:measure').pop();
+    }
     expect(m, '没有回报测量 → 面板高度只能靠猜').toBeTruthy();
     expect(m[1].seq).toBe(7);
     for (const k of ['head_h', 'content_h']) {

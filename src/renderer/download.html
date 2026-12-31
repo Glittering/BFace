@@ -194,14 +194,29 @@
     }).catch(function () { paint(); });
   }
 
+  function actionFailed(button, text) {
+    var previous = button.textContent;
+    button.textContent = text;
+    button.title = text;
+    setTimeout(function () {
+      button.textContent = previous;
+      button.title = '';
+    }, 1800);
+  }
   $('open').addEventListener('click', function () {
     if (!api || !rec.path) return;
     if (rec.state !== 'completed') return;
-    api.open(rec.path);
+    var btn = this;
+    Promise.resolve(api.open(rec.path)).then(function (r) {
+      if (!r || !r.ok) actionFailed(btn, '打开失败');
+    }).catch(function () { actionFailed(btn, '打开失败'); });
   });
   $('reveal').addEventListener('click', function () {
     if (!api || !rec.path) return;
-    api.reveal(rec.path);
+    var btn = this;
+    Promise.resolve(api.reveal(rec.path)).then(function (r) {
+      if (!r || !r.ok) actionFailed(btn, '定位失败');
+    }).catch(function () { actionFailed(btn, '定位失败'); });
   });
   $('copy').addEventListener('click', function () {
     var t = rec.path || '';

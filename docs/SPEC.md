@@ -1062,7 +1062,7 @@ fixture：6 个标签页 —— 1 个前台静态 + 1 个后台静态 + 4 个后
 |---|---|
 | 可显示的类型（图片/视频/PDF） | **直接显示**；工具条出现「↓」按钮，点一下就把当前页存进下载目录（`ui.download` 是同一个实现） |
 | 不可显示的类型，且那个标签页是**为它而开**的 | 标签页换成**下载结果页** `renderer/download.html`：文件名 / 大小 / 类型 / 图片缩略图 / 进度条 /「打开」「在 文件夹中显示」「复制路径」 |
-| 页面里点导出（页面不会被顶掉） | 页面保持不动；工具条出现 **「↓ 已下载 xxx」** 回执（8 秒），点一下在 文件夹中显示 |
+| 页面里点导出（页面不会被顶掉） | 页面保持不动；右上角通知浮层先弹 **「开始下载」**，完成后再弹 **「下载完成」**（文件名/大小/保存目录）；完整通知可点击在文件夹中定位文件 |
 
 判据是"这个标签页还停在占位页吗"（`mediaDoc.isPlaceholderUrl`）：停在占位页说明它
 从没加载成功过，接管它没有任何代价；而页面里点"导出 CSV"时标签页上是真实页面，
@@ -1077,6 +1077,7 @@ fixture：6 个标签页 —— 1 个前台静态 + 1 个后台静态 + 4 个后
 - 每个下载直接保存到所选目录根部，不再创建 tab ID 数字目录。并发同名文件使用 name (1).ext 等确定性后缀；文件名中的路径分隔、控制字符和 Windows 保留设备名会被规范化；来源 URL 去掉 query/hash，data URL 不保存正文内容。
 - DownloadMonitor 按浏览器全局记录所有 Session 的下载，最多保留最近 500 条；关闭标签不会删除历史或文件。应用重启后，未结束的记录标记为 interrupted，不冒充完成。
 - will-download / updated / done 是唯一生命周期来源。管理页用事件推送进度，已知总大小显示真实百分比，未知总大小显示不确定进度；取消只作用于仍活动的 DownloadItem。文件被用户从磁盘删除后，历史保留并明确显示文件不存在。
+- 下载状态提醒由主进程 `DownloadNoticeTracker` 去重后推给右上角通知浮层：每个下载 id 在进入 progressing 时弹一次「开始下载」，completed 时弹一次「下载完成」（带保存路径，可点击定位）；进度事件再多也不会重复弹开始/完成。通知视图在高度回填后重新置顶，避免被页面卡片盖住。
 
 管理页只负责历史和操作，不复制或移动用户文件，也不承担下载缓存清理。旧版已经生成的 tab ID 文件夹原地保留，不自动迁移或删除。
 
@@ -1089,6 +1090,7 @@ fixture：6 个标签页 —— 1 个前台静态 + 1 个后台静态 + 4 个后
 - dl:record / dl:open / dl:reveal 只允许我们自己的 renderer 页面调用（mediaDoc.isChromePageUrl）；站点页面调用一律拒绝；
 - 全局 dl:list / dl:cancel / dl:choose-directory / dl:open-directory 只允许 downloads_manager.html 调用；
 - dl:open / dl:reveal 还必须匹配 DownloadMonitor 历史中的精确文件路径，不能只因位于某个下载目录就放行。
+- dl:open / dl:reveal 走 `ipcMain.handle` 返回 `{ ok, error }`；macOS 上 reveal 优先调用 `/usr/bin/open -R`（失败再回落 `shell.showItemInFolder`），使定位失败可感知。下载管理页/结果页收到 `ok:false` 时显示明确错误，不再点击无反应；通知浮层的点击也走同一通道。
 
 回归：`npm run download`（31 断言，自带 fixture）：图片带 attachment 必须显示且不产生
 下载记录、zip 必须下载且标签页变成结果页、就地下载不许顶掉页面、本来就 inline 的
@@ -1366,10 +1368,10 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 
 > 数字**每次发版后按实测更新**（`npm test` / `npm run e2e:all` 的最终摘要）。
 > 最近实测：2026-12-31（macOS，Node 22.23.2，Electron 45.5.0），命令 `npx vitest run`。
-> 单元：**177 测试文件 / 3041 条（3039 passed，2 skipped，0 failed）**。
+> 单元：**179 测试文件 / 3053 条（3051 passed，2 skipped，0 failed）**。
 > e2e：31 个套件（清单见下），断言数会随代码变化，以运行输出为准；全量入口 `npm run e2e:all`。
 
-- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-31 实测 177 文件 / 3039 通过 / 2 skipped。
+- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-31 实测 179 文件 / 3051 通过 / 2 skipped。
 - 端到端：各 `npm run <suite>` 自起 Electron（隔离 profile）：
   `smoke` / `capabilities` / `richtext` / `network` / `value` / `canvas` / `modeldiff` /
   `audit` / `nav` / `focus` / `interact` / `upload` / `view` / `readcov` / `window_open` /

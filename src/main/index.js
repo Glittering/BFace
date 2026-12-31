@@ -23,6 +23,10 @@ import { VERSION } from '../shared/version.js';
 import updateUtil from '../shared/update_check.cjs';
 import { createUpdateChecker, UPDATE_START_DELAY_MS } from './update_checker.js';
 import mediaDoc from '../shared/media_doc.cjs';
+import downloadNotice from '../shared/download_notice.cjs';
+const { DownloadNoticeTracker } = downloadNotice;
+import fileReveal from './file_reveal.cjs';
+const { revealFileInFolder } = fileReveal;
 import bookmarksUtil from '../shared/bookmarks.cjs';
 import { createBookmarkStore } from './bookmark_store.js';
 import aiProviders from '../shared/ai_providers.cjs';
@@ -948,29 +952,7 @@ function setSidebarState(next = {}) {
   pushSidebarStateToTabBar();
 }
 
-// ---- 下载完成通知（browser-art .notices：右上角浮层，带进出动画）----
-function humanFileSize(n) {
-  const v0 = Number(n);
-  if (!Number.isFinite(v0) || v0 <= 0) return '';
-  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let v = v0, i = 0;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i += 1; }
-  return (i === 0 ? Math.round(v) : (v >= 100 ? v.toFixed(0) : v.toFixed(1))) + u[i];
-}
-
-function formatDownloadNotice(dl, dir) {
-  let folder = '';
-  try { folder = path.basename(String(dir || (pageManager && pageManager.downloadMonitor.baseDir) || '')); } catch { folder = ''; }
-  if (!folder || /^(downloads?|下载)$/i.test(folder)) folder = '下载';
-  const name = String(dl && dl.filename || '文件');
-  const size = humanFileSize(dl && dl.total_bytes);
-  return {
-    title: '下载完成',
-    desc: name + (size ? ' · ' + size : '') + ' · 已保存到「' + folder + '」',
-    path: String(dl && dl.path || ''),
-  };
-}
-
+// ---- 下载开始/完成通知（browser-art .notices：右上角浮层，带进出动画）----
 function layoutNotices() {
   if (!isAlive(noticesView) || !mainWindow || mainWindow.isDestroyed()) return;
   if (!noticesHeight) {
@@ -981,6 +963,9 @@ function layoutNotices() {
   try { b = innerContentBounds(); } catch { return; }
   const w = Math.max(0, Math.min(300, b.width - 28));
   showViewAt(noticesView, { x: b.width - 14 - w, y: 88, width: w, height: noticesHeight });
+  // 高度是渲染进程异步报上来的；这期间页面/浮层可能又被 raise 过。只设 visible
+  // 不重新压回栈顶，通知就会被页面卡片盖住（用户只看到"没有任何提示"）。
+  try { raise(mainWindow, noticesView); } catch {}
 }
 
 function ensureNoticesView() {
@@ -1479,7 +1464,7 @@ let noticesView = null;
 let noticesReady = false;
 let noticesHeight = 0;
 let pendingNotices = [];
-const notifiedDownloads = new Set();
+const downloadNoticeTracker = new DownloadNoticeTracker();
 let pageManager = null;
 let profilePool = null;
 let tabRefreshInterval = null;
@@ -1756,11 +1741,8 @@ function createWindow() {
     }
     try {
       const dl = change && change.type === 'download' ? change.download : null;
-      if (dl && dl.state === 'completed' && dl.id && !notifiedDownloads.has(dl.id)) {
-        notifiedDownloads.add(dl.id);
-        if (notifiedDownloads.size > 500) notifiedDownloads.delete(notifiedDownloads.values().next().value);
-        showDownloadNotice(formatDownloadNotice(dl, change.dir));
-      }
+      const notice = downloadNoticeTracker.next(dl, change && change.dir);
+      if (notice) showDownloadNotice(notice);
     } catch (_) { /* 通知失败不影响下载本身 */ }
   };
   // Chrome UI 只订阅两个浏览器交互边界：页面重新获得键盘焦点、真实标签创建完成。
@@ -2583,9 +2565,15 @@ function createWindow() {
       return { ok: false, error: String(error && error.message || error) };
     }
   });
-  ipcMain.on('dl:open', (event, p) => {
-    if (!isChromeSender(event) || !knownDownload(p)) return;
-    try { if (fs.existsSync(p)) shell.openPath(p).catch(() => {}); } catch (_) { /* ignore */ }
+  ipcMain.handle('dl:open', async (event, p) => {
+    if (!isChromeSender(event) || !knownDownload(p)) return { ok: false, error: 'forbidden' };
+    if (!fs.existsSync(p)) return { ok: false, error: 'missing' };
+    try {
+      const error = await shell.openPath(p);
+      return error ? { ok: false, error } : { ok: true };
+    } catch (error) {
+      return { ok: false, error: String(error && error.message || error) };
+    }
   });
   ipcMain.on('notices:height', (event, h) => {
     let ok = false;
@@ -2594,11 +2582,12 @@ function createWindow() {
     noticesHeight = Math.max(0, Math.min(600, Math.round(Number(h) || 0)));
     layoutNotices();
   });
-  ipcMain.on('dl:reveal', (event, p) => {
+  ipcMain.handle('dl:reveal', async (event, p) => {
     let fromNotices = false;
     try { fromNotices = isAlive(noticesView) && event.sender === noticesView.webContents; } catch (_) { fromNotices = false; }
-    if (!(isChromeSender(event) || fromNotices) || !knownDownload(p)) return;
-    try { if (fs.existsSync(p)) shell.showItemInFolder(p); } catch (_) { /* ignore */ }
+    if (!(isChromeSender(event) || fromNotices) || !knownDownload(p)) return { ok: false, error: 'forbidden' };
+    if (!fs.existsSync(p)) return { ok: false, error: 'missing' };
+    return revealFileInFolder(p);
   });
 
   // 错误页的「返回」：页面自己 history.back() 会正好落回那条打不开的失败条目

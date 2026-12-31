@@ -152,6 +152,14 @@
     clearTimeout(noticeTimer);
     if (text) noticeTimer = setTimeout(function () { $('notice').textContent = ''; }, 3500);
   }
+  function reportActionError(resultPromise, message) {
+    Promise.resolve(resultPromise).then(function (result) {
+      if (!result || !result.ok) {
+        var detail = result && result.error ? '：' + result.error : '';
+        setNotice(message + detail);
+      }
+    }).catch(function () { setNotice(message); });
+  }
   function node(tag, className, text) {
     var el = document.createElement(tag);
     if (className) el.className = className;
@@ -211,8 +219,12 @@
         }).catch(function () { setNotice('取消下载失败。'); });
       }, false, true);
     } else {
-      actionButton(buttons, '打开', function () { api.open(rec.path); }, rec.state !== 'completed' || !rec.exists);
-      actionButton(buttons, '在文件夹中显示', function () { api.reveal(rec.path); }, !rec.exists);
+      actionButton(buttons, '打开', function () {
+        reportActionError(api.open(rec.path), '无法打开该文件');
+      }, rec.state !== 'completed' || !rec.exists);
+      actionButton(buttons, '在文件夹中显示', function () {
+        reportActionError(api.reveal(rec.path), '无法在文件夹中显示该文件');
+      }, !rec.exists);
     }
     item.appendChild(buttons);
     item.title = rec.path || '';

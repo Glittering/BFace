@@ -148,6 +148,21 @@ if (platform === 'darwin') {
       fail(`computer-use helper 架构 ${got || '?'} ≠ 期望 ${want}`);
     }
   }
+
+  // Apple Silicon 上签名残缺的 app 会被 Gatekeeper 判"已损坏"（2026-12-31 实测）。
+  // verify_build 是发版硬闸门：不能只看 asar/版本，必须验证完整 bundle 签名。
+  {
+    const r = require('node:child_process').spawnSync(
+      'codesign', ['--verify', '--deep', '--strict', appPath], { encoding: 'utf8' }
+    );
+    if (r.status === 0) {
+      ok('app bundle 代码签名完整（codesign --verify --deep --strict）');
+    } else {
+      const msg = (r.stderr || r.stdout || '').trim().split('\n')[0] || 'unknown';
+      problems.push(`app bundle 代码签名无效：${msg}`);
+      fail(`app bundle 代码签名无效：${msg}`);
+    }
+  }
 }
 
 // ---- 2. 版本一致 -----------------------------------------------------------
@@ -264,6 +279,20 @@ for (const a of artifacts) {
   } else {
     problems.push(`${path.relative(ROOT, full)} 不存在`);
     fail(`缺 ${a.label}：${a.rel}`);
+  }
+}
+
+if (platform === 'darwin') {
+  const dmgPath = path.join(distDir, `BFace-${pkg.version}-${arch}.dmg`);
+  if (fs.existsSync(dmgPath)) {
+    const verify = require('node:child_process').spawnSync('codesign', ['--verify', '--strict', dmgPath], { encoding: 'utf8' });
+    if (verify.status === 0) {
+      ok('dmg 代码签名有效');
+    } else {
+      const msg = (verify.stderr || verify.stdout || '').trim().split('\n')[0] || 'unknown';
+      problems.push(`dmg 代码签名无效：${msg}`);
+      fail(`dmg 代码签名无效：${msg}`);
+    }
   }
 }
 

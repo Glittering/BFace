@@ -149,8 +149,8 @@ const BRIDGE_SURFACE = {
     cancel: function(id) { return ipcRenderer.invoke('dl:cancel', id); },
     chooseDirectory: function() { return ipcRenderer.invoke('dl:choose-directory'); },
     openDirectory: function() { return ipcRenderer.invoke('dl:open-directory'); },
-    open: function(p) { ipcRenderer.send('dl:open', p); },
-    reveal: function(p) { ipcRenderer.send('dl:reveal', p); },
+    open: function(p) { return ipcRenderer.invoke('dl:open', p); },
+    reveal: function(p) { return ipcRenderer.invoke('dl:reveal', p); },
     onUpdate: function(callback) {
       if (typeof callback !== 'function') return function() {};
       var listener = function(_event, payload) { callback(payload); };

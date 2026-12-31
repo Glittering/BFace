@@ -90,7 +90,7 @@ function addNotice(data) {
   });
   el.addEventListener('click', () => {
     if (data.path) {
-      try { if (ipcRenderer) ipcRenderer.send('dl:reveal', data.path); } catch (_) {}
+      try { if (ipcRenderer) ipcRenderer.invoke('dl:reveal', data.path).catch(() => {}); } catch (_) {}
     }
   });
   requestAnimationFrame(() => requestAnimationFrame(() => {

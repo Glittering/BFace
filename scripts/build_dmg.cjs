@@ -13,10 +13,12 @@
 // npm 渠道恰恰是这么设计的：`npx -y @glittering0717/bface mcp` 要把 electron
 // 装进 node_modules 再拉起来。所以两个渠道对 package.json 的要求是冲突的。
 //
-// 眼前的产物只是一个**未签名、不自动更新**的 dmg，electron-builder 的核心卖点
-// （签名/公证/自动更新/NSIS/Squirrel）一个都用不上，却要为此引入架构冲突和
+// 眼前的产物只是一个**ad-hoc 签名（无 Developer ID/不公证）、不自动更新**的 dmg，
+// electron-builder 的自动更新/NSIS/Squirrel 一个都用不上，却要为此引入架构冲突和
 // 一堆从 GitHub 下载的二进制。@electron/packager 只做"打包"这一件事，
-// hdiutil 是 macOS 自带，不需要下载任何外部工具。
+// hdiutil 是 macOS 自带，不需要下载任何外部工具。签名用系统自带 codesign 补：
+// packager 改完 Info.plist / 图标 / helper 后，Electron 自带的 linker 签名已经
+// 失效（Sealed Resources=none），Apple Silicon 的 Gatekeeper 会报"已损坏"。
 //
 // 如果将来真要签名+公证+自动更新，正确的做法是改用 electron-builder 官方推荐的
 // 双 package.json 布局（根目录放开发依赖，app/ 子目录放应用清单），而不是在这里
@@ -125,6 +127,36 @@ function installComputerHelper(appPath, src) {
   fs.copyFileSync(source, dst);
   fs.chmodSync(dst, 0o755);
   console.log('[build] computer-use helper: Contents/Resources/computer-use-helper');
+}
+
+/**
+ * 对完整 .app 做 ad-hoc 深度签名并验证。
+ *
+ * 为什么不能省（2026-12-31 用户报 Apple Silicon 打开 arm64 dmg 提示"镜像损坏"）：
+ * @electron/packager 拷来的 Electron.app 只有主二进制上的 linker 签名（Identifier=Electron,
+ * Sealed Resources=none）；上面再改 Info.plist、图标、本地化、computer-use-helper，
+ * 签名残留与资源树完全对不上。Intel 上可能侥幸能开，Apple Silicon + quarantine 下
+ * Gatekeeper 直接判"已损坏"。全量 ad-hoc 签名让 Info.plist、嵌套 Helper/Framework
+ * 和资源都被正确封印，codesign --verify --deep --strict 通过。
+ *
+ * 仍然没有 Developer ID 与公证：首次从网络下载后 macOS 会提示"无法验证开发者"，
+ * 需要右键打开或在"系统设置 → 隐私与安全性"里放行；但不会再是"已损坏"。
+ */
+function signAdHocApp(appPath) {
+  try { fs.rmSync(path.join(appPath, 'Contents', '_CodeSignature'), { recursive: true, force: true }); } catch {}
+  try { run('xattr', ['-cr', appPath]); } catch (e) {
+    console.warn('[build] xattr 清理失败（继续签名）：' + e.message);
+  }
+  run('codesign', ['--force', '--deep', '--sign', '-', appPath]);
+  run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath]);
+  console.log('[build] app bundle 已 ad-hoc 深度签名并通过校验');
+}
+
+/** dmg 容器本身也补一个 ad-hoc 签名；hdiutil 已校验镜像内容，签名只附加尾部数据。 */
+function signAdHocDmg(dmgPath) {
+  run('codesign', ['--force', '--sign', '-', dmgPath]);
+  run('codesign', ['--verify', '--strict', '--verbose=2', dmgPath]);
+  console.log('[build] dmg 已 ad-hoc 签名并通过校验');
 }
 
 function dirSize(p) {
@@ -347,6 +379,7 @@ function build(packager, args) {
       installChineseLocalization(appPath);
       installComputerHelper(appPath, helperForArch);
       unregisterBundle(appPath);
+      signAdHocApp(appPath);
 
       if (args.skipDmg) {
         console.log('[build] --skip-dmg，不压 dmg');
@@ -366,6 +399,8 @@ function build(packager, args) {
         '-format', 'UDZO',
         dmg,
       ]);
+      run('hdiutil', ['verify', dmg]);
+      signAdHocDmg(dmg);
 
       const dmgSize = fs.statSync(dmg).size;
       console.log('');
@@ -373,7 +408,7 @@ function build(packager, args) {
       console.log(`[build] dmg:  ${dmg}`);
       console.log(`[build] size: ${mb(dmgSize)}`);
       console.log(`[build] app:  ${mb(size)}（解压后占用）`);
-      console.log('[build] 未签名、未公证：用户需要"右键 → 打开"，见 docs/ 说明');
+      console.log('[build] 已 ad-hoc 签名（无 Developer ID / 公证）：首次打开需右键打开或系统设置放行');
     })
     .catch((e) => {
       console.error(`[build] FAILED: ${e.message}`);

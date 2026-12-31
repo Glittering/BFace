@@ -96,8 +96,10 @@ and follow the installation instructions attached to that release.
 
 **Release assets vary by platform and by release.** Check the actual assets and release notes
 before downloading; do not assume a fixed filename, package size, or that every platform has
-an installer. macOS may show a Gatekeeper warning when a build is not signed or notarized;
-the corresponding release notes should describe the signing status.
+an installer. macOS builds are ad-hoc signed (complete app bundle signature, no Developer ID
+or notarization), so the first launch after a browser download may show a Gatekeeper
+“developer cannot be verified” warning; choose Right-click → Open or allow it in
+System Settings → Privacy & Security. The corresponding release notes describe the signing status.
 
 If no matching installer is available, use the npm launcher below.
 On packaged builds, the first launch registers BFace as a candidate default browser: a macOS URL declaration, a per-user Windows `StartMenuInternet` capability block, or a Linux XDG `.desktop` entry (`~/.local/share/applications/bface.desktop`). It never overwrites your current default — pick **BFace** in your system Settings → Default Apps / Default Browser.

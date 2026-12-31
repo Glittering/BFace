@@ -16,8 +16,8 @@ function makeHarness(initial) {
     cancel: vi.fn(async (id) => ({ ok: true, id })),
     chooseDirectory: vi.fn(async () => ({ ok: true, dir: '/Users/test/Documents/files' })),
     openDirectory: vi.fn(async () => ({ ok: true })),
-    open: vi.fn(),
-    reveal: vi.fn(),
+    open: vi.fn(async () => ({ ok: true })),
+    reveal: vi.fn(async () => ({ ok: true })),
     onUpdate: vi.fn((fn) => { update = fn; return () => { update = null; }; }),
   };
   const dom = new JSDOM(HTML, {
@@ -61,7 +61,30 @@ describe('统一下载管理页', () => {
     expect(h.doc.querySelector('#history-list').textContent).toContain('report.pdf');
 
     h.doc.querySelector('#history-list button').click();
+    await flush();
     expect(h.api.open).toHaveBeenCalledWith('/Users/test/Downloads/report.pdf');
+  });
+
+  it('在文件夹中显示和打开失败时页面给出可见错误，不再静默无反应', async () => {
+    const h = makeHarness([{
+      id: 'dl-1', filename: 'installer.dmg', url: 'https://example.com/installer.dmg',
+      path: '/Users/test/Downloads/installer.dmg', state: 'completed',
+      received_bytes: 100, total_bytes: 100, exists: true,
+    }]);
+    await flush();
+    h.api.reveal.mockResolvedValueOnce({ ok: false, error: 'reveal_failed' });
+    const revealBtn = [...h.doc.querySelectorAll('#history-list button')]
+      .find((b) => b.textContent === '在文件夹中显示');
+    revealBtn.click();
+    await flush();
+    expect(h.api.reveal).toHaveBeenCalledWith('/Users/test/Downloads/installer.dmg');
+    expect(h.doc.getElementById('notice').textContent).toContain('无法在文件夹中显示');
+    expect(h.doc.getElementById('notice').textContent).toContain('reveal_failed');
+
+    h.api.open.mockRejectedValueOnce(new Error('boom'));
+    h.doc.querySelector('#history-list button').click();
+    await flush();
+    expect(h.doc.getElementById('notice').textContent).toContain('无法打开该文件');
   });
 
   it('下载目录选择会调用系统选择器并立即更新显示', async () => {
