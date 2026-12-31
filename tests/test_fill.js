@@ -92,7 +92,7 @@ describe('FILL-3: runFill 真执行编排与回执契约', () => {
       getTree: async () => { calls.push('get_tree'); return overrides.tree || tree(input('e:1', '商品标题')); },
       setContent: async (id, text) => {
         calls.push(`setContent:${id}:${text}`);
-        return overrides.write || { success: true, committed_by_blur: true };
+        return overrides.write || { success: true };
       },
       getValue: async (id) => {
         calls.push(`get_value:${id}`);
@@ -101,13 +101,14 @@ describe('FILL-3: runFill 真执行编排与回执契约', () => {
     };
   }
 
-  it('成功路径：三步顺序正确，回执带 matched / readback / blur 标记', async () => {
+  it('成功路径：三步顺序正确，回执带 matched / readback（失焦是独立显式动作，不在 fill 里）', async () => {
     const d = deps();
     const r = await runFill(d, '商品标题', 'Stairs2');
     expect(r).toMatchObject({
       success: true, target: 'e:1', matched: true,
-      value_readback: 'Stairs2', committed_by_blur: true,
+      value_readback: 'Stairs2',
     });
+    expect(r.committed_by_blur).toBeUndefined();
     expect(d.calls).toEqual(['get_tree', 'setContent:e:1:Stairs2', 'get_value:e:1']);
     // 关键契约：fill 绝不点保存
     expect(d.calls.some((c) => c.startsWith('click'))).toBe(false);

@@ -13,8 +13,8 @@
    提交给数据源。实测：type 完内层 Input 已是新值、外层还是旧的，手动 blur 一下整条链立刻刷新。
    不 blur 就点保存 = POST 出去旧值，页面还把输入框回滚。
 
-所以优先走 `browse_fill {field:"商品标题", value:"新标题"}` —— 它按字段名定位，
-复用同一套键形输入 + blur，还**回读比对**：回执 `matched:false` 就是"填进去了但读回来
+所以优先走 `browse_fill {field:"商品标题", value:"新标题"}` —— 它按字段名定位、
+写入并**回读比对**（不点保存、不自动失焦）：回执 `matched:false` 就是"填进去了但读回来
 不是期望值"，这时候先别保存。它没有 target 参数，不用先读树找 id。
 
 需要更多控制才退回 act：
@@ -22,11 +22,14 @@
 ```
 browse_act { action:"setContent", target:"<id>", text:"新标题" }   // 覆盖整段
 browse_act { action:"type", target:"<id>", text:"追加" }           // 光标处追加
+browse_act { action:"blur", target:"<id>" }                        // 显式失焦（默认当前焦点）
 browse_act { action:"click", target:"<保存按钮 id>" }
 ```
 
-`act` 派发完整键形，且输入成功后自动 blur（回执里 `committed_by_blur`）—— 这就是它比
-`evaluate` 可靠的地方。改完先看 `effect_state`，`committed` 才算落地。
+`act` 派发完整键形；`type` / `setContent` 成功后**保持焦点**（回执 `focused_after`），
+不再替调用方隐式 blur —— 失焦是显式状态动作 `action:"blur"`（回执 `focused_after:false`）。
+对只在 blur 时提交的表单，顺序是 `type → blur → click`。这就是它比 `evaluate` 可靠的地方。
+改完先看 `effect_state`，`committed` 才算落地。
 
 **验收口径**：页面显示变了不算数，必须 **保存 → 刷新 → 再读**，服务端才是真相。
 这类页面点保存**可能不发 XHR**，抓不到包 ≠ 没保存。

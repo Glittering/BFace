@@ -39,7 +39,6 @@ async function runFill(deps, field, value, tabId) {
     target: match.id,
     matched,
     value_readback: readback,
-    committed_by_blur: wrote.committed_by_blur === true,
     ...(readback === null && read && read.error ? { read_error: read.error } : {}),
     ...(matched ? {} : { hint: 'Value written but readback differs — read the tree before saving; the field may normalize or reject input.' }),
   };

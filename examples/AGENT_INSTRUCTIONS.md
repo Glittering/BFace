@@ -29,7 +29,7 @@ MCP 初始化会给客户端一段 `instructions`（我是谁、何时用我、�
 循环：browse_navigate {url} → browse_get_tree {subset:"interactive"} 取节点 id →
       browse_act {action:"click"|"type"|"setContent", target:id, text?}
 
-改字段首选 browse_fill {field,value}：按字段名填、键形输入+blur、回读 matched。
+改字段首选 browse_fill {field,value}：写值回读 matched；blur 提交再 browse_act {action:"blur",target} 后保存。
 **不要**用 evaluate 的 el.value= / el.click() 或外部电脑工具改 DOM：绕过框架状态，
 看着变了、提交还是旧值。
 

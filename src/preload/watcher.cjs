@@ -2,7 +2,9 @@
 // Split out of bridge.js v6.9. No Electron dependency — side effects are
 // emitted through an injected `onEvent(eventType, data)` callback so the
 // module can be unit-tested under jsdom (bridge.js passes ipcRenderer.send).
-// Exports: startTracking(callbacks), stopTracking()
+// Exports: startTracking(callbacks), stopTracking(), scanCaptcha()
+var { scanCaptcha } = require("./captcha_scan.cjs");
+var visibility = require("./visibility.cjs");
 
 // ============================================================
 // 4. CAPTCHA + MESSAGE WATCHERS
@@ -36,50 +38,6 @@ var MUTATION_OPTIONS = {
   attributeFilter: ["disabled", "class", "open", "checked", "selected", "aria-expanded", "aria-selected", "aria-disabled", "aria-checked", "aria-pressed", "aria-invalid", "aria-current", "aria-busy", "aria-hidden", "aria-live", "aria-label", "aria-labelledby", "aria-describedby", "aria-haspopup", "aria-controls", "aria-roledescription", "role", "hidden", "required", "value", "readonly", "href", "title", "alt", "placeholder", "type", "name", "src"]
 };
 
-function scanCaptcha() {
-  var byCSS = document.querySelectorAll("[class*=captcha],[class*=verify],[class*=slider],[class*=slide],[class*=drag],[id*=captcha],[id*=verify],[class*=JDJRV],[class*=geetest],[class*=yidun],[class*=small-jd]");
-  var byAlt = document.querySelectorAll("img[alt*=验证码],img[alt*=captcha],img[alt*=verify],img[alt*=滑块],img[alt*=slide]");
-  var all = [];
-  for (var bi = 0; bi < byCSS.length; bi++) all.push(byCSS[bi]);
-  for (var ai = 0; ai < byAlt.length; ai++) { if (all.indexOf(byAlt[ai]) < 0) all.push(byAlt[ai]); }
-
-  var visible = [];
-  for (var i = 0; i < all.length; i++) {
-    var r = all[i].getBoundingClientRect();
-    if (r.width >= 0 || r.height >= 0) {
-      visible.push({
-        tag: all[i].tagName,
-        cls: String(all[i].className || "").slice(0, 80),
-        id: all[i].id || "",
-        text: String(all[i].textContent || "").trim().slice(0, 50),
-        bounds: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
-      });
-    }
-  }
-
-  // Also scan for canvases in captcha areas
-  var canvases = document.querySelectorAll("canvas");
-  for (var ci = 0; ci < canvases.length; ci++) {
-    var cr = canvases[ci].getBoundingClientRect();
-    if (cr.width > 10 && cr.height > 10) {
-      // Check if canvas is inside a captcha-like container
-      var parent = canvases[ci].parentElement;
-      var pCls = (parent && parent.className || "") + (parent && parent.id || "");
-      if (/captcha|verify|slider|slide|drag|yidun|geetest/i.test(pCls)) {
-        visible.push({
-          tag: "CANVAS",
-          cls: (canvases[ci].className || "").slice(0, 40),
-          id: canvases[ci].id || "",
-          text: "[canvas captcha]",
-          bounds: { x: Math.round(cr.x), y: Math.round(cr.y), width: Math.round(cr.width), height: Math.round(cr.height) },
-          parent_cls: pCls.slice(0, 60)
-        });
-      }
-    }
-  }
-
-  return visible;
-}
 
 function scanMessages() {
   var selectors = [
@@ -654,4 +612,4 @@ function stopTracking() {
   }
 }
 
-module.exports = { startTracking, flushTracking, stopTracking };
+module.exports = { startTracking, flushTracking, stopTracking, scanCaptcha };

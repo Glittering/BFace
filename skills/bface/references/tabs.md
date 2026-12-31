@@ -212,3 +212,15 @@ browse_tabs {"op":"keep_alive","all":true}        # 整个浏览器长活（所�
   自动全速理由（`media` / `working` / `keep_alive_all`）；`throttled:true` = 正在被节流。
   后台页既没有 `keep_alive` 也没有 `awake`，就是被节流了。
 - 用完记得 `on:false`（长活页不会自己睡）；全局 `all:true` 不跨重启，重启即复位。
+
+
+## 动作打开的新标签页（opened_tab）
+
+`window.open` / `target=_blank` 派生的是**新文档/新标签页**，不是原页导航。点链接的回执会带
+`opened_tab`（含 `id` / `url`，无则 `null`；ws 会话在自动跟随开启时会绑定该 tab）：
+
+- 继续操作新页：用 `opened_tab.id` 作为 `tab` 显式传参；
+- 要让人看到新页：`ui.set_active_tab {"tab":<opened_tab.id>,"show":true}`；
+- 想留在原页：动作参数加 `"keep_tab":true`，新页仍在后台存在。
+
+非链接按钮触发的弹层可用 `opened_tab_wait_ms` 延长等待窗口；默认只对链接等 250ms。

@@ -46,6 +46,10 @@ bface call ui.get_tree '{"tab":1,"subset":"interactive"}'    # 交互树
 bface call ui.get_tree '{"tab":1,"ax":true}'                # 阅读树（长正文用它）
 bface call ui.act '{"action":"click","target":"e:a-3"}'
 bface call ui.act '{"action":"type","target":"e:input-1","text":"关键词"}'
+bface call ui.act '{"action":"blur","target":"e:input-1"}'          # 显式失焦（target 可省=当前焦点）
+bface call ui.act '{"action":"click","target":"e:row-5","count":2}' # 双击
+bface call ui.act '{"action":"setValue","target":"e:slider-1","value":60}' # 滑块（读回校验）
+bface call ui.act '{"action":"get_value","target":"e:text-9"}'      # 内容块/输入框读全文
 bface call ui.evaluate '{"js":"document.title"}'
 bface call ui.evaluate '{"frame_ref":"frame-1","js":"document.body.innerText"}'
 bface call ui.wait '{"condition":"text_contains","text":"加载完成"}'
@@ -55,6 +59,13 @@ bface call ui.new_tab '{"group":"private:1","url":"https://example.com"}'   # �
 ```
 
 `ui.act` 的 `target` 只认树里的 `id`（形如 `e:a-3`），不认页面上的文字。
+树里 `role:"text"` 的内容块也是合法 ref（`actions` 只是证据提示，不是白名单）；
+`type`/`setContent` 后保持焦点，需要失焦提交时显式 `action:"blur"`。
+
+**状态变化后重读树**：勾选/切页/弹层/重渲染会让 DOM 节点重建，旧 ref 返回
+`target_not_found` + `stale_ref` —— 重跑 `ui.get_tree` 拿新 id，不猜、不自动重绑。
+**新标签页是新文档**：回执 `opened_tab.id` 即新 tab，用它作 `tab` 显式继续
+（`ui.set_active_tab` 展示给人看；`keep_tab:true` 让动作留在原页）。
 
 长 JSON 别跟 shell 引号搏斗，用 `-` 从 stdin 读：
 

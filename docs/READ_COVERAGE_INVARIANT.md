@@ -2,6 +2,9 @@
 
 > 2026-10-19 建立。对应 `e2e/readcov_ws.cjs`，跑法 `npm run readcov`。
 > 这份文档回答一个问题：**"agent 到底读到了没有"这件事，凭什么能下结论。**
+> 2026-12-31 口径同步：P3 内容模型（`role:"text"` 内容块 + `value` + `get_value`）已上线，
+> §3 分子口径与 §4 残留已按新模型改写；§2 验收表仍是 2026-10-19 旧实测，待重跑
+> `npm run readcov` 后刷新数字。
 
 ## 1. 不变量
 
@@ -57,10 +60,12 @@ AX 列 `—` = 这条不靠 AX 出路，没读它。帧类页面走 `frame_ref`�
 跨进程帧（帧那边由 `frame_read_source.stats.text_chars` 提供，不重复付钱）。
 少算任何一块，比例就虚高 —— shadow 那一块漏掉时实测 `35/8`，`over_measured`。
 
-**分子只算"渲染出来的字"**：抽取器给 label 标 `label_kind`，
-`text` 之外（`aria` / `alt` / `title` / `placeholder` / `value`）都是可访问名，
-不在 innerText 里，一律不计入分子。实测 `/basic.html` 曾因
-`<input placeholder="随便填">` 报 46/43 —— 页面只有 43 字，却显得"超读"了。
+**分子只算"渲染出来的字"**：普通节点按 `label`；内容块（`role:"text"` 且带
+`value`/`get_value`）按 `value`，被 200 码点截断时按 `value_full_length`（树上只带了前缀，
+但 `doc_coverage` 知道全文长度，见 `shared/doc_coverage.js` D-1）。可访问名（`aria` / `alt` /
+`title` / `placeholder` / 输入值）不在 innerText 里，一律不计入分子。实测 `/basic.html` 曾因
+`<input placeholder="随便填">` 报 46/43 —— 页面只有 43 字，却显得"超读"了（旧实现靠
+`label_kind` 区分，P3 起不再给 label 打种类标记，改由节点类型/字段直接判定）。
 
 **两种"超读"必须分开**：
 
@@ -73,8 +78,8 @@ AX 列 `—` = 这条不靠 AX 出路，没读它。帧类页面走 `frame_ref`�
 
 | # | 残留 | 影响 | 出路 |
 |---|---|---|---|
-| 1 | 单个 label 裁到 60 字（帧内 120 字），裁断处补 `…` | 长文覆盖率上限约 70%；一段 500 字正文只剩 60 字 | `get_tree {ax:true}`（实测 5 张页面全部 100%） |
-| 2 | 纯 `<div>` 的文字不进 DOM 树 | 虚拟列表只剩 hud 一句（45%） | AX |
+| 1 | 节点 `label` 预览 ≤60 字；内容块 `value` 前缀 ≤200 码点 | 树里直接读到的长文有限（`doc_coverage` 按 `value_full_length` 计已读）；一段 500 字正文在树上只剩 200 字前缀 | `browse_act {action:"get_value"}` 分页读全文 / `get_tree {ax:true}` |
+| 2 | 内容块折叠（>120 字纯文本子树并为一个节点）不保证保留内部块级结构 | 长文/表格细粒度定位需读全文或 AX | `get_value` / AX |
 | 3 | `position:absolute;left:-9999px` 没有独立节点 | `/sr-only` 只读到 6/22；字只在 body blob 里 | AX（AX 里它有名字） |
 | 4 | 每帧最多 200 节点 / 1200 候选 | 超长列表被截断 | `frame_ref` 分页读 |
 | 5 | 表格的行列结构不保留 | 只能拿到 cell 文字 | AX 有 role 结构 |
@@ -108,7 +113,7 @@ AX 列 `—` = 这条不靠 AX 出路，没读它。帧类页面走 `frame_ref`�
 |---|---|
 | `LOW_COVERAGE` 改回 0.5 | `/long.html` 3 条红（hint 空、指路空） |
 | 分母拿掉 `shadowChars` | `/shadow.html` 红：`tree=35 page=8` over_measured |
-| `extractLabel` 不标 `label_kind` | `/basic.html` 红：分子 46 > 分母 43 |
+| 分子把可访问名（placeholder 等）也算进去 | `/basic.html` 红：分子 46 > 分母 43 |
 
 注意第一条：`/sr-only` 对 0.5 闸门**不敏感**（它的静音是 `MIN_MISSING_CHARS` 造成的，
 被另一条断言钉住）。每个闸门都要有自己的哨兵页面，这也是地形表的用处。

@@ -115,8 +115,9 @@ agent ──WS JSON-RPC┘        │                        └── preload (
 ## 语义树与元素定位
 
 `ui.get_tree` 返回节点树 + 页面上下文（模态框、消息、表单、统计）。每个节点：
-`id / role / label / states / actions / bounds`（输入类附 `value`，超长时走
-`value_truncate` 契约，敏感控件给 `value_sensitive`）。根节点另带
+`id / role / label / states / actions / bounds`（输入类与 `role:"text"` 内容块附 `value`，
+超长走 `value_truncate` 契约：`value_truncated / value_full_length / value_length_unit /
+value_fetch_ref`，敏感控件给 `value_sensitive`）。根节点另带
 `focused_element_id`（当前焦点元素的 `data-ai-id`，无对应语义节点时为 `null`）。
 
 **点击瞬时遮罩有界等待（S5）**：click 前置命中测试被**窄白名单瞬时遮罩**挡住时
@@ -136,33 +137,48 @@ value / value_truncated / value_fetch_ref` 等语义与操作必需字段。不�
 时输出逐字节不变；紧凑转换在观测快照/ref 追踪之后执行，observation id 与默认读法同源；
 DOM 与 AX 两条读树路径同口径。
 
-**语义归属只有一套权威**（`isSemantic`）：一个普通文本 leaf 是否被祖先"吞掉"，
-只取决于那个祖先是否真的产出节点且以自身子树文字为名（`ownsDescendantText`：
-按钮/链接/标题/列表项/单元格/显式 role/onclick/contenteditable/可点容器/文本表面）。
-纯结构容器（section/nav/ul/table/form…）和只有 `aria-label`、`draggable`、
-`tabindex` 的布局外壳不算文本所有者 —— 不允许出现"祖先宣布拥有这段文字、
-自己却不产出节点"的空洞（DSM 容器终端的整块文本曾因此凭空消失）。
+**文字与对象各恰有一主（内容模型，PLAN-v2 R2）**：每个可见文字/对象恰好属于一个节点
+（label 或 value），不重复、不漏。
+
+- **文字归属只给真正的文字语义节点**（`ownsDescendantText`）：`a/button/label/p/li/option/
+  summary/td/th/h1-h6`、原子控件 role（button/link/option/menuitem*/tab/checkbox/radio/
+  switch/textbox/searchbox/combobox/slider/spinbutton/treeitem）、contenteditable、文本表面。
+  手型边界（`cursor:pointer`）、`onclick` 裸 div 和容器 role（dialog/group/region/list/table…）
+  **不再拥有后代文字**。容器只要产出子节点，label 只能来自可访问名或自身直接文本，绝不聚合
+  子节点文字；`agg:1` 只留给整棵子树被折叠成一个节点的情况。
+- **内容块（通用 `role:"text"` 区域）**：可见文本叶子（`div/span` 无子元素、有字、无显式
+  语义/行为信号，不再要求"有兄弟"）各自成为内容块；>`120` 字且无任何交互/语义后代的
+  纯文本/表格子树（表格、日志、正文、说明面板）折叠为一个内容块；混合内容容器自身直接
+  文字单独成块，子元素照常作为 children。内容块 `label` 是摘要（≤60，截断留 `…`），
+  `value` 是可见文本前缀（≤200 码点，超长走 `value_truncated/value_full_length/
+  value_fetch_ref` 契约，全文用 `ui.act {action:"get_value"}`），`actions` 含 `get_value`。
+  内容块自带 actions，`pruneInteractiveTree` 无需特例即自然保留（默认 interactive 读法 =
+  可操作 + 可读）。`doc_coverage.sumLabelChars` 对内容块按 `value`/`value_full_length`
+  计入已读（D-1），其余节点口径不变。
+- **`isHumanClickable` 只提供动作提示**：不决定节点是否存在、不授予文字所有权。
+  `actions` 是有证据的语义动作提示，**不是可点白名单**——`click` 对任何有盒子的 ref 都合法
+  （解析 ref → 命中测试 → CDP 受信派发，事件冒泡落入真正监听者），点内容块就是点那块区域，
+  是否生效由 `hit_test / page_changed / effect_state` 回答。唯一仍以手型边界进树的是
+  没有任何文字可归的纯图标控件（否则图标按钮从树里消失）。
 
 **可聚焦文本表面**（字符网格终端）：`div[tabindex>=0]`、非可编辑、非可点、DOM 中
 有文字内容（含仅 NBSP 填充的空白字符网格——终端刚连上/清屏后不能隐身；真正空的
 `div[tabindex=0]` 仍不产出）、后代只有文字/排版标签且没有任何显式语义信号 →
 聚合为**一个** `role:"text"` 节点，不再下钻逐字符 span：单行 `label` 为前 60 字预览，
 多行（终端/日志缓冲区）取**末尾非空行**（最新输出，≤60，截断留痕 `…`）；`value` 是
-**规范化后的可见文本**前缀（≤200 码点，超长走
-`value_truncated/value_full_length/value_fetch_ref`，读全文用
-`ui.act {action:"get_value"}` 分页；空白缓冲区不挂 value），
-`actions:["focus"]`（来自 tabindex）。
+**规范化后的可见文本**前缀（≤200 码点，超长走截断契约，读全文用 `get_value` 分页；
+空白缓冲区不挂 value），`actions:["focus","get_value"]`（tabindex + 值类读取）。
 规范化由 `shared/text_surface.cjs#normalizeTextSurface` 单点定义（extractor 的树 value 与
 `get_value` 共用）：CRLF/CR→LF、NBSP→普通空格、去行尾空白（保留行首缩进与内部空格）、
 丢弃纯空白行；固定高度字符网格（27×81 填充、4 行有效）因此从 2213 码点还原为 169 字的
 完整输出，不再被前导 NBSP 空行吃掉 200 字前缀。extractor 在元素上打跨世界标记
 `data-ai-text-surface="1"` 供 `get_value` 识别（不进 `attributes` 输出）；input/textarea/
 contenteditable 不做规范化、不标记、value 语义不变。
-不可聚焦的普通文本容器仍按旧契约把叶子作为独立 `role:"text"` 节点（`actions:[]`）。
 
 **`actions` 是自述契约，不是装饰**：树里广告的每个动作都必须在执行器里真有对应
 case。曾出现 `role=dialog` 广告 `["open","close"]` 而两个执行器都没有这两个 case
 （照着做必拿到 `Unknown action`），现由 `audit` 套件的「反虚假广告」检查逐条验。
+值类角色（`textbox/select/slider/text`）自述 `get_value`，`slider` 自述 `setValue`。
 
 **页面上下文的读路径一律落顶层、扫整文档**，不依赖容器 class 里有没有
 `modal`/`dialog`/`popup` 关键词（那是猜语义，实测同一份错误汇总换个容器就读不到）：
@@ -194,10 +210,13 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 | action | 实现 |
 |---|---|
 | `click` / `hover` / `drag` / `press` / `wheel` | **CDP 受信输入**（`Input.*`），必要时先解析元素中心点 |
+| `click.count` / `interval_ms` | `params.count`（1..10；2 即双击）循环派发 `mousePressed/mouseReleased`，每轮 `clickCount` 递增，轮间默认 80ms；回执 `click_count`。单击调用签名与事件形状不变 |
 | `press` 的字符语义 | 具名按键大小写不敏感（`space`/`Space`、`enter`/`Enter`、`esc`/`Escape` 等价）；可打印字符（ASCII 0x20–0x7E，含 Shift 的大小写/符号/空格）在激活语义下走**带 `text` 的 keyDown** → 浏览器派发 keypress 并落字符（input/textarea/contenteditable 插入文字；focusable 的终端式文本表面收到 keypress）；带 Ctrl/Alt/Meta 的组合键是命令，保持无 `text` 的 rawKeyDown；Tab/Delete/方向键等无字符键也不带 `text`；Enter 补 `'\r'` 触发默认动作 |
-| `type` / `clear` | CDP 输入（全选走页内程序化选区，**不发受信 Cmd+A** —— 那会弹出 macOS 原生 About 面板）。`type` 只对 input/textarea/contenteditable 有效：落在不可编辑目标（如 `role:"text"` 的终端表面）时明确拒绝（`success:false`、`error: "... not editable ..."` + `hint` 指向 `action:"press"` + `params:{keys:[...]}`），不谎报成功 |
-| `setContent` | 整篇替换（与 `type` 的追加语义区分） |
-| `scroll_to` / `focus` / `get_value` | 页内执行 |
+| `type` / `clear` | CDP 输入（全选走页内程序化选区，**不发受信 Cmd+A** —— 那会弹出 macOS 原生 About 面板）。`type` 只对 input/textarea/contenteditable 有效：落在不可编辑目标（如 `role:"text"` 的终端表面）时明确拒绝（`success:false`、`error: "... not editable ..."` + `hint` 指向 `action:"press"` + `params:{keys:[...]}`），不谎报成功。**输入成功后保持焦点，不再自动失焦**：回执带 `focused_after`；写后校验读目标元素自身文本（`chars` 为目标长度），不读整页 |
+| `setContent` | 整篇替换（与 `type` 的追加语义区分）；同 `type` 一样不隐式失焦、回执 `focused_after` |
+| `blur` | 显式失焦状态动作：`target` 可选（省略=失焦当前 activeElement）；真实 `el.blur()`，回执 `blurred/focused_after`。需要 blur 提交的表单走 `type → blur → click` |
+| `setValue` | 数值滑块状态动作：仅 `input[type=range]` 或带 `aria-valuemin/aria-valuemax` 的 `role="slider"`；解析 min/max/step 后以受信键盘 `Home` + `ArrowRight` 步进到目标（必要时先受信点击聚焦），读回 `value/aria-valuenow` 容差一步，不符返回 `slider_set_value_not_verified`（缺 bounds 返回 `slider_bounds_unavailable`） |
+| `scroll_to` / `focus` / `get_value` | 页内执行；`get_value` 对输入类、contenteditable、文本表面与内容块生效（内容块读 `innerText`，分页 `offset/limit`） |
 | `upload` | 帧内注入 `File`（`DOM.setFileInputFiles` 只够得着顶层文档的 input，跨进程 iframe 进不去；见下） |
 
 **upload 的 target**：可以是 ref（`data-ai-id` / 原生 id），也可以是**CSS 选择器**
@@ -246,6 +265,21 @@ input"这类位置猜测** —— 猜出来的对应关系比没有更糟。
 `preview` 是规范化全文末尾最多 200 码点（无省略号），`length` 为规范化全文长度，`truncated = length > 200`。
 读取受独立 250ms deadline 约束；任何失败/超时只省略该字段，不改变动作成功与否、`effect_state`、`retry`；
 普通按钮/非文本目标不附带该字段。
+
+**动作探针的观测诚实（三态）**：动作前后各按同一份文档森林逐文档采 `PAGE_PROBE_JS`
+（主帧 Runtime.evaluate，子帧 executeJavaScript），逐文档比较文本/结构。`page_changed`：
+任一已观测文档变化 → `true`；都没变且存在未观测帧（跨进程/读不到的帧）→ `null` +
+`page_scope:{frames,unobserved}`（不写 `page_changed`、不出误导性 hint）；全部文档已观测
+且都没变 → 只有这时才 `false`。多文档探针结果保留 `docs/frame_count/unobserved`；单文档
+维持旧扁平形状。
+
+**ref 是 DOM 节点身份（B-13）**：节点重建后旧 ref 失效，返回 `target_not_found + stale_ref`
+（保留 `ref_diagnosis/ref_hint` 诊断），**不自动语义重绑/不假装 ref 稳定**；状态变化后
+重新 `get_tree` 取新 id。
+
+**新标签页是新文档（B-12）**：点击打开的新 tab 回执带 `opened_tab`（`{id,url}` 或 `null`），
+不是原页缺陷；用 `opened_tab.id` 作为 `tab` 显式继续、`ui.set_active_tab` 展示给人看、
+动作参数 `keep_tab:true` 留在原页。
 
 **`ui.scroll` 只做 `window.scrollBy`**，对画布无效 —— 画布要用
 `ui.act{action:'wheel'}`（`ctrl+滚轮`=缩放，`Meta+0`=复位）。

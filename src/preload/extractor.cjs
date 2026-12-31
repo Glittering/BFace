@@ -11,6 +11,7 @@ var ARIA_WIDGET_ACTIONS = require("../shared/aria_widget_actions.cjs");
 // 跨进程子帧（OOPIF）探测的纯函数部分。extractor 负责收集（要 DOM），
 // 这里负责汇总与"该不该自动切 AX"的判定（要可单测）。
 var frameProbe = require("../shared/frame_probe.cjs");
+var visibility = require("./visibility.cjs");
 
 // ============================================================
 // 1. EXTRACT TREE — DOM → semantic tree with bounds + states
@@ -168,38 +169,13 @@ function extractTree() {
     return false;
   }
 
-  function isHidden(el) {    if (!isHtmlElement(el)) return true;
-    var tag = el.tagName.toLowerCase();
-    if (tag === "dialog") return false;
-    var style = winOf(el).getComputedStyle(el);
-    if (style.display === "none") return true;
-    if (style.visibility === "hidden") return true;
-    if (el.hasAttribute("aria-hidden") && el.getAttribute("aria-hidden") === "true") return true;
-    if (el.hidden === true) return true;
-    var p = el.parentElement;
-    // Visibility and accessibility exclusion inherit through ancestors. Include
-    // body/html as well; stopping before body lets aria-hidden or visibility:hidden
-    // on the page root leak descendant text into the semantic tree.
-    while (p) {
-      if (p.hidden === true) return true;
-      if (p.hasAttribute("aria-hidden") && p.getAttribute("aria-hidden") === "true") return true;
-      var ps = winOf(p).getComputedStyle(p);
-      if (ps.display === "none" || ps.visibility === "hidden") return true;
-      if (p === document.documentElement) break;
-      p = p.parentElement;
-    }
-    return false;
-  }
-
+  // 可见性判据的唯一实现在 preload/visibility.cjs（extractor iframe 入口、
+  // watcher 验证码扫描、可操作盒子门槛共用）；这里只做闭包别名。
+  function isHidden(el) { return visibility.isHidden(el); }
   // 有布局盒子 = 真实占据页面空间。样式隐藏与零面积是两个独立事实：
   // display:none/visibility:hidden 是隐藏，0×0 是"没有盒子"（如 xterm 终端未展开时
   // 的 iframe）。两者任一成立都不是可见内容。
-  function hasLayoutBox(el) {
-    try {
-      var r = el.getBoundingClientRect();
-      return !!(r && r.width > 0 && r.height > 0);
-    } catch (e) { return false; }
-  }
+  function hasLayoutBox(el) { return visibility.hasLayoutBox(el); }
 
   function isVisibleFrame(el) {
     return !isHidden(el) && hasLayoutBox(el);

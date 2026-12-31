@@ -206,7 +206,9 @@ describe('执行路径的优先级（别让 evaluate 变回默认近路）', () 
     expect(entry, '入口已经开始讲实现细节了，挪到 references/hard-pages.md').not.toMatch(/_valueTracker/);
     expect(hard, 'hard-pages.md 没有"表单与输入"那节的原理（_valueTracker）').toMatch(/_valueTracker/);
     expect(hard, 'hard-pages.md 没说清 blur 才是提交点').toMatch(/blur/);
-    expect(hard, 'hard-pages.md 没提回执里的 committed_by_blur').toMatch(/committed_by_blur/);
+    // PLAN-v2 P2/B-09：type 不再隐式 blur（回执 focused_after），失焦是显式 blur 动作。
+    expect(hard, 'hard-pages.md 没写显式 blur 动作').toMatch(/action:\s*"blur"/);
+    expect(hard, 'hard-pages.md 没写 type 后焦点状态回执').toMatch(/focused_after/);
   });
 
   it('E-4: 验收口径必须是「保存 → 刷新 → 再读」', () => {
