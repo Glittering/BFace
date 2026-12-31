@@ -250,4 +250,23 @@ describe('内容/对象模型回归（UGOS 复测）', () => {
     expect(hits('新建').length, '新建只能出现一次').toBe(1);
     expect(hits('打开').length, '打开只能出现一次').toBe(1);
   });
+
+  it('CM-12 淡入淡出轮播的 opacity:0 非活动页不进入语义树（影视描述遮挡）', () => {
+    document.body.innerHTML =
+      '<div id="poster" data-w="1200" data-h="532">' +
+      '<div id="slide-a" class="swiper-slide swiper-slide-active" data-w="1200" data-h="532">' +
+      '<span id="desc-a" style="pointer-events:auto">当前影片描述</span>' +
+      '</div>' +
+      '<div id="slide-b" class="swiper-slide" style="opacity:0" data-w="1200" data-h="532">' +
+      '<span id="desc-b" style="pointer-events:none">隐藏影片描述</span>' +
+      '</div>' +
+      '<div id="ghost-wrap" style="opacity:0" data-w="200" data-h="80">' +
+      '<button id="ghost-btn">幽灵按钮</button>' +
+      '</div>' +
+      '</div>';
+    const tree = extractTree();
+    expect(findById(tree, 'desc-a')).toBeTruthy();
+    expect(findById(tree, 'desc-b'), 'opacity:0 的轮播隐藏页不能作为可点内容块').toBeNull();
+    expect(findById(tree, 'ghost-btn'), '祖先 opacity:0 内的按钮不可见，不能进树').toBeNull();
+  });
 });
