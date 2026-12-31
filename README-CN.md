@@ -29,7 +29,7 @@
   <em>画面只有 BFace 浏览器，字幕只有你发出去的那句话。</em>
 </p>
 
-https://github.com/user-attachments/assets/678ec0df-1249-4580-a17f-4e21c16d6aaf
+https://github.com/user-attachments/assets/5c3b684b-63c3-4662-9e9d-653de7d6140d
 
 <p align="center">
   <sub>视频原文件：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · 分镜与剪辑规划：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/DEMO_VIDEO_STORYBOARD.md">DEMO_VIDEO_STORYBOARD.md</a> · 人机轮流操作原版演示：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>

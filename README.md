@@ -30,7 +30,7 @@ QR codes, 2FA, sliders and payment confirmations stop it; guessing pages from sc
   <em>No sandbox, no agent window — just BFace and the sentence you sent.</em>
 </p>
 
-https://github.com/user-attachments/assets/678ec0df-1249-4580-a17f-4e21c16d6aaf
+https://github.com/user-attachments/assets/5c3b684b-63c3-4662-9e9d-653de7d6140d
 
 <p align="center">
   <sub>Raw file: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · Storyboard: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/DEMO_VIDEO_STORYBOARD.md">DEMO_VIDEO_STORYBOARD.md</a> · Original human-takeover demo: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
