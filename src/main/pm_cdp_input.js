@@ -7,12 +7,12 @@ import path from 'node:path';
 import strokeGeometry from '../shared/stroke_geometry.cjs';
 import { withDeadline } from '../shared/deadline.js';
 import { normalizeInputText, skeletalInputText } from '../shared/input_verify.js';
-import frameProbe from '../shared/frame_probe.cjs';
 import findRefUtil from '../shared/find_ref.cjs';
 import deepActiveUtil from '../shared/deep_active.cjs';
 import keyDispatchUtil from '../shared/key_dispatch.cjs';
 import hitPointUtil from '../shared/hit_point.cjs';
 import refGuard from '../shared/ref_guard.cjs';
+import { frameResolverMethods } from './pm_frame_resolver.js';
 
 const findRefExpr = findRefUtil.findRefExpr;
 const findDescExpr = findRefUtil.findDescExpr;
@@ -184,50 +184,6 @@ class CdpInputMethods {
       if (plan.charText) await inputCmd('Input.dispatchKeyEvent', { ...base, type: 'char' });
     }
     await inputCmd('Input.dispatchKeyEvent', { ...base, type: 'keyUp' });
-  }
-
-  // 解析某个 data-ai-id 属于哪个帧。**不能只认 axf- 前缀**：
-  // DOM 抽取器会给同源 iframe 里的元素也写上普通的 data-ai-id（写在 iframe 自己的
-  // document 上），这些 id 在顶层 document 里查不到 —— 实测 ComfyUI 的工具栏按钮
-  // （节点库 / Zoom In / Fit View）就是这样，ui.act 一直报 "Target not found"。
-  // 所以这里先看顶层，找不到再逐个帧找。返回 null 表示就在主帧里。
-  async _owningFrameFor(view, aiId, tabId) {
-    if (!aiId) return null;
-    // `frame-N` 是合并门节点，页面里没有对应元素，别浪费一次顶层查询。
-    if (/^axf-/.test(aiId) || /^frame-\d+$/.test(aiId)) return await this._owningFrame(view, aiId);
-    try {
-      const inTop = await this.evaluate(
-        `!!${findRefExpr(JSON.stringify(aiId))}`,
-        tabId
-      );
-      if (inTop) return null;
-    } catch (e) { /* 顶层查询失败就继续找帧 */ }
-    return await this._owningFrame(view, aiId);
-  }
-
-  // Locate the frame that owns a sub-frame handle (`axf-{frameSeq}-{idx}`).
-  // Returns the WebFrameMain, or null when the handle lives in the main frame
-  // (or is unlocatable) — callers fall back to the top-frame path.
-  async _owningFrame(view, aiId) {
-    const root = view.webContents.mainFrame;
-    const frames = root && root.framesInSubtree ? root.framesInSubtree : [];
-    // 树里暴露的 `frame-N` 是合并出来的门节点（shared/tree_observation_ops.js#mergeFrameTrees 的
-    // gate），它在页面里**没有对应元素**。此前这里只会按 [data-ai-id] 找，于是
-    // `{frame_ref:"frame-1"}` 必然报 frame_not_found —— 树里写着 frame-1，用起来
-    // 说不存在。序号口径与 _readOopifFrames 一致（见 shared/frame_probe.pickSubframe）。
-    const subs = frames.filter((f) => f !== root);
-    const gateFrame = frameProbe.pickSubframe(subs, aiId);
-    if (gateFrame || frameProbe.gateFrameIndex(aiId) != null) return gateFrame;
-    for (const frame of frames) {
-      if (frame === root) continue;
-      try {
-        const has = await frame.executeJavaScript(
-          `!!${findRefExpr(JSON.stringify(aiId))}`
-        );
-        if (has) return frame;
-      } catch (e) { /* skip */ }
-    }
-    return null;
   }
 
   // OOPIF 坐标换算：子帧 getBoundingClientRect 是本帧 CSS 像素；
@@ -1626,10 +1582,24 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     // 策略见 _focusWindow：默认只保证窗口可见，不把它拽到最前、不抢焦点。
     this._focusWindow(view);
     } catch(e) {}
+    // 目标可编辑元素的统一解析片段：prep / 读值 / 写后校验必须解析同一个 ed，
+    // 否则"校验读的是谁"会随时间漂移（旧实现读 deepActive，焦点在 iframe/别处时
+    // 读到整页文本甚至别的输入框）。
+    const edJs = (missingReturn) =>
+      `var el=${findRefExpr(JSON.stringify(aiId))};if(!el)return ${missingReturn};` +
+      `var ed=el;if(ed.querySelector){var inner=${findDescExpr('ed', JSON.stringify('[contenteditable=true],input,textarea'))};if(inner)ed=inner;}`;
+    // 目标所属文档内的焦点归属 + 跨文档（同源 iframe）宿主焦点归属。
+    // 旧判据 `a.contains(ed)` 让 activeElement=body 时恒真——焦点压根没进目标也
+    // 被当成"已坐上光标"，随后的受信按键打给错的文档（B-11）。
+    const FOCUS_STATE =
+      `var a=document.activeElement;` +
+      `var took=(a===ed)||!!(ed.contains&&ed.contains(a)&&a!==document.body&&a!==document.documentElement);` +
+      `var hostFocused=true;try{var fe=window.frameElement;if(fe&&fe.ownerDocument){var ha=fe.ownerDocument.activeElement;hostFocused=(ha===fe)||!!(fe.contains&&fe.contains(ha));}}catch(e){}` +
+      `var isCE=(ed.contentEditable==='true');`;
+    const READ_ED_TEXT = `String((ed.tagName==='INPUT'||ed.tagName==='TEXTAREA')?((ed.value==null)?'':ed.value):(ed.innerText||ed.value||''))`;
     // 定位可编辑区并原生聚焦（不做 DOM 全选——交给 Cmd+A 受信按键）
     const prep = await run(
-      `var el=${findRefExpr(JSON.stringify(aiId))};if(!el)return {ok:false,err:'no-ref'};` +
-      `var ed=el;if(ed.querySelector){var inner=${findDescExpr('ed', JSON.stringify('[contenteditable=true],input,textarea'))};if(inner)ed=inner;}` +
+      edJs("{ok:false,err:'no-ref'}") +
       `var editable=(ed.contentEditable==='true')||(ed.tagName==='TEXTAREA')||(ed.tagName==='INPUT');` +
       `if(!editable)return {ok:false,err:'not-editable'};` +
       `ed.focus();` +
@@ -1638,12 +1608,12 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
       // document.activeElement 仍是 BODY —— 它要一次真实点击才进入编辑态。
       // 于是后续的受信按键全打到页面上，而校验读到"没写进去"，报 Input not verified。
       // 那不是"打字失败"，是"没坐上光标"。
-      `var a=document.activeElement;` +
-      `var took=(a===ed)||(ed.contains&&ed.contains(a))||(a&&a.contains&&a.contains(ed));` +
-      `var isCE=(ed.contentEditable==='true');` +
-      `return {ok:true,focus_took:!!took,kind:isCE?'ce':'input'};`
+      FOCUS_STATE +
+      `return {ok:true,focus_took:!!(took&&hostFocused),kind:isCE?'ce':'input'};`
     );
     if (!prep || !prep.ok) return null;
+    let focusTook = !!prep.focus_took;
+    let editKind = prep.kind === 'ce' ? 'ce' : 'input';
     // contenteditable **一律**先来一次真实指针点击，不能只 focus()。
     //
     // 实测（Notion，2026-10-30）：空段落的 contenteditable 调 focus() 之后
@@ -1658,7 +1628,7 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     //
     // input/textarea 不加这一步：原生控件 focus 就够，多点一下反而会把光标
     // 挪到中段（type 的 at:'end' 语义会变）。
-    if (prep.kind === 'ce' || prep.focus_took === false) {
+    if (editKind === 'ce' || !focusTook) {
       let focusOutcome;
       try {
         // `tabId` is the actual parameter; using a free `tid` here used to throw
@@ -1689,6 +1659,25 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
         };
       }
       await new Promise((r) => setTimeout(r, 150)); // 等编辑器切进编辑态
+      // 点击是"让目标所属文档真正拿到焦点"的受信路径（同源 iframe 里 focus()
+      // 可能只改子文档 activeElement，宿主文档 activeElement 仍是 body）。
+      // 派发按键前重新确认焦点归属；仍不归属就明确失败，不把按键打给别的文档。
+      const recheck = await run(
+        edJs("{ok:false}") + FOCUS_STATE +
+        `return {ok:true,focus_took:!!(took&&hostFocused),kind:isCE?'ce':'input'};`
+      );
+      if (recheck && recheck.ok) {
+        focusTook = !!recheck.focus_took;
+        editKind = recheck.kind === 'ce' ? 'ce' : 'input';
+      }
+    }
+    if (!focusTook) {
+      return {
+        success: false,
+        error: 'input_focus_not_acquired: target did not take focus in its document before key dispatch',
+        method: 'cdp-input-focus',
+        effect_state: 'none',
+      };
     }
     // 清空收尾：拆掉残留的空块外壳。selectAll + 受信 Delete 只删文本不删外层块
     // 标签，浏览器会保留至少一个空块承载光标 —— 清一个 H2 段落得到的是
@@ -1733,7 +1722,7 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     // 每次全量重写都会把草稿标脏，重新触发编辑器自身的"草稿备份"/版本气泡——对
     // 相同文本的重复调用（重试/校正）不应让它反复闪烁。
     const curText = await run(
-      `var e=${deepActiveExpr()};return (e&&(e.innerText||e.value||''))||'';`
+      edJs("''") + `return ${READ_ED_TEXT};`
     );
     if (norm(curText) === norm(text)) {
       // "目标就是当前内容" 与 "目标本来就是空的" 必须区分开。
@@ -1819,8 +1808,9 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     const paras = String(text == null ? '' : text).split('\n');
     // 段落内容快照：用来判断"这一下 Enter 到底有没有生效"。
     const snap = () => run(
-      `var e=${deepActiveExpr()};var t=String((e&&(e.innerText||e.value))||'');` +
-      `var b=(e&&e.querySelectorAll)?e.querySelectorAll('p,div,br').length:0;` +
+      edJs("({len:0,nl:0,blocks:0})") +
+      `var t=${READ_ED_TEXT};` +
+      `var b=(ed.querySelectorAll)?ed.querySelectorAll('p,div,br').length:0;` +
       `return {len:t.length,nl:(t.match(/\\n/g)||[]).length,blocks:b};`
     );
     for (let i = 0; i < paras.length; i++) {
@@ -1845,7 +1835,7 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     // 通用校验：非空文本要求内容包含目标文本；空文本要求已清空（只允许空块残留）。
     // 任一框架均可，无占位符/块数特判。
     const after = await run(
-      `var e=${deepActiveExpr()};return {text:(e.innerText||e.value||'')};`
+      edJs("{text:''}") + `return {text:${READ_ED_TEXT}};`
     );
     const want = norm(text);
     const got = norm(after && after.text);
@@ -1880,35 +1870,6 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
       const blurred = await blurAfterInput();
       return { success: true, method: 'cdp-input', chars: (after && after.text) ? after.text.length : 0, committed_by_blur: blurred };
     }
-    // 焦点复核：**焦点不等于我们写的那个编辑器**。
-    //
-    // 实测（Notion，2026-10-30）：清空一个空段落之后，Notion 把焦点交还给页面
-    // （activeElement 变回 BODY），于是 deepActive 读到的是整页文本；而目标块其实
-    // 已经空了 —— 明明成功却报 Input not verified。这是**假阴性**，比失败更危险：
-    // agent 会重试，对 type 就是写入两份重复内容。
-    //
-    // 所以失败时再按"我们解析出来的那个可编辑元素"读一次。命中就如实给成功并标明
-    // 依据来源。它不会掩盖真错位：文字若落到别的输入框，目标元素里就不会有它。
-    try {
-      const tgt = await run(
-        `var el=${findRefExpr(JSON.stringify(aiId))};if(!el)return {ok:false};` +
-        `var ed=el;if(ed.querySelector){var inner=${findDescExpr('ed', JSON.stringify('[contenteditable=true],input,textarea'))};if(inner)ed=inner;}` +
-        `return {ok:true,text:(ed.innerText||ed.value||'')};`
-      );
-      const tText = norm(tgt && tgt.text);
-      const okTgt = tgt && tgt.ok && (want ? tText.includes(want) : skeletal(tText) === '');
-      if (okTgt) {
-        const blurred = await blurAfterInput();
-        return {
-          success: true,
-          method: 'cdp-input',
-          verified_by: 'target-element',
-          chars: (tgt && tgt.text) ? tgt.text.length : 0,
-          committed_by_blur: blurred,
-          note: 'verified against the target element because focus moved away after the input (common in block editors after clear).',
-        };
-      }
-    } catch (e) { /* 复核只是加分项，出错不影响下面的如实报错 */ }
     // 诊断：忽略全部空白后再比一次。相等说明东西其实打进去了、只是被编辑器
     // 重新排了版；不等说明大概率压根没落上去。两者的处置方式完全相反。
     const landed = want ? skeletal(after && after.text) === skeletal(text) : false;
@@ -2024,8 +1985,10 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
   }
 }
 
-export const cdpInputMethods = Object.fromEntries(
+const cdpInputCore = Object.fromEntries(
   Object.entries(Object.getOwnPropertyDescriptors(CdpInputMethods.prototype))
     .filter(([name]) => name !== 'constructor')
     .map(([name, desc]) => [name, desc.value])
 );
+// 帧解析器独立成模块（ref → 所属帧是 read/act 共用的基础能力，不属于键盘/指针输入）。
+export const cdpInputMethods = Object.assign({}, frameResolverMethods, cdpInputCore);

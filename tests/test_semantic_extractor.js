@@ -362,6 +362,8 @@ describe('同源 iframe 的内容必须进语义树', () => {
   const build = () => {
     document.documentElement.innerHTML = '<body><button id="topbtn">TOP</button><iframe id="fr"></iframe></body>';
     const ifr = document.getElementById('fr');
+    // 可见 iframe 才有布局盒子（B-08：0×0 隐藏 iframe 不进树）；jsdom 没有布局，显式给盒子。
+    ifr.getBoundingClientRect = () => ({ x: 0, y: 0, width: 200, height: 120, top: 0, left: 0, right: 200, bottom: 120 });
     // jsdom 里同步写入，避免 srcdoc 异步加载带来的时序干扰
     ifr.contentDocument.open();
     ifr.contentDocument.write(
@@ -433,6 +435,7 @@ describe('读不到内容的跨域 iframe 只能出现一次', () => {
     document.documentElement.innerHTML =
       '<body><button id="topbtn">TOP</button><iframe id="xfr" src="' + CROSS_SRC + '"></iframe></body>';
     const ifr = document.getElementById('xfr');
+    ifr.getBoundingClientRect = () => ({ x: 0, y: 0, width: 200, height: 120, top: 0, left: 0, right: 200, bottom: 120 });
     Object.defineProperty(ifr, 'contentDocument', throwingContentDocument());
     return extractTree();
   };
@@ -461,6 +464,7 @@ describe('读不到内容的跨域 iframe 只能出现一次', () => {
     const ifr = document.createElement('iframe');
     ifr.id = 'missed';
     ifr.setAttribute('src', missedSrc);
+    ifr.getBoundingClientRect = () => ({ x: 0, y: 0, width: 200, height: 120, top: 0, left: 0, right: 200, bottom: 120 });
     document.documentElement.appendChild(ifr);
     Object.defineProperty(ifr, 'contentDocument', throwingContentDocument());
 

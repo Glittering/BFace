@@ -245,10 +245,34 @@ export function diffProbe(before, after, opts = {}) {
     dom_nodes: (Number(after.n) || 0) - (Number(before.n) || 0),
     focused_chars: (Number(after.d) || 0) - (Number(before.d) || 0),
   };
-  const domChanged = before.h !== after.h
-    || (Number(before.n) || 0) !== (Number(after.n) || 0)
-    || (Number(before.d) || 0) !== (Number(after.d) || 0)
-    || before.u !== after.u;
+  // 文档森林（R1/R4）：采样器把每个已观测文档的指纹放进 docs[]。
+  // 单文档旧形状（无 docs）保持原有比较路径逐字节不变。
+  const docChanged = (a, b) => a.h !== b.h
+    || (Number(a.n) || 0) !== (Number(b.n) || 0)
+    || (Number(a.d) || 0) !== (Number(b.d) || 0)
+    || a.u !== b.u;
+  const docsMode = Array.isArray(before.docs) && Array.isArray(after.docs);
+  let scope = null;
+  let domChanged;
+  if (docsMode) {
+    const beforeDocs = new Map(before.docs.map((x) => [String(x.k), x]));
+    domChanged = false;
+    for (const a of after.docs) {
+      const b = beforeDocs.get(String(a.k));
+      if (b && docChanged(b, a)) { domChanged = true; break; }
+    }
+    const frames = Math.max(
+      Number(before.frame_count) || before.docs.length,
+      Number(after.frame_count) || after.docs.length,
+    );
+    const unobserved = Math.max(Number(before.unobserved) || 0, Number(after.unobserved) || 0);
+    scope = { frames, unobserved };
+  } else {
+    domChanged = before.h !== after.h
+      || (Number(before.n) || 0) !== (Number(after.n) || 0)
+      || (Number(before.d) || 0) !== (Number(after.d) || 0)
+      || before.u !== after.u;
+  }
 
   // 只比**帧指纹本身**，绝不比它周围的计数器。
   //
@@ -285,9 +309,14 @@ export function diffProbe(before, after, opts = {}) {
   // 让一个 50% 把握的结论长得像 100% 把握的结论，是这类字段最常见的坏法。
   const canvasIdle = gpuBlind ? null : (mode === 'static' ? true : (verdict.active ? false : null));
   const canvasRepeat = gpuBlind ? false : (mode === 'repeat');
+  // 三态：任一已观测文档变了 → true；都没变但存在未观测帧 → null（不能谎报
+  // "什么都没发生"——那会诱导重复提交）；全部文档都观测且都没变 → false。
+  let changed = domChanged || canvasChanged === true;
+  if (docsMode && !changed && scope.unobserved > 0) changed = null;
   return {
-    changed: domChanged || canvasChanged === true,
+    changed,
     delta, domChanged, canvasChanged, canvasIdle, canvasRepeat, mode, hasCanvas,
+    ...(scope ? { scope } : {}),
   };
 }
 
@@ -302,8 +331,13 @@ export function diffProbe(before, after, opts = {}) {
 export function applyProbe(res, before, after, action, opts = {}) {
   if (!res || typeof res !== 'object') return res;
   const d = diffProbe(before, after, opts);
-  if (d.changed === null) return res;
+  if (d.changed === null) {
+    // 观测不全：不写 page_changed、不出 hint（不把"没看见"说成"没变化"），
+    // 只附上作用域事实，让调用方知道还有未观测帧。
+    return d.scope ? { ...res, page_scope: d.scope } : res;
+  }
   const out = { ...res, page_changed: d.changed };
+  if (d.scope) out.page_scope = d.scope;
 
   // canvas 字段**只要页面确实有指纹**就发，哪怕结论是"不可判"。曾经只在 true 时写，
   // 于是"没变""不可判""没有画布"三种情况在回执里长得一模一样 —— 一个读不出含义

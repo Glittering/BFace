@@ -73,7 +73,6 @@ function isInvalidField(el) {
 
 function extractTree() {
   var seen = new WeakSet();
-  var counter = 0;
   var VERSION_TAG = "v6.9";
   // 本次抽取中遇到的、内容读不到的 iframe（跨进程子帧）。汇总后由
   // extractPageContext 写进 context.cross_process_frames。
@@ -190,6 +189,20 @@ function extractTree() {
       p = p.parentElement;
     }
     return false;
+  }
+
+  // 有布局盒子 = 真实占据页面空间。样式隐藏与零面积是两个独立事实：
+  // display:none/visibility:hidden 是隐藏，0×0 是"没有盒子"（如 xterm 终端未展开时
+  // 的 iframe）。两者任一成立都不是可见内容。
+  function hasLayoutBox(el) {
+    try {
+      var r = el.getBoundingClientRect();
+      return !!(r && r.width > 0 && r.height > 0);
+    } catch (e) { return false; }
+  }
+
+  function isVisibleFrame(el) {
+    return !isHidden(el) && hasLayoutBox(el);
   }
 
   function isPureLayout(el) {
@@ -1058,58 +1071,64 @@ function extractTree() {
     }
   }
 
+  // 唯一的 ref 分配规则：已有 data-ai-id → 原生 id → 只增不减的生成式 id。
+  // iframe 与普通元素走同一套分配（不再有 iframe-N / iframe-el-N 第二命名空间）。
+  function assignRef(el) {
+    var existingAiId = el.getAttribute("data-ai-id");
+    var nativeId = el.id || "";
+    var aiId = existingAiId || nativeId || "e:" + el.tagName.toLowerCase() + "-" + (AI_ID_SEQ++);
+    if (usedIds.has(aiId)) aiId = "e:" + el.tagName.toLowerCase() + "-" + (AI_ID_SEQ++);
+    usedIds.add(aiId);
+    if (existingAiId !== aiId) el.setAttribute("data-ai-id", aiId);
+    return aiId;
+  }
+
   function process(el) {
     if (seen.has(el)) return null;
     seen.add(el);
     if (!el.isConnected) return null;
     var tag = el.tagName.toLowerCase();
-    // 同源 iframe 必须**在 isSemantic 判定之前**处理：iframe 自己不带语义（无 role/无 label），
-    // 若放在后面，会被下面"非语义元素只递归子节点"的分支吞掉，iframe 里的内容一个都进不了树。
-    // 实测：ComfyUI 编辑器装在同源 iframe 里，里面有 2024 个元素（106 个按钮 / 42 个输入框），
-    // 修复前语义树只有 17 个元素、可操作面 6 个 click，agent 根本看不见编辑器。
+    // iframe 是普通节点：走同一套可见性闸与 id 分配，不再自造 iframe-N 命名空间。
+    // 0×0 的隐藏 iframe（未展开的终端）没有布局盒子，不是页面内容，不进树；
+    // 跨进程读不到内容的 iframe 仍以 opaque 占位 + cross_process_iframes 线索呈现。
     if (tag === "iframe") {
+      if (!isVisibleFrame(el)) return null;
+      var iframeNode = null;
+      var iframeReadable = false;
       try {
         var ifrDoc = el.contentDocument || (el.contentWindow && el.contentWindow.document);
         if (ifrDoc && ifrDoc.body) {
+          iframeReadable = true;
           var sub = process(ifrDoc.body);
           var subKids = Array.isArray(sub) ? sub : (sub ? [sub] : []);
-          return {
-            id: "iframe-" + (el.id || counter++),
+          iframeNode = {
+            id: assignRef(el),
             role: "iframe_body",
             label: el.title || el.name || "iframe content",
-            children: subKids
+            children: subKids,
+            src: (el.src || '').trim() || el.getAttribute("src") || null
           };
         }
-      } catch (e) { /* cross-origin：读不到就算了，交给后面的兜底 */ }
-      // 走到这里 = 同源 DOM 通路读不到内容的 iframe。绝大多数是跨进程子帧
-      // （OOPIF）：Chromium 把它放在独立渲染进程，contentDocument 恒为 null，
-      // 同源递归对它完全无效。**此前这里静默丢弃** —— B站图文编辑器的正文
-      // 编辑器就是这么从默认语义树里整体消失的（事故复盘见
-      // docs/AGENT_OPERABILITY_FEEDBACK.md）。现在至少留下带 opaque 标记的
-      // 占位节点 + 汇总进 context.cross_process_frames 的线索，调用方才知道
-      // "这里有一块内容，且默认通路读不到，该切 AX"。
-      try {
-        if (!seenOpaque.has(el)) {
+      } catch (e) { iframeReadable = false; }
+      if (iframeReadable) return iframeNode;
+      // 读不到内容 = 跨进程子帧（OOPIF）。占位节点 + 汇总线索，调用方才知道该切 AX。
+      if (!seenOpaque.has(el)) {
         seenOpaque.add(el);
-        var ifrRect = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 0, height: 0 };
-        opaqueFrames.push({
-          id: el.id || null,
-          // 绝对地址（el.src 会被解析成绝对 URL）。相对地址对调用方没用：
-          // 树里写着 /app/xxx，agent 拿它去 navigate 只会失败。
-          src: (el.src || '').trim() || el.getAttribute("src") || null,
-          width: Math.round(ifrRect.width || 0),
-          height: Math.round(ifrRect.height || 0)
-        });
-        }
-      } catch (e2) { /* 拿不到尺寸也至少留下存在性线索 */ }
+        try {
+          var ifrRect = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 0, height: 0 };
+          opaqueFrames.push({
+            id: el.id || null,
+            src: (el.src || '').trim() || el.getAttribute("src") || null,
+            width: Math.round(ifrRect.width || 0),
+            height: Math.round(ifrRect.height || 0)
+          });
+        } catch (e2) { /* 拿不到尺寸也至少留下存在性线索 */ }
+      }
       return {
-        id: "iframe-" + (el.id || counter++),
+        id: assignRef(el),
         role: "iframe_body",
         label: el.title || el.name || "iframe content (cross-process, not readable from here)",
-        // opaque: 内容在另一个渲染进程。同源读取（getBoundingClientRect 之外
-        // 的任何 DOM 访问）都到不了；读取要走 CDP Accessibility（ax:true）。
         opaque: true,
-        // 绝对地址：树里出现的 iframe 必须能被直接打开（ui.new_tab）。
         src: (el.src || '').trim() || el.getAttribute("src") || null
       };
     }
@@ -1150,47 +1169,11 @@ function extractTree() {
     var actions = extractActions(el, role);
     var bounds = extractBounds(el);
     var attributes = extractAttributes(el);
-    var nativeId = el.id || "";
+    var aiId = assignRef(el);
     // editor_type 仅作"解读"元数据提示（agent 可读懂这是什么编辑器），
     // 操作路径已不依赖它——CDP 受信输入对任何框架通用。
     var editorType = detectEditorType(el);
     var editorBlocks = editorType ? extractEditorBlocks(el) : null;
-
-    // Assign ref ID — use native id, fallback to generated.
-    //
-    // ai-id 必须跨"读树 → 操作"稳定。agent 的典型用法是先 get_tree 拿 id、再按 id
-    // 操作，而页面在这中间自更新（画布增删节点、列表插入一行）是常态。
-    // 旧实现用**每次抽取都归零**的 counter 按遍历顺序编号：在最前面插入 1 个元素，
-    // 后面**所有**元素都被重新编号，旧 id 就指向了另一个元素 —— 操作照常返回
-    // success，却打在了别的东西上（静默错打；实测插入 1 个元素后 4/4 元素 id 全变）。
-    // 修法两条：① 元素已有 data-ai-id 就沿用，id 不再随遍历顺序变化；
-    //          ② 新元素用模块级只增不减的序号，保证生成出来的 id 不重号。
-    //
-    // ①的优先级必须高于元素自己的 id 属性。曾经写成 `nativeId || existingAiId`，
-    // 与上面这句注释正好相反，后果在 Figma 的 Mirror DOM 上实测到（2026-10-30）：
-    // 那类元素**同时**带 `id="3:1858"` 和 `data-ai-id="ax-4293"`（后者由 AX 路径
-    // 的 ensureHandles 写入）。抽取器按元素 id 把它改写成 `3:1858`，下一次 AX
-    // 路径又改回 `ax-…` —— 两条路径轮流改写同一个属性，各自报出的 ref 都被对方
-    // 作废。现象不是报错，而是 `ui.act` 拿 get_tree 给的 id 去点，得到
-    // "Target not found for ref"，或者更糟：拿 AX 那次读到的 id 去点另一棵树。
-    // data-ai-id 一旦写进 DOM 就是**权威句柄**；元素自己的 id 只是"第一次分配时
-    // 的偏好"。冷读（页面没被我们碰过）两者等价，所以这个改动对普通网页行为不变。
-    var existingAiId = el.getAttribute("data-ai-id");
-    var aiId = existingAiId || nativeId || "e:" + el.tagName.toLowerCase() + "-" + (AI_ID_SEQ++);
-    // 句柄必须唯一：重复的那一个改用生成式 id（见上面 usedIds 的说明）。
-    // 只处理"重复"这一种情况，唯一 id 的行为完全不变。
-    if (usedIds.has(aiId)) aiId = "e:" + el.tagName.toLowerCase() + "-" + (AI_ID_SEQ++);
-    usedIds.add(aiId);
-    // ③ 只在值**真的变了**时才写。
-    //
-    // 实测（tools/_oneoff/mutation_microtest.cjs，真实 Chromium）：setAttribute 把属性
-    // 设成**完全相同的值**，MutationObserver 照样收到记录（{"name":"data-ai-id",
-    // "value":"a","old":"a"}）。所以无条件写 = **每一次**读取都向页面自己的 observer
-    // 灌 N 条属性变更 —— 4000 个语义元素的页面上实测每次 4001 条。
-    // 页面里任何监听属性的脚本（埋点、框架插件、站点自己的 observer）都会被惊动，
-    // 而我们只是想"读"一下。加个值比较，热读就归零；冷读仍要写，那是 id 稳定性的
-    // 代价，不能省。
-    if (existingAiId !== aiId) el.setAttribute("data-ai-id", aiId);
 
     var states = [];
     if (el.disabled === true) states.push("disabled");
@@ -1298,91 +1281,18 @@ function extractTree() {
   }
 
   var root = process(document.body);
-  // Fallback: explicitly scan for iframes missed by process() traversal
+  // Fallback: iframe outside body (documentElement-level) was never visited by
+  // process(document.body). Run it through the same process() so it gets the same
+  // visibility gate, id allocation and opaque handling — no second extraction path.
   var allIframes = document.querySelectorAll("iframe");
   var extraIframes = [];
   for (var ii = 0; ii < allIframes.length; ii++) {
     var ifr = allIframes[ii];
-    var iframeBody = null;
-    var iframeText = "";
-    try {
-      var ifrDoc = ifr.contentDocument || ifr.contentWindow.document;
-      // 已由 process() 处理过的同源 iframe 直接跳过。否则会再发一个 iframe-text-N /
-      // iframe-empty-N 空壳节点，看起来像"这里有个 iframe 但里面是空的"，反而误导调用方。
-      if (ifrDoc && ifrDoc.body && seen.has(ifrDoc.body)) continue;
-      if (ifrDoc && ifrDoc.body) {
-        iframeText = (ifrDoc.body.innerText || "").slice(0, 200);
-        // Use a fresh sub-process for iframe body
-        var cb = function(el) {
-          if (!el || seen.has(el)) return null;
-          seen.add(el);
-          if (!el.isConnected) return null;
-          var tg = el.tagName.toLowerCase();
-          var lbl = el.getAttribute("aria-label") || el.getAttribute("title") || (el.textContent || "").slice(0, 40) || el.getAttribute("placeholder") || "";
-          var rl = tg;
-          if (tg === "button") rl = "button";
-          else if (tg === "input") { var ty = (el.getAttribute("type") || "").toLowerCase(); rl = (ty === "checkbox") ? "checkbox" : (ty === "radio") ? "radio" : "textbox"; }
-          else if (tg === "textarea") rl = "textbox";
-          else if (tg === "a") rl = "link";
-          else if (tg === "img") rl = "image";
-          else if (tg === "iframe") rl = "iframe";
-          else if (el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") rl = "textbox";
-          var ariaRole = (el.getAttribute("role") || "").toLowerCase();
-          if (ariaRole) rl = ariaRole;
-          // Skip pure layout divs/spans inside iframe too
-          if (tg === "div" || tg === "span") {
-            if (!el.hasAttribute("role") && !(el.contentEditable === "true" || el.getAttribute("contenteditable") === "true")) {
-              // recurse into children but don't create a node
-              var ch = el.children;
-              if (ch && ch.length) {
-                var results = [];
-                for (var ci = 0; ci < ch.length; ci++) { var cn = cb(ch[ci]); if (cn) { if (Array.isArray(cn)) results.push.apply(results, cn); else results.push(cn); } }
-                return results.length ? results : null;
-              }
-              return null;
-            }
-          }
-          var nd = { id: "iframe-el-" + counter++, role: rl, label: lbl };
-          var ch2 = el.children;
-          if (ch2 && ch2.length) {
-            var cc = [];
-            for (var ci2 = 0; ci2 < ch2.length; ci2++) { var cn2 = cb(ch2[ci2]); if (cn2) { if (Array.isArray(cn2)) cc.push.apply(cc, cn2); else cc.push(cn2); } }
-            if (cc.length) nd.children = cc;
-          }
-          return nd;
-        };
-        iframeBody = cb(ifrDoc.body);
-      }
-    } catch(e) {}
-    if (iframeBody) {
-      extraIframes.push({ id: "iframe-" + counter++, role: "iframe_body", label: (ifr.title || ifr.name || "iframe content"), children: iframeBody.children || (Array.isArray(iframeBody) ? iframeBody : [iframeBody]), text: iframeText });
-    } else if (iframeText) {
-      extraIframes.push({ id: "iframe-text-" + counter++, role: "iframe_body", label: ifr.title || ifr.name || "iframe content", text: iframeText });
-    } else {
-      // 同源通路读不到内容。绝大多数是跨进程子帧（OOPIF）—— Chromium 把它
-      // 放在独立渲染进程，contentDocument 恒 null。**此前这里只产出一个不带
-      // 任何标记的空壳节点**，看起来像"这里有个 iframe 且里面是空的"，
-      // 而真相是"这里有一整块内容，默认通路完全读不到"。标 opaque + 收集。
-      //
-      // 去重闸门（ER-011）：process() 的 iframe 分支已经把这个元素收进
-      // seenOpaque，并返回了 iframe-* 的 opaque 占位。同一个 iframe 若再由这里
-      // 补一个 iframe-empty-*，树里就会出现两个 src 相同的节点，而
-      // cross_process_iframes 只有一条 —— 调用方会读成"这里有两块读不到的内容"。
-      // seenOpaque 是元素身份集合，process() 与兜底共用它作为唯一去重权威：
-      // 已被 process() 表示过的直接跳过；只有 process() 完全没碰过的 iframe
-      // （真正被漏掉的）才继续往下走，补 summary + 占位节点。
-      if (seenOpaque.has(ifr)) continue;
-      seenOpaque.add(ifr);
-      try {
-        var oRect = ifr.getBoundingClientRect ? ifr.getBoundingClientRect() : { width: 0, height: 0 };
-        opaqueFrames.push({
-          id: ifr.id || null,
-          src: (ifr.src || '').trim() || ifr.getAttribute("src") || null,
-          width: Math.round(oRect.width || 0),
-          height: Math.round(oRect.height || 0)
-        });
-      } catch (e3) { /* 尺寸拿不到也留下存在性线索 */ }
-      extraIframes.push({ id: "iframe-empty-" + counter++, role: "iframe", label: ifr.title || ifr.name || "iframe", opaque: true, src: (ifr.src || '').trim() || ifr.getAttribute("src") || null });
+    if (seen.has(ifr)) continue; // 已由 process() 处理过（包括因隐藏被丢弃的）
+    var missed = process(ifr);
+    if (missed) {
+      if (Array.isArray(missed)) extraIframes.push.apply(extraIframes, missed);
+      else extraIframes.push(missed);
     }
   }
   if (extraIframes.length && root) {

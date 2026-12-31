@@ -20,8 +20,8 @@
 // 解析器函数源码。findRefExpr 与 probeRefExpr（ER-010B §4）共用**同一段**查找/遍历
 // 源码 —— 探针绝不允许另立一套解析器，否则两边的命中口径迟早分叉。
 // 抽出来只是为了复用；findRefExpr 返回的字符串与抽出前逐字节一致。
-const FIND_REF_FN_SRC =
-    "var f=function(r){var e=null;"
+function buildFindRefFnSrc(walkFrames) {
+  return "var f=function(r){var e=null;"
     + "try{e=r.querySelector('[data-ai-id=\"'+id+'\"]')}catch(x){e=null}"
     // 原生 id 兜底：抽取器在没有 data-ai-id 时用元素自己的 id 当句柄（`existingAiId ||
     // nativeId`），所以我们**报出过**的 id 有时就是 el.id。而 data-ai-id 是页面里的一个
@@ -33,11 +33,30 @@ const FIND_REF_FN_SRC =
     + "if(!e){try{if(r.getElementById)e=r.getElementById(id)}catch(x){}}"
     + "if(e)return e;"
     + "var a;try{a=r.querySelectorAll('*')}catch(x){return null}"
-    + "for(var i=0;i<a.length;i++){var s=a[i].shadowRoot;if(!s)continue;var h=f(s);if(h)return h}"
+    + "for(var i=0;i<a.length;i++){var n=a[i];var s=n.shadowRoot;if(s){var h=f(s);if(h)return h}"
+    // 同源 iframe：contentDocument 可达就递归同一段查找（跨源会抛，try 兜住）。
+    // 只在 world 解析器开启；局部解析器（坐标/帧内操作用）保持只看 r 自己，
+    // 否则顶层查询会把子帧坐标误当主帧坐标。
+    + (walkFrames
+      ? "var tn=String(n.tagName||'').toUpperCase();if(tn==='IFRAME'||tn==='FRAME'){var d=null;try{d=n.contentDocument}catch(x){}if(d){var hw=f(d);if(hw)return hw}}"
+      : "")
+    + "}"
     + "return null}";
+}
+
+// 局部解析器（document + shadow root，不跨帧）：帧内坐标计算与既有快路径探针用它。
+const FIND_REF_FN_SRC = buildFindRefFnSrc(false);
+// 世界解析器（document + shadow root + 同源 iframe 文档）：页面内读取、preload 兜底用它。
+const FIND_REF_WORLD_FN_SRC = buildFindRefFnSrc(true);
 
 function findRefExpr(idJsExpr) {
   return "(function(id){" + FIND_REF_FN_SRC + ";return f(document)})(" + idJsExpr + ")";
+}
+
+// 世界解析器：在同一段查找源码上开启同源 iframe 递归。顶层执行一次就能命中
+// iframe（含其 shadow root）里的元素；局部语义与坐标安全的 findRefExpr 不变。
+function findRefWorldExpr(idJsExpr) {
+  return "(function(id){" + FIND_REF_WORLD_FN_SRC + ";return f(document)})(" + idJsExpr + ")";
 }
 
 // ER-010B Phase A（提案 §4 / P2）：目标感知快路径的**共享探针**。
@@ -97,4 +116,4 @@ function findDescExpr(rootJsExpr, selectorJsExpr) {
     + "return null};return f(root)})(" + rootJsExpr + "," + selectorJsExpr + ")";
 }
 
-module.exports = { findRefExpr, findDescExpr, probeRefExpr };
+module.exports = { findRefExpr, findRefWorldExpr, findDescExpr, probeRefExpr };

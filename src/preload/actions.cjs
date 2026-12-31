@@ -27,9 +27,21 @@ function findRef(root, elementId) {
   try { all = root.querySelectorAll("*"); } catch (e) { return null; }
   for (var i = 0; i < all.length; i++) {
     var sr = all[i].shadowRoot;
-    if (!sr) continue;
-    var hit = findRef(sr, elementId);
-    if (hit) return hit;
+    if (sr) {
+      var hit = findRef(sr, elementId);
+      if (hit) return hit;
+    }
+    // 同源 iframe：contentDocument 可达就递归同一段查找（跨源抛错跳过）。
+    var tn = String(all[i].tagName || "").toUpperCase();
+    if (tn === "IFRAME" || tn === "FRAME") {
+      try {
+        var fd = all[i].contentDocument || (all[i].contentWindow && all[i].contentWindow.document);
+        if (fd) {
+          var fh = findRef(fd, elementId);
+          if (fh) return fh;
+        }
+      } catch (e) { /* cross-origin frame: not ours to touch */ }
+    }
   }
   return null;
 }

@@ -2974,16 +2974,47 @@ class PageManager {
     try {
       const d = view.webContents.debugger;
       if (!d || typeof d.isAttached !== 'function' || !d.isAttached()) return null;
+      const root = view.webContents.mainFrame;
+      const frames = root && Array.isArray(root.framesInSubtree) ? root.framesInSubtree : (root ? [root] : []);
+      if (!frames.length) return null;
       // 1.5s 硬上限：主线程卡住时 sendCommand 永不返回，等它等于把 ui.act
       // 又挂死一次（这一层存在的全部意义就是不许挂）。
-      const call = d.sendCommand('Runtime.evaluate', {
-        expression: pageProbe.PAGE_PROBE_JS,
-        returnByValue: true,
-      });
-      const timer = new Promise((r) => setTimeout(() => r(null), 1500));
-      const r = await Promise.race([call.catch(() => null), timer]);
-      const v = r && r.result && r.result.value;
-      return v && !v.__err ? v : null;
+      const timed = (p) => Promise.race([
+        Promise.resolve(p).catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 1500)),
+      ]);
+      const probeOne = async (frame, index) => {
+        let v = null;
+        try {
+          if (frame === root) {
+            const r = await timed(d.sendCommand('Runtime.evaluate', {
+              expression: pageProbe.PAGE_PROBE_JS,
+              returnByValue: true,
+            }));
+            v = r && r.result && r.result.value;
+          } else {
+            v = await timed(frame.executeJavaScript(pageProbe.PAGE_PROBE_JS, true));
+          }
+        } catch (_e) { v = null; }
+        const key = String(frame
+          ? (frame.frameTreeNodeId ?? frame.routingId ?? frame.processId ?? frame.url ?? index)
+          : index);
+        return { key, ok: !!(v && typeof v === 'object' && !v.__err && typeof v.h === 'string'), v };
+      };
+      const results = await Promise.all(frames.map((f, i) => probeOne(f, i)));
+      const mainIdx = Math.max(0, frames.indexOf(root));
+      const main = results[mainIdx];
+      if (!main || !main.ok) return null;
+      // 单文档页保持旧形状逐字节不变（不下发 docs/scope 噪音）。
+      if (results.length === 1) return main.v;
+      const docs = [];
+      let unobserved = 0;
+      for (const r of results) {
+        if (r.ok) docs.push({ k: r.key, ...r.v });
+        else unobserved++;
+      }
+      // 顶层字段仍是主文档（向后兼容）；docs[] 是同一时刻的文档森林快照。
+      return { ...main.v, docs, frame_count: results.length, unobserved };
     } catch (_e) {
       return null;
     }
@@ -3858,15 +3889,18 @@ class PageManager {
       + "return {text:String(el.innerText||el.textContent||'')};"
       + "})()";
 
+    // 一个世界：主帧先试；miss 后按同一 ref 解析器找所属子帧（同源 iframe 的普通
+    // id 与跨进程 axf- 句柄走同一条路），不再有 `^axf-` 特判。
     const run = async () => {
-      // OOPIF：在所属子帧上下文里执行（顶层 querySelector 看不到跨进程 iframe）。
-      if (/^axf-/.test(target)) {
-        const frame = await this._owningFrame(view, target);
-        if (frame) {
-          try { return await frame.executeJavaScript(js); } catch (e) { /* fall through */ }
-        }
+      let topRes = null;
+      try { topRes = await this.evaluate(js, tabId); } catch (e) { topRes = null; }
+      if (topRes && !topRes.__miss) return topRes;
+      let frame = null;
+      try { frame = await this._findSubframeForRef(view, target); } catch (e) { frame = null; }
+      if (frame) {
+        try { return await frame.executeJavaScript(js); } catch (e) { /* fall through */ }
       }
-      try { return await this.evaluate(js, tabId); } catch (e) { return null; }
+      return topRes;
     };
 
     let raw = await run();

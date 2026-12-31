@@ -53,11 +53,11 @@ describe('R1 extractor iframe：可见性闸 + 普通节点 id（删 iframe-N �
     const visible = document.createElement('iframe');
     visible.id = 'dock-frame';
     setRect(visible, rect(10, 10, 800, 600));
+    document.body.appendChild(visible);
     visible.contentDocument.open();
     visible.contentDocument.write('<button id="dock-btn">DOCK</button>');
     visible.contentDocument.close();
     document.body.appendChild(hidden);
-    document.body.appendChild(visible);
 
     let tree = extractor.extractTree();
     let flat = flatten(tree);
