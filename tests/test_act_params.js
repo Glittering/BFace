@@ -50,6 +50,12 @@ describe('hoistActParams()', () => {
     expect(hoistActParams(undefined).params).toEqual({});
   });
 
+  it('AP-10: top-level click.opened_tab_wait_ms is hoisted instead of silently dropped', () => {
+    const r = hoistActParams({ action: 'click', target: 'e:1', count: 2, opened_tab_wait_ms: 1500 });
+    expect(r.params.opened_tab_wait_ms).toBe(1500);
+    expect(r.hoisted).toContain('opened_tab_wait_ms');
+  });
+
   it('AP-8: top-level click.at is hoisted instead of silently dropped', () => {
     const r = hoistActParams({ action: 'click', at: { x: 100, y: 120 } });
     expect(r.params.at).toEqual({ x: 100, y: 120 });
