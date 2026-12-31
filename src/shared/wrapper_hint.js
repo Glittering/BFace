@@ -23,9 +23,11 @@
 // 在页面里跑：给一个 data-ai-id，返回这段文字的真正归属节点（若目标只是个容器）。
 // 返回 null 表示"目标自己就有文字，不是容器"或"找不到更合适的归属"。
 //
-// 为什么候选集限定在 a/button/[role]/[tabindex]/[data-ai-id]：
-// 知乎私信页有上万个元素，全量扫描 + 逐个拼子文本会明显卡页面；而"能承担一次点击"
-// 的元素几乎都在这个集合里。宁可漏报，也不要让诊断本身成为性能问题。
+// 为什么候选集只收**自身可交互**的元素（a/button/role=控件/tabindex/onclick 等），
+// 不再收裸 `[data-ai-id]`：P3 内容模型后，普通文字叶子（role=text 内容块）也会被写
+// data-ai-id。它们不是可点对象，且会继承父容器的 cursor:pointer —— 若混进候选，
+// 更长更"整串命中"的文字块会盖过真正的链接，诊断反而把 agent 引回另一个点不动的 div。
+// 候选集必须小且有界（知乎私信页上万元素），宁可漏报也不让扫描本身卡页面。
 export function wrapperHintExpr(aiId) {
   const ID_LITERAL = JSON.stringify(String(aiId == null ? '' : aiId));
   return `(function(){
@@ -44,7 +46,12 @@ export function wrapperHintExpr(aiId) {
     if (ownText(el).length >= 3) return null;   // 自己就有文字 → 它是内容的归属，不是容器
     var agg = String(el.textContent || '').replace(/\\s+/g, ' ').trim();
     if (agg.length < 6) return null;            // 太短的容器没有诊断价值
-    var cands = document.querySelectorAll('a,button,[role="link"],[role="button"],[tabindex],[data-ai-id]');
+    var cands = document.querySelectorAll(
+      'a,button,summary,input[type="button"],input[type="submit"],input[type="reset"],' +
+      '[role="link"],[role="button"],[role="menuitem"],[role="menuitemcheckbox"],' +
+      '[role="menuitemradio"],[role="tab"],[role="option"],[role="checkbox"],' +
+      '[role="radio"],[role="switch"],[tabindex],[onclick],[data-ai-clickable]'
+    );
     var best = null;
     var limit = Math.min(cands.length, 4000);
     // "这段文字跟容器那段文字有关"的判据。为什么不用 agg.indexOf(t)：
@@ -76,7 +83,11 @@ export function wrapperHintExpr(aiId) {
       if (cs.visibility === 'hidden' || cs.display === 'none') continue;
       var tag = String(c.tagName || '').toUpperCase();
       var role = String((c.getAttribute && c.getAttribute('role')) || '');
-      var clickable = (tag === 'A' || tag === 'BUTTON' || role === 'link' || role === 'button' || cs.cursor === 'pointer');
+      var clickable = (tag === 'A' || tag === 'BUTTON' || tag === 'SUMMARY'
+        || /^(link|button|menuitem|menuitemcheckbox|menuitemradio|tab|option|checkbox|radio|switch)$/.test(role)
+        || (c.hasAttribute && (c.hasAttribute('tabindex') || c.hasAttribute('onclick') || c.hasAttribute('data-ai-clickable')))
+        || typeof c.onclick === 'function'
+        || (cs.cursor === 'pointer' && c.parentElement && getComputedStyle(c.parentElement).cursor !== 'pointer'));
       var area = Math.max(1, Math.round(r.width) * Math.round(r.height));
       // 排序必须按"相关性"而不是"谁小"：
       //   ① 整串命中优先于 8 字窗口命中 —— 知乎那边同一条私信里躺着第一期到第五十四期
