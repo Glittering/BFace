@@ -1311,9 +1311,21 @@ function extractTree() {
 
     if (childNodes.length) {
       node.children = childNodes;
-      // 容器只要产出了子节点，label 就只能来自可访问名或自身直接文字：
-      // 原先按 renderedText 拼进来的子树文字归子节点所有，绝不重复聚合。
-      if (!contentBlock && labelMeta.kind === "text") {
+      // 容器的 renderedText label 与已产出的子节点可能重复；但只有子树里真的
+      // 有可见文字节点时才清回自身直接文字。若子树只剩图标（label 空 / alt/aria
+      // 等非可见文字），聚合文字无人接管，清了就漏（按钮「新建」+ 图标子节点）。
+      var hasVisibleText = function (n) {
+        if (!n) return false;
+        if (n.role === "text" || (!n.label_kind && typeof n.label === "string" && n.label.trim())) return true;
+        var cs = n.children || [];
+        for (var hi = 0; hi < cs.length; hi++) if (hasVisibleText(cs[hi])) return true;
+        return false;
+      };
+      var childHasText = false;
+      for (var hj = 0; hj < childNodes.length; hj++) {
+        if (hasVisibleText(childNodes[hj])) { childHasText = true; break; }
+      }
+      if (!contentBlock && labelMeta.kind === "text" && childHasText) {
         var ownMeta = {};
         var ownLabel = extractLabel(el, ownMeta, true);
         node.label = ownLabel || "";
