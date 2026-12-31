@@ -1,11 +1,33 @@
 <h1 align="center">BFace <span style="font-weight:400">· 双面</span></h1>
 
 <p align="center">
-  <b>A persistent, visible desktop browser driven by local AI agents.</b><br>
-  Your agent works in a real desktop browser and reads pages as structured semantic data.
-  When a site needs QR login, 2FA, or another human step, you can use the same window —
-  then the agent continues in the same browser session.
+  <b>Human and AI, side by side.</b><br>
+  You log in. It works.<br>
+  <sub>人和 AI，双面共生。 · 你登录，它干活。</sub>
 </p>
+
+**Your AI can drive a browser now. It still can't get into your dashboard.**
+
+QR codes, 2FA, sliders and payment confirmations stop it; guessing pages from screenshots is expensive and mis-clicks. BFace is a persistent, visible desktop browser driven by local AI agents: the human steps happen once — by you, in the same real window — the login stays on your machine, and the agent keeps working inside that logged-in session. Pages are read as a semantic tree (not screenshots), canvas whiteboards are read at the draw-call layer (not OCR), and one browser serves several agents and several accounts at once.
+
+**Who it is for:** multi-platform operators, e-commerce and ad teams, media accounts and anyone who wants an agent to run their logged-in dashboards — plus developers who want a browser inside their own agent.
+
+**One sentence to start:** send [this install prompt](#one-line) to the agent you already use — or run `npx -y @glittering0717/bface start` in a terminal.
+
+| Today's options | Where they get stuck |
+|---|---|
+| Doing it by hand | slow, repetitive, a human tied to the screen |
+| Screenshot + vision models | cannot see page structure, mis-clicks, expensive |
+| Headless AI browsers | cannot take your login session — QR / 2FA kills them |
+| **BFace** | **human and agent share one window: the person does the human steps, the agent does the agent steps; semantics first, no guessing** |
+
+<p align="center">
+  <em>One real window, used in turns: the agent says “your turn”, you click an article in the window, and on its next read the agent sees the result and carries on scrolling.</em><br>
+  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="Human and agent taking turns in the same visible browser" width="820"></a><br>
+  <sub>Reproduce: <code>npm start</code> then <code>node examples/human-takeover.mjs</code></sub>
+</p>
+
+<p align="center"><b>Whatever humans can do, it can do.</b></p>
 
 <p align="center">
   <a href="https://github.com/Glittering/BFace/blob/main/README-CN.md">中文 README</a> ·
@@ -23,14 +45,68 @@
 
 > Legacy name: the project was called `ai-browser` and was renamed **BFace（双面）** at v3.5.0. The old npm package `@glittering0717/ai-browser`, the `ai-browser` CLI command and existing MCP config names keep working.
 
-**Three lines to start**
+---
 
-- **Users** — install BFace, register the MCP server in your agent's config, start a NEW session, then let the agent work. Do logins, QR scans, sliders and payments yourself in the same window.
-- **Operators** — one data directory (default `~/.ai-browser`) is one shared browser. On a desktop use `bface status` / `bface ensure` / `bface stop`; on a NAS see the [Synology single-instance guide](https://github.com/Glittering/BFace/blob/main/docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md).
-- **Troubleshooting** — start with `browse_errors` or `~/.ai-browser/logs/error.jsonl`; the full docs index is [docs/README.md](https://github.com/Glittering/BFace/blob/main/docs/README.md).
+<a id="one-line"></a>
+## One sentence to start
+
+**Send this exact sentence to the agent you already use:**
+
+> Read <https://github.com/Glittering/BFace/blob/main/llms-install.md> and follow it to install BFace on my machine, then register BFace's MCP server in your own client. Tell me when I should start a NEW session.
+
+The agent installs the browser and registers the MCP server itself. In a fresh session ask it to list browser tools — when `browse_navigate` / `browse_get_tree` / `browse_act` show up, you are connected. **Prefer doing it yourself?** One terminal line:
+
+```bash
+npx -y @glittering0717/bface start
+```
+
+On mainland-China networks prefix `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`; then paste the 5-line JSON from [Connect your agent](#connect-your-agent) into your client config (desktop installers and other options: [Install](#install)).
+
+---
+
+<a id="tests"></a>
+## Three small tests (5 minutes to learn it)
+
+Each test is "send one sentence to your agent → look at the result". After these three you have used the everyday BFace loop: reading a page, human take-over, and what it can do where screenshot agents are blind.
+
+### Test 1 · 30 seconds: make it read a page
+
+> **Send to your agent**: Use BFace to open news.ycombinator.com and list the first 10 titles and links in order. Pass `ax: true` when reading the tree so links carry URLs.
+
+**What you should see** the agent calls `browse_navigate` → `browse_get_tree` and hands you a clean list of titles + links — no screenshots anywhere.
+
+**What it teaches** reading a page means reading a semantic tree: every interactive element has a stable ID, and later clicks and typing target IDs rather than guessed coordinates. One tree read is a few hundred tokens of text; screenshots cost tens of times more.
+
+### Test 2 · 1 minute: you log in, it carries on
+
+> **Send to your agent**: Use BFace to open github.com. If I'm not logged in, stop and ask me to log in in the browser window; wait for me to reply "done", then tell me the username in the top-right corner.
+
+**What you should see** the agent stops and waits. You log in directly in the real window it opened (password, QR, 2FA, captcha — all yours), say "done", and it re-reads the page and continues.
+
+**What it teaches** human and agent share one window: when it hits a login or verification wall it does not fail out — you reach in, it resumes. The session lives in `~/.ai-browser`, so tomorrow it is still logged in.
+
+### Test 3 · 2 minutes: write on a pure-canvas whiteboard, then read it back
+
+> **Send to your agent**: Use BFace to open excalidraw.com, enable canvas capture for this page and reload (`browse_canvas` `configure` with `reload: true`), then pick the text tool, write "Hello, BFace" on the canvas, and finally read the canvas text back with its font and position — no screenshot, no OCR.
+
+**What you should see** a JSON line — the raw string passed to `fillText`, not an OCR guess:
+
+```json
+{
+  "text": "Hello, BFace",
+  "font": "20px Excalifont, Xiaolai, sans-serif",
+  "at": { "x": 10, "y": 13.2, "width": 937.4, "height": 42.2 }
+}
+```
+
+**What it teaches** a pure canvas app has no DOM nodes: accessibility-tree / Playwright tooling reads nothing, screenshots need OCR and burn vision tokens. BFace takes the string at the 2D draw-call layer. Canvas capture is off by default (wrapping `getContext` is one `toString` away from being visible to a site), so it is enabled only for the page you name.
+
+---
 
 **Contents**
 
+- [One sentence to start](#one-line)
+- [Three small tests (5 minutes to learn it)](#tests)
 - [What it is](#what-is)
 - [Install](#install)
 - [Connect your agent](#connect-your-agent)
@@ -46,6 +122,8 @@
 
 <a id="what-is"></a>
 ## What it is
+
+**In one line:** browser automation that needs your login, meets captchas — and refuses to make the model guess from screenshots.
 
 **Why BFace exists**
 
@@ -83,11 +161,6 @@ BFace exposes the same browser through an MCP server (18 `browse_*` tools) and a
   <em>A real page with 300+ accessibility nodes becomes a typed structure; the agent reads it and acts on an element ID.</em><br>
   <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo.gif" alt="BFace semantic tree demo" width="860"></a><br>
   Reproduce: <code>npm start</code> then <code>node examples/feed-tree.mjs</code>
-</p>
-<p align="center">
-  <em>Human and agent use the same visible browser. The agent pauses; a person opens an article; the agent sees the resulting tab on its next read and continues.</em><br>
-  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="Human and agent use the same visible browser session" width="860"></a><br>
-  Reproduce: <code>npm start</code> then <code>node examples/human-takeover.mjs</code>
 </p>
 
 ---
@@ -196,24 +269,6 @@ Two gotchas that account for most "I configured it but the agent ignores it" rep
 > **One shared browser per data directory / port.** Every agent gets its own tab group (and optional named profile), but they share the same logins and download folder. Agents close only their own tabs, never the browser; stopping the whole browser is the operator's explicit `bface stop`.
 
 For a copy-paste system prompt (the tool loop, token-saving params, human hand-off), use [examples/AGENT_INSTRUCTIONS.md](https://github.com/Glittering/BFace/blob/main/examples/AGENT_INSTRUCTIONS.md). Agents installing this themselves can read the shorter [llms-install.md](https://github.com/Glittering/BFace/blob/main/llms-install.md).
-
-### Five-minute first task
-
-Send this to your agent:
-
-> Open excalidraw.com, pick the text tool, write a sentence on the canvas, then read your words back.
-
-It will `browse_navigate` to the page, use `browse_act` to pick a tool, click and type, then read the canvas with `browse_canvas` — **no screenshot, no OCR**:
-
-```json
-{
-  "text": "BFace wrote this - no screenshot, no OCR",
-  "font": "20px Excalifont, Xiaolai, sans-serif",
-  "at": { "x": 10, "y": 13.2, "width": 937.4, "height": 42.2 }
-}
-```
-
-A pure Canvas app has no DOM nodes, so DOM / accessibility-tree approaches are blind here; BFace captures the literal string passed to `fillText` at the 2D drawing-call layer. Canvas capture is off by default — enable it with `AI_BROWSER_CANVAS_HOOK=1`, per origin (`AI_BROWSER_CANVAS_HOOK=excalidraw.com`), or per page on demand with `browse_canvas {"operation":"configure","reload":true}`. Wrapping `getContext` is visible to the site with one `toString`, so the whole web should not pay for a few whiteboards.
 
 ---
 

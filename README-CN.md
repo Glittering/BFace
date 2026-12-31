@@ -1,19 +1,103 @@
-# BFace（双面）
+<h1 align="center">BFace · 双面</h1>
 
-> **一个常驻登录、对人可见、由本地 AI Agent 驱动的桌面浏览器。**
+<p align="center">
+  <b>人和 AI，双面共生。</b><br>
+  你登录，它干活。
+</p>
 
-BFace（双面）让 Agent 操作真实网站，而不是只在无头环境里跑脚本。Agent 通过结构化语义树理解页面、通过浏览器输入执行操作；遇到二维码登录、2FA 或需要人工确认的步骤，你可以直接使用同一个浏览器窗口，完成后 Agent 继续使用同一份会话。
+**AI 已经会操作浏览器了，但它登不进你的后台。**
+
+扫码、2FA、滑块、支付——它卡住；靠截图猜页面——又贵又容易点错。BFace 是一个常驻登录、对人可见、由本地 AI Agent 驱动的桌面浏览器：这些要人的步骤，你在同一个真实窗口里顺手接一次，登录态留在本机，Agent 接着在你已登录的会话里干活——页面读语义树（不靠截图），Canvas 白板从绘制层直接读字（不靠 OCR），一个浏览器还能同时伺候几个 Agent、几个账号。
+
+**给谁用**：要 Agent 打理已登录后台的多平台运营、电商、投放、自媒体，以及想把浏览器接进自己 Agent 的开发者。
+
+**一句话开始**：把[这句安装提示词](#one-line)发给你正在用的 Agent，或终端一行 `npx -y @glittering0717/bface start`。
+
+| 现在的办法 | 卡在哪 |
+|---|---|
+| 纯人工操作 | 慢、重复，人被绑在屏幕前 |
+| 截图 + 视觉模型 | 认不出页面结构，容易点错，成本高 |
+| 无头 AI 浏览器 | 拿不到你的登录态，扫码 / 2FA 就卡死 |
+| **BFace 双面** | **人机共窗：人做人的步骤，Agent 做 Agent 的步骤；语义优先不靠猜** |
+
+<p align="center">
+  <em>同一个真实窗口，人和 Agent 轮流用：Agent 说“轮到你了”，你在窗口里点开一篇文章，它下一次读页面时看见结果，接着往下滚。</em><br>
+  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="人和 Agent 在同一个窗口轮流操作" width="820"></a><br>
+  <sub>复现：<code>npm start</code> 后 <code>node examples/human-takeover.mjs</code></sub>
+</p>
+
+<p align="center"><b>人能做的，它都能做。</b></p>
+
+<p align="center">
+  <a href="https://github.com/Glittering/BFace/blob/main/README.md">English README</a> ·
+  <a href="https://github.com/Glittering/BFace/releases">Download</a> ·
+  <a href="https://www.npmjs.com/package/@glittering0717/bface">npm package</a>
+</p>
 
 > 旧名兼容：项目原名为 `ai-browser`，自 v3.5.0 起统一更名为 **BFace（双面）**；旧 npm 包 `@glittering0717/ai-browser`、CLI 命令 `ai-browser` 与旧 MCP 配置名仍可正常调用。
 
-**先看三句话**
+---
 
-- **使用者**：装好 BFace → 把 MCP 配置注册进你的 Agent → 新开会话 → 让 Agent 干活。登录、扫码、滑块、支付由你在同一个窗口完成。
-- **运营者**：一个数据目录（默认 `~/.ai-browser`）对应一个常驻浏览器；本机用 `bface status` / `bface ensure` / `bface stop` 管，NAS 部署见[群晖单机手册](https://github.com/Glittering/BFace/blob/main/docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md)。
-- **出问题**：先看 `browse_errors` 或 `~/.ai-browser/logs/error.jsonl`；全部文档索引在 [docs/README.md](https://github.com/Glittering/BFace/blob/main/docs/README.md)。
+<a id="one-line"></a>
+## 一句话开始
+
+**把这句话原样发给你正在用的 Agent：**
+
+> 读一下 <https://github.com/Glittering/BFace/blob/main/llms-install.md>，按里面的说明在我电脑上装好 BFace，并把 BFace 的 MCP server 配到你自己的客户端里；配完提醒我新开会话。
+
+Agent 会自己装好浏览器、登记 MCP。新会话里让它列出浏览器工具，看到 `browse_navigate` / `browse_get_tree` / `browse_act` 等就通了。**如果你更想自己动手**，终端一行：
+
+```bash
+npx -y @glittering0717/bface start
+```
+
+国内网络下载引擎慢，前面加 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`；然后把 [接入你的 Agent](#connect) 里那 5 行 JSON 粘进客户端配置（桌面安装包与更多方式见[安装](#install)）。
+
+---
+
+<a id="tests"></a>
+## 3 个小测试：5 分钟学会用
+
+每个测试都是「发一句话给 Agent → 看结果」。做完这三个，你就学会了 BFace 的日常：读页面、人机交接、以及它在截图方案全瞎的 Canvas 场景里能做什么。
+
+### 小测试 1 · 30 秒：让它读懂一个页面
+
+> **发给 Agent**：用 BFace 打开 news.ycombinator.com，按顺序列出前 10 条标题和链接。读树时带上 `ax: true`，链接会带 `url`。
+
+**你会看到** Agent 调 `browse_navigate` → `browse_get_tree`，直接给你一张干净的标题 + 链接清单，全程没有截图。
+
+**这说明** 「读页面」读的是语义树：每个可交互元素有稳定 ID，后面的点击、输入都按 ID 来，不靠坐标猜。一次读树是几百 token 的文本，截图要多花几十倍。
+
+### 小测试 2 · 1 分钟：你登录，它继续
+
+> **发给 Agent**：用 BFace 打开 github.com。如果显示未登录，就停下来叫我在浏览器窗口里登录，我回你「好了」你再继续；登录后告诉我右上角的用户名。
+
+**你会看到** Agent 停下来等你。你直接在它打开的真实窗口里登录（密码、扫码、2FA、滑块都归你），回一句「好了」，它重新读页面接着干。
+
+**这说明** 人和 Agent 共用一个窗口：它卡在登录/验证时不会报错退出，你伸手，它继续。登录态留在本机 `~/.ai-browser`，明天、下周它还是登录的。
+
+### 小测试 3 · 2 分钟：在纯 Canvas 白板上写字，再把字读回来
+
+> **发给 Agent**：用 BFace 打开 excalidraw.com，先为本页开启 canvas 捕获并重载（`browse_canvas` 的 `configure`，`reload: true`）；然后选文本工具在画布上写一句「你好，双面」，最后不靠截图、不靠 OCR，把画布上的文字连同字体和坐标读回来。
+
+**你会看到** 一行 JSON——那是 `fillText` 的原始字符串，不是 OCR 猜的：
+
+```json
+{
+  "text": "你好，双面",
+  "font": "20px Excalifont, Xiaolai, sans-serif",
+  "at": { "x": 10, "y": 13.2, "width": 937.4, "height": 42.2 }
+}
+```
+
+**这说明** 纯 Canvas 应用里没有任何 DOM 节点：accessibility tree / Playwright 什么都读不到，截图要 OCR 猜还烧视觉 token；BFace 在 2D 绘制调用层直接取字符串。canvas 捕获默认关闭（包一层 `getContext` 是站点一眼能见的痕迹），所以只为你点名的这一页打开。
+
+---
 
 **目录**
 
+- [一句话开始](#one-line)
+- [3 个小测试：5 分钟学会用](#tests)
 - [它是什么](#what-is)
 - [安装](#install)
 - [接入你的 Agent（MCP 必配）](#connect)
@@ -29,6 +113,8 @@ BFace（双面）让 Agent 操作真实网站，而不是只在无头环境里�
 
 <a id="what-is"></a>
 ## 它是什么
+
+**一句话定位**：需要登录态、有验证码、又不想让 AI 靠截图瞎猜的浏览器自动化。
 
 **BFace 解决什么问题**
 
@@ -59,6 +145,12 @@ BFace（双面）让 Agent 操作真实网站，而不是只在无头环境里�
 | **标签组** | 浏览器按归属给每个 Agent 会话分一组专属标签页；人的标签页照旧平铺。 |
 | **profile（身份池）** | 具名的登录态池：同名标签页共享一份 cookie，不同名互相看不见；不传就用公共池（`public`）。 |
 | **数据目录** | 默认 `~/.ai-browser`：浏览器 Profile、Cookie、日志、下载记录都在这里（Docker 下是数据卷 `/data`）。 |
+
+<p align="center">
+  <em>Agent 读到的是一棵带角色、标签、值和动作的语义树——按元素 ID 操作，不靠截图猜坐标。</em><br>
+  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo.gif" alt="BFace 语义树演示" width="820"></a><br>
+  <sub>复现：<code>npm start</code> 后 <code>node examples/feed-tree.mjs</code></sub>
+</p>
 
 ---
 
@@ -155,24 +247,6 @@ npm start
 > **一个数据目录 / 端口只有一个共享浏览器实例**：每个 Agent 有自己的标签组（可选具名 profile），但共享同一份登录态与下载目录。Agent 用完只关自己的标签页，不关浏览器；停浏览器是运营者的显式操作 `bface stop`。
 
 更偏 agent 的兜底说明可以贴 [examples/AGENT_INSTRUCTIONS.md](https://github.com/Glittering/BFace/blob/main/examples/AGENT_INSTRUCTIONS.md) 到 `CLAUDE.md` / Cursor Rule / 系统提示；自动安装类 Agent 可读更短的 [llms-install.md](https://github.com/Glittering/BFace/blob/main/llms-install.md)。
-
-### 5 分钟跑第一个任务
-
-把这段话发给你的 Agent：
-
-> 打开 excalidraw.com，选文本工具，在画布上写句话，然后把你写的字读回来。
-
-它会依次 `browse_navigate` 打开页面、`browse_act` 选工具落点打字、`browse_canvas` 把画布文字读回来——**不是截图，不是 OCR**：
-
-```json
-{
-  "text": "BFace（双面）wrote this - no screenshot, no OCR",
-  "font": "20px Excalifont, Xiaolai, sans-serif",
-  "at": { "x": 10, "y": 13.2, "width": 937.4, "height": 42.2 }
-}
-```
-
-纯 Canvas 应用里没有任何 DOM 节点，DOM / accessibility tree 方案在这里全瞎；BFace 在 2D 绘制调用层直接截获 `fillText` 的字符串。canvas 捕获默认关闭，用 `AI_BROWSER_CANVAS_HOOK=1` 启动才会装上，或按域开（`AI_BROWSER_CANVAS_HOOK=excalidraw.com`），也可以在需要的那一页现场装 `browse_canvas {"operation":"configure","reload":true}`——包一层 `getContext` 是站点一次 `toString` 就能看见的痕迹，不能让全站替几页白板买单。
 
 ---
 
