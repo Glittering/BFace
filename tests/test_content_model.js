@@ -232,4 +232,22 @@ describe('内容/对象模型回归（UGOS 复测）', () => {
       expect(hits(needle).length, `文字「${needle}」必须在树中恰好出现一次`).toBe(1);
     }
   });
+
+  it('CM-11 原子控件文字外包 span 且有图标子节点时 label 不能丢（新建/打开按钮）', () => {
+    document.body.innerHTML =
+      '<button id="newbtn"><span id="newlabel">新建</span><i id="newicon"></i></button>' +
+      '<a id="openlink" href="#open"><span id="openlabel">打开</span><i id="openicon"></i></a>';
+    const tree = extractTree();
+    const flat = flatten(tree);
+    const btn = findById(tree, 'newbtn');
+    const link = findById(tree, 'openlink');
+    expect(btn).toBeTruthy();
+    expect(btn.label).toBe('新建');
+    expect(link).toBeTruthy();
+    expect(link.label).toBe('打开');
+    const texts = flat.filter((n) => n !== tree);
+    const hits = (needle) => texts.filter((n) => String(n.label || '').includes(needle) || String(n.value || '').includes(needle));
+    expect(hits('新建').length, '新建只能出现一次').toBe(1);
+    expect(hits('打开').length, '打开只能出现一次').toBe(1);
+  });
 });
