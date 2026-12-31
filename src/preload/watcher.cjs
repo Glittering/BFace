@@ -4,7 +4,6 @@
 // module can be unit-tested under jsdom (bridge.js passes ipcRenderer.send).
 // Exports: startTracking(callbacks), stopTracking(), scanCaptcha()
 var { scanCaptcha } = require("./captcha_scan.cjs");
-var visibility = require("./visibility.cjs");
 
 // ============================================================
 // 4. CAPTCHA + MESSAGE WATCHERS

@@ -8,7 +8,6 @@ import strokeGeometry from '../shared/stroke_geometry.cjs';
 import { withDeadline } from '../shared/deadline.js';
 import { normalizeInputText, skeletalInputText } from '../shared/input_verify.js';
 import findRefUtil from '../shared/find_ref.cjs';
-import deepActiveUtil from '../shared/deep_active.cjs';
 import keyDispatchUtil from '../shared/key_dispatch.cjs';
 import hitPointUtil from '../shared/hit_point.cjs';
 import refGuard from '../shared/ref_guard.cjs';
@@ -17,7 +16,6 @@ import { stateActionMethods } from './pm_state_actions.js';
 
 const findRefExpr = findRefUtil.findRefExpr;
 const findDescExpr = findRefUtil.findDescExpr;
-const deepActiveExpr = deepActiveUtil.deepActiveExpr;
 const keyDispatchPlan = keyDispatchUtil.keyDispatchPlan;
 const { hitTestResultExpr, hitPointResultExpr, hitInfoExpr, deepHitExpr } = hitPointUtil;
 
