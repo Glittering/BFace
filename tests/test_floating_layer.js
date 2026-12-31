@@ -97,21 +97,27 @@ describe('FL 脱流浮层 —— 菜单项独立成节点', () => {
     expect(merged, '不应该再有把整张菜单合并成一个节点的 label').toEqual([]);
   });
 
-  it('FL-4（阴性）: 普通卡片里的小链接仍然不吞掉外层卡片', () => {
-    // CSDN 场景：可点卡片里放一个小链接，两者是不同目标，两条通路都要留，
-    // 但**不能**变成"卡片里每个 div 都收一遍"。
+  it('FL-4: 可点卡片里的文字块与链接各自成节点，卡片不聚合子树文字', () => {
+    // PLAN-v2 B-03：pointer 卡片不再吞掉后代文字；标题文字块与小链接各归各，
+    // 点标题块由事件冒泡落到卡片监听器。
     document.body.innerHTML = `
       <div id="card" style="cursor:pointer" data-rect="0,0,600,300">
         <span id="title" style="cursor:pointer" data-rect="10,10,200,20">标题</span>
         <a id="link" href="#" style="cursor:pointer" data-rect="10,200,80,20">详情</a>
       </div>`;
     const tree = extractTree();
-    const titleNodes = clickable(tree).filter((n) => String(n.label).trim() === '标题');
-    expect(titleNodes.length, '静态容器里的文字不应因为 cursor 继承而单独成节点').toBe(0);
+    const titleNodes = flatten(tree).filter((n) => String(n.label || '').trim() === '标题');
+    expect(titleNodes.length, '标题文字区也必须有内容块节点').toBeGreaterThan(0);
+    expect(titleNodes.every((n) => n.role === 'text' && (n.actions || []).includes('get_value'))).toBe(true);
+    const linkNodes = flatten(tree).filter((n) => n.role === 'link' && String(n.label || '').trim() === '详情');
+    expect(linkNodes.length).toBe(1);
+    const merged = flatten(tree).filter((n) => String(n.label || '').includes('标题') && String(n.label || '').includes('详情'));
+    expect(merged.length, '卡片不得聚合后代文字成一个节点').toBe(0);
   });
 
-  it('FL-5（阴性）: 整页绝对定位但不溢出父块，不按浮层处理', () => {
+  it('FL-5: 整页绝对定位不按浮层处理——文字只作为一个内容块出现，包装不聚合', () => {
     // 全绝对定位布局的 SPA：一旦把"脱流"当成"浮层"，节点数会失控。
+    // 新内容模型下内层文字块进树（ref 可点），但外层 pointer 包装不产生聚合节点。
     document.body.innerHTML = `
       <div id="shell" style="position:relative" data-rect="0,0,1200,800">
         <div id="panel" style="position:absolute;cursor:pointer" data-rect="0,0,1200,800">
@@ -121,13 +127,12 @@ describe('FL 脱流浮层 —— 菜单项独立成节点', () => {
         </div>
       </div>`;
     const tree = extractTree();
-    // 边界仍然落在 panel（最外层手型块），只有它带这个名字；
-    // box / txt 作为被继承的装饰**不得**单独成节点。
-    const sameRectAsTxt = clickable(tree).filter((n) => n.bounds
-      && n.bounds.width === 200 && n.bounds.height === 20);
-    expect(sameRectAsTxt.length, '内层文字块不应单独成节点').toBe(0);
-    const carries = clickable(tree).filter((n) => String(n.label).trim() === '整页布局里的文字');
-    expect(carries.length, '名字只应挂在这一个边界节点上').toBe(1);
+    const carries = flatten(tree).filter((n) => String(n.label || '').trim() === '整页布局里的文字');
+    expect(carries.length, '这段文字只能属于一个内容块').toBe(1);
+    expect(carries[0]).toMatchObject({ id: 'txt', role: 'text', value: '整页布局里的文字' });
+    expect(carries[0].bounds).toMatchObject({ width: 200, height: 20 });
+    expect(flatten(tree).some((n) => n.id === 'panel' && String(n.label || '').includes('整页布局里的文字'))).toBe(false);
+    expect(flatten(tree).some((n) => n.id === 'box' && String(n.label || '').includes('整页布局里的文字'))).toBe(false);
   });
 
   it('FL-6: position:fixed 的元素直接算浮层（即使没有溢出父块）', () => {

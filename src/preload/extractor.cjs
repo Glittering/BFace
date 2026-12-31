@@ -451,12 +451,27 @@ function extractTree() {
     return false;
   }
 
+  // 指针行为信号的唯一来源：isHumanClickable 与 inferContainerActions 共用，
+  // 不再各自读一套 cursor / 几何（PLAN-v2 R2-3）。
+  function pointerSignals(el) {
+    var cursor = "";
+    try { cursor = String(winOf(el).getComputedStyle(el).cursor || "").toLowerCase(); } catch (e) {}
+    var dragSignal = (el.getAttribute && el.getAttribute("draggable") === "true") ||
+      /^(grab|grabbing|move|col-resize|row-resize|ew-resize|ns-resize|nesw-resize|nwse-resize|crosshair)$/.test(cursor);
+    var clickSignal = dragSignal || cursor === "pointer" ||
+      (typeof el.onclick === "function") ||
+      !!(el.hasAttribute && el.hasAttribute("data-ai-clickable"));
+    var rect = null;
+    if (clickSignal) { try { rect = el.getBoundingClientRect(); } catch (e) { rect = null; } }
+    var positiveBox = !!(rect && rect.width > 0 && rect.height > 0);
+    var handBox = !!(rect && rect.width >= CLICK_MIN_BOX && rect.height >= CLICK_MIN_BOX);
+    return { cursor: cursor, dragSignal: dragSignal, clickSignal: clickSignal, positiveBox: positiveBox, handBox: handBox };
+  }
+
   function isHumanClickable(el) {
     // 顺序按代价排：几何 → 自身 cursor → 父 cursor → 命名 → 判重
-    var r;
-    try { r = el.getBoundingClientRect(); } catch (e) { return false; }
-    if (!r || r.width < CLICK_MIN_BOX || r.height < CLICK_MIN_BOX) return false;
-    if (ownCursor(el) !== "pointer") return false;
+    var sig = pointerSignals(el);
+    if (!sig.handBox || sig.cursor !== "pointer") return false;
     // 浮层内：只收最内层，且不参与"父元素 pointer 就抑制"的合并（理由见上面
     // FLOAT 那段注释）。
     if (floatingLayerOf(el)) {
@@ -518,15 +533,20 @@ function extractTree() {
   // 露出来（SE-LEAF-001 钉住的契约）。
   var TEXT_OWNING_TAGS = ["a", "button", "label", "p", "li", "option", "summary", "td", "th",
     "h1", "h2", "h3", "h4", "h5", "h6"];
+  // 只有原子控件 role 的文字属于控件自身；容器 role（dialog/group/region/list/table…）
+  // 的文字归后代内容块，绝不整块并进容器 label（PLAN-v2 R2-1）。
+  var TEXT_OWNER_ROLES = {
+    button: 1, link: 1, option: 1, menuitem: 1, menuitemcheckbox: 1, menuitemradio: 1, tab: 1,
+    checkbox: 1, radio: 1, switch: 1, textbox: 1, searchbox: 1, combobox: 1, slider: 1, spinbutton: 1, treeitem: 1
+  };
 
   function ownsDescendantText(el) {
     if (!isSemantic(el)) return false;
     if (isTextSurface(el)) return true;
     if (TEXT_OWNING_TAGS.indexOf(el.tagName.toLowerCase()) >= 0) return true;
-    if (el.hasAttribute("role")) return true;
-    if (typeof el.onclick === "function") return true;
+    var role = (el.getAttribute && el.getAttribute("role") || "").toLowerCase();
+    if (role && TEXT_OWNER_ROLES[role]) return true;
     if (el.contentEditable === "true" || el.getAttribute("contenteditable") === "true") return true;
-    if (isHumanClickable(el)) return true;
     return false;
   }
 
@@ -552,33 +572,66 @@ function extractTree() {
     return false;
   }
 
-  function isPlainTextLeafCandidate(el) {
+  // ---- 内容块（PLAN-v2 R2-2）-----------------------------------------------
+  // 文字就是内容，不再要求「可点」或「有重复兄弟」才配进树：每个可见文本区域
+  // 恰好归一个 role=text 内容块（label≤60 摘要，value≤200 前缀+get_value 取全文）。
+  var CONTENT_SUMMARY_MAX = 60;
+  var CONTENT_FOLD_MIN_CHARS = 120;
+  var FOLD_CONTAINER_TAGS = {
+    div: 1, section: 1, article: 1, main: 1, aside: 1, table: 1, thead: 1, tbody: 1, tfoot: 1,
+    tr: 1, ul: 1, ol: 1, dl: 1, blockquote: 1, pre: 1
+  };
+  var CONTENT_SUBTREE_TAGS = {
+    div: 1, span: 1, p: 1, br: 1, wbr: 1, b: 1, strong: 1, i: 1, em: 1, u: 1, s: 1, small: 1,
+    sub: 1, sup: 1, code: 1, pre: 1, mark: 1, kbd: 1, abbr: 1, time: 1, cite: 1, q: 1, del: 1, ins: 1,
+    section: 1, article: 1, main: 1, aside: 1, table: 1, thead: 1, tbody: 1, tfoot: 1, tr: 1,
+    td: 1, th: 1, ul: 1, ol: 1, li: 1, dl: 1, dt: 1, dd: 1, blockquote: 1,
+    h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1
+  };
+  var SEMANTIC_ATTRS = ["role", "aria-label", "aria-labelledby", "onclick", "tabindex"];
+  var MESSAGE_CLASS_RE = /(^|[\s_-])(error|toast|alert)(?=$|[\s_-])/i;
+
+  function contentSummary(raw) {
+    var s = String(raw || "").replace(/\s+/g, " ").trim();
+    if (s.length > CONTENT_SUMMARY_MAX) s = s.slice(0, CONTENT_SUMMARY_MAX - 1) + "\u2026";
+    return s;
+  }
+
+  function hasExplicitSemantics(el, attrs) {
+    for (var i = 0; i < attrs.length; i++) if (el.hasAttribute(attrs[i])) return true;
+    return typeof el.onclick === "function"
+      || el.contentEditable === "true" || el.getAttribute("contenteditable") === "true"
+      || el.getAttribute("draggable") === "true" || el.hasAttribute("data-ai-clickable");
+  }
+
+  // 文本叶子：无子元素的 div/span，可见有字，无自身语义/行为信号，不在文字所有者内。
+  function isContentBlockLeaf(el) {
     if (!isHtmlElement(el)) return false;
     var tag = el.tagName.toLowerCase();
     if (tag !== "div" && tag !== "span") return false;
-    if (isHidden(el) || hasExcludedMessageClass(el)
-        || childrenOf(el).length > 0 || !renderedText(el).trim()) return false;
-    // Explicit semantics and behavior signals always win over read-only text.
-    if (el.hasAttribute("role") || typeof el.onclick === "function"
-        || el.contentEditable === "true" || el.getAttribute("contenteditable") === "true"
-        || el.getAttribute("draggable") === "true" || el.hasAttribute("data-ai-clickable")
-        || (el.hasAttribute("tabindex") && Number(el.getAttribute("tabindex")) >= 0)
-        || isHumanClickable(el)) return false;
-    return true;
+    if (isHidden(el) || isScreenReaderOnly(el) || hasExcludedMessageClass(el) || childrenOf(el).length > 0) return false;
+    if (hasSemanticAncestor(el) || hasExplicitSemantics(el, SEMANTIC_ATTRS)) return false;
+    return !!renderedText(el).trim();
   }
 
-  function isTextOnlyLeaf(el) {
-    if (!isPlainTextLeafCandidate(el) || hasSemanticAncestor(el)) return false;
-    // One isolated decorative/ordinary span is not enough evidence to add a
-    // semantic node (preserves the old denoising contract). Repeated sibling
-    // text leaves are a common grid/list cell shape and provide useful structure.
-    var siblings = el.parentElement ? childrenOf(el.parentElement) : [];
-    var textLeaves = 0;
-    for (var i = 0; i < siblings.length; i++) {
-      if (isPlainTextLeafCandidate(siblings[i])) textLeaves++;
-      if (textLeaves >= 2) return true;
+  // 大块纯文本子树：>120 字的纯文字/排版/表格标签子树且无任何交互/语义后代 → 折叠成一个内容块。
+  function isFoldContent(el) {
+    if (!isHtmlElement(el) || el === document.body || el === document.documentElement) return false;
+    var tag = el.tagName.toLowerCase();
+    if (!FOLD_CONTAINER_TAGS[tag]) return false;
+    if (isHidden(el) || isScreenReaderOnly(el) || hasExcludedMessageClass(el) || hasSemanticAncestor(el)) return false;
+    if (hasExplicitSemantics(el, SEMANTIC_ATTRS.concat("aria-label", "aria-labelledby"))) return false;
+    if (renderedText(el).trim().length <= CONTENT_FOLD_MIN_CHARS) return false;
+    var all;
+    try { all = el.querySelectorAll("*"); } catch (e) { return false; }
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      if (!CONTENT_SUBTREE_TAGS[String(c.tagName || "").toLowerCase()]) return false;
+      if (hasExplicitSemantics(c, SEMANTIC_ATTRS)) return false;
+      var cls = typeof c.className === "string" ? c.className : "";
+      if (MESSAGE_CLASS_RE.test(cls)) return false;
     }
-    return false;
+    return true;
   }
 
   // 一次抽取内 DOM 结构不变，谓词结果只算一遍：hasSemanticAncestor 会让同一个
@@ -609,13 +662,10 @@ function extractTree() {
     // 可聚焦文本表面（字符网格终端）：整块是一个文本单元，必须排在
     // isPureLayout 之前 —— 裸 div 在 isPureLayout 眼里永远是"纯布局"。
     if (isTextSurface(el)) return true;
-    // 必须排在 isPureLayout **之前**：isPureLayout 对裸 div/span 一律返回 true，
-    // 放在它后面就永远轮不到。而真正被它误杀的恰好就是这类元素（CSDN 导航项、
-    // 百度"设置/下载/辅助"）。role/onclick/contenteditable/aria 这些显式特征
-    // 在上面已经各自 return true 了，所以把"手型边界"插在这里不会削弱原有判定，
-    // 只是补上 framework 站上唯一还剩的那条通路。
-    if (isHumanClickable(el)) return true;
-    if (isTextOnlyLeaf(el)) return true;
+    // 手型边界不再决定「节点是否存在」：有文字的元素由内容块承载（见 process）。
+    // 唯一保留的对象是没有任何文字可归的纯图标手型控件 —— 它若消失，页面上
+    // 就再也找不到这个入口（图标按钮/滑块把手没有文字块可替代）。
+    if (isHumanClickable(el) && !renderedText(el).trim()) return true;
     if (isPureLayout(el)) return false;
     if (tag === "div" || tag === "span") return false;
     // Non-interactive/non-visible tags — never semantic
@@ -690,7 +740,6 @@ function extractTree() {
 
   function inferRole(el) {
     if (isTextSurface(el)) return "text";
-    if (isTextOnlyLeaf(el)) return "text";
     var tag = el.tagName.toLowerCase();
     if (tag === "button") return "button";
     if (tag === "input") {
@@ -782,26 +831,12 @@ function extractTree() {
   function inferContainerActions(el) {
     var acts = [];
     try {
-      var cursor = "";
-      try { cursor = (window.getComputedStyle(el).cursor || "").toLowerCase(); } catch (e) {}
-      var dragSignal =
-        (el.getAttribute && el.getAttribute("draggable") === "true") ||
-        /^(grab|grabbing|move|col-resize|row-resize|ew-resize|ns-resize|nesw-resize|nwse-resize|crosshair)$/.test(cursor);
-      var clickSignal = dragSignal || cursor === "pointer" ||
-        (typeof el.onclick === "function") ||
-        (el.hasAttribute && el.hasAttribute("data-ai-clickable"));
-      // Mouse actions need a real hit area. Some sites keep a zero-size <img
-      // draggable=true as an implementation detail while drawing the actual handle
-      // elsewhere; advertising click/drag on that image sends the agent to nowhere.
-      // Avoid a layout read for ordinary, non-interactive containers.
-      var hasHitArea = false;
-      if (clickSignal) {
-        var rect = null;
-        try { rect = el.getBoundingClientRect(); } catch (e) {}
-        hasHitArea = !!(rect && rect.width > 0 && rect.height > 0);
-      }
-      var draggable = hasHitArea && dragSignal;
-      var clickable = hasHitArea && clickSignal;
+      var sig = pointerSignals(el);
+      // 内容块也是可点 ref：点文字块 = 点那块区域，事件冒泡到真正监听者。
+      // click 只是行为提示，与「节点是否存在」无关（PLAN-v2 R2-3）；
+      // 几何门槛与 isHumanClickable 共用同一 handBox（<CLICK_MIN_BOX 不虚报）。
+      var draggable = sig.handBox && sig.dragSignal;
+      var clickable = sig.handBox && sig.clickSignal;
       var ti = el.getAttribute ? el.getAttribute("tabindex") : null;
       var focusable = ti !== null && ti !== undefined && Number(ti) >= 0;
       if (clickable) acts.push("click");
@@ -840,7 +875,7 @@ function extractTree() {
     return textSurface.surfaceTailPreview(raw, 60);
   }
 
-  function extractLabel(el, meta) {
+  function extractLabel(el, meta, ownOnly) {
     var setKind = function (kind, value) {
       if (meta) meta.kind = kind;
       return value;
@@ -891,7 +926,7 @@ function extractTree() {
         }
       }
     } catch (e) {}
-    var text = renderedText(el).trim();
+    var text = (ownOnly ? ownTextOf(el) : renderedText(el)).trim();
     // 截断必须**留痕**。原来这里是裸 `text.slice(0, 60)`：一段 500 字的正文在树里
     // 变成 60 字，而且看不出被砍过 —— agent 会把它当成"这一段就这么点字"。
     // 实测 /long.html：60 段全在树里，覆盖率只有 70%，原因就是每段被裁到 60；
@@ -1132,7 +1167,18 @@ function extractTree() {
         src: (el.src || '').trim() || el.getAttribute("src") || null
       };
     }
-    if (!isSemantic(el)) {
+    var foldBlock = isFoldContent(el);
+    var leafBlock = !foldBlock && isContentBlockLeaf(el);
+    var semanticObj = foldBlock || leafBlock ? true : isSemantic(el);
+    // 混合内容：非语义容器自身直接文字 + 子元素（如可点卡片里的「文字 + 链接」）。
+    // 直接文字必须有自己的归属节点；子元素照常产出为 children，绝不并进这条 label。
+    var mixedBlock = !foldBlock && !leafBlock && !isSemantic(el)
+      && childrenOf(el).length > 0 && !!ownTextOf(el);
+    var contentBlock = foldBlock || leafBlock || mixedBlock;
+    var contentRaw = contentBlock
+      ? (mixedBlock ? ownTextOf(el) : renderedText(el).trim())
+      : "";
+    if (!contentBlock && !semanticObj) {
       var elChildren = childrenOf(el);
       if (elChildren && elChildren.length > 0) {
         var results = [];
@@ -1157,16 +1203,24 @@ function extractTree() {
       else el.removeAttribute(textSurface.TEXT_SURFACE_ATTR);
     } catch (e) {}
     var labelMeta = {};
-    var label = extractLabel(el, labelMeta);
-    var role = inferRole(el);
-    // 多行文本表面（终端/日志缓冲区）的树预览取末尾非空行：缓冲区是固定高度、
-    // 新输出永远在底部，前缀预览只会显示最早的行、看起来像"树没更新"（DSM 实测）。
-    // value 仍是原值前缀（value_contract 不变），全文/中段走 get_value。
-    if (role === "text" && labelMeta.kind === "text") {
-      var tailPreview = surfaceTailPreview(renderedText(el));
-      if (tailPreview) label = tailPreview;
+    var label, role, actions;
+    if (contentBlock) {
+      label = contentSummary(contentRaw);
+      labelMeta.kind = "text";
+      role = "text";
+      actions = extractActions(el, role);
+    } else {
+      label = extractLabel(el, labelMeta);
+      role = inferRole(el);
+      // 多行文本表面（终端/日志缓冲区）的树预览取末尾非空行：缓冲区是固定高度、
+      // 新输出永远在底部，前缀预览只会显示最早的行、看起来像"树没更新"（DSM 实测）。
+      // value 仍是原值前缀（value_contract 不变），全文/中段走 get_value。
+      if (role === "text" && labelMeta.kind === "text") {
+        var tailPreview = surfaceTailPreview(renderedText(el));
+        if (tailPreview) label = tailPreview;
+      }
+      actions = extractActions(el, role);
     }
-    var actions = extractActions(el, role);
     var bounds = extractBounds(el);
     var attributes = extractAttributes(el);
     var aiId = assignRef(el);
@@ -1229,7 +1283,7 @@ function extractTree() {
     // 只选中会话，真链接（<a>创作打卡挑战赛第五十四期</a>）在会话面板里。
     // 判据用 DOM 事实而不是猜：自身没有直接文字（own text 为空）却有子元素、
     // label 还够长 —— 那这段 label 只可能是从下面拼上来的。
-    if (isAggregatedLabel(el, role, label, labelMeta)) node.agg = 1;
+    if (!contentBlock && isAggregatedLabel(el, role, label, labelMeta)) node.agg = 1;
     // Attach current value for input/textarea/contenteditable.
     // 截断走共享契约（src/shared/value_contract.cjs）：按 Unicode code point
     // 计数，截断时带 value_truncated / value_full_length / value_fetch_ref，
@@ -1250,14 +1304,16 @@ function extractTree() {
       // 与 get_value 共用 text_surface.normalizeTextSurface；空白缓冲区不挂 value。
       var surfaceValue = textSurface.normalizeTextSurface(renderedText(el));
       if (surfaceValue) attachNodeValue(node, surfaceValue, aiId);
+    } else if (contentBlock) {
+      attachNodeValue(node, contentRaw, aiId);
     }
     if (Object.keys(attributes).length) node.attributes = attributes;
     if (editorType) node.editor_type = editorType;
     if (editorBlocks) node.editor_blocks = editorBlocks;
 
-    // 文本表面的子树按定义只有文字和排版壳（isTextSurface 已逐后代核过），
-    // 它整块就是一个语义单元，不再下钻产出字符碎片。
-    if (isTextSurface(el)) return node;
+    // 文本表面与折叠/叶子内容块按定义整块是一个语义单元，不再下钻；
+    // mixedBlock 仍需产出其子元素（子元素文字与自身直接文字分属不同节点）。
+    if (isTextSurface(el) || (contentBlock && !mixedBlock)) return node;
 
     // Children — 普通子元素 + 影子根（Web Component），见 childrenOf 的注释
     elChildren = childrenOf(el);
@@ -1275,7 +1331,19 @@ function extractTree() {
       }
     }
 
-    if (childNodes.length) node.children = childNodes;
+    if (childNodes.length) {
+      node.children = childNodes;
+      // 容器只要产出了子节点，label 就只能来自可访问名或自身直接文字：
+      // 原先按 renderedText 拼进来的子树文字归子节点所有，绝不重复聚合。
+      if (!contentBlock && labelMeta.kind === "text") {
+        var ownMeta = {};
+        var ownLabel = extractLabel(el, ownMeta, true);
+        node.label = ownLabel || "";
+        delete node.label_kind;
+        delete node.agg;
+        if (ownLabel && ownMeta.kind && ownMeta.kind !== "text") node.label_kind = ownMeta.kind;
+      }
+    }
 
     return node;
   }

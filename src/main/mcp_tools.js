@@ -44,7 +44,7 @@ export const MCP_TOOLS = [
   {
     name: 'browse_act',
     title: 'Act on element',
-    description: 'Act via a tree ref (never visible text). based_on rejects stale refs. Receipt has event_cursor and notices.',
+    description: 'Use to act on an element via tree ref from browse_get_tree (never visible text; based_on rejects stale refs).',
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',

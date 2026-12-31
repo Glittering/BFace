@@ -69,22 +69,30 @@ describe('CB 手型边界 —— 人看着能点的裸 div/span', () => {
     expect(String(n.label).trim()).toBe('博客');
   });
 
-  it('CB-2: 阴性对照 —— 同样的 div 但没有 pointer → 不进树', () => {
+  it('CB-2: 没有 pointer 的普通文本块也进树（内容块身份），但不虚报 click', () => {
+    // PLAN-v2 B-02/R2：节点是否存在不再取决于「能不能证明可点」；文字归内容块。
     document.body.innerHTML =
       '<div id="plain" style="cursor:auto" data-w="232" data-h="36">博客</div>';
-    expect(nodeById(extractTree(), 'plain')).toBeNull();
+    const n = nodeById(extractTree(), 'plain');
+    expect(n, '可见文本必须有内容块节点').toBeTruthy();
+    expect(n).toMatchObject({ role: 'text', label: '博客', value: '博客', actions: ['get_value'] });
   });
 
-  it('CB-3: 只收手型边界 —— 继承到 pointer 的后代不单独进树', () => {
-    // 真实计算值：父子都是 pointer（cursor 可继承）。逐个收会让 CSDN 首页从
-    // 254 个可点目标涨到 840 个节点，而它们点起来效果完全相同。
+  it('CB-3: 可点卡片不吞后代文字：文字区自己成为内容块，点击靠冒泡生效', () => {
+    // PLAN-v2 B-03/R2：pointer 包装不再独占文字。后代文本块携带 click 提示
+    // （点文字块=点那块区域，事件冒泡到卡片监听器），包装层不聚合名字。
     document.body.innerHTML =
       '<div id="card" style="cursor:pointer" data-w="200" data-h="60">' +
       '  <span id="cardText" style="cursor:pointer" data-w="200" data-h="60">下载</span>' +
       '</div>';
     const tree = extractTree();
-    expect(nodeById(tree, 'card'), '边界本身要进树').toBeTruthy();
-    expect(nodeById(tree, 'cardText'), '边界内的后代不得重复进树').toBeNull();
+    expect(nodeById(tree, 'card'), '没有自身直接文字/语义的 pointer 壳不产生聚合节点').toBeNull();
+    const text = nodeById(tree, 'cardText');
+    expect(text).toBeTruthy();
+    expect(text).toMatchObject({ role: 'text', label: '下载', value: '下载' });
+    expect(text.actions).toContain('click');
+    expect(text.actions).toContain('get_value');
+    expect(labelNodes(tree, '下载').length, '同一个目标不得出现两个同名节点').toBe(1);
   });
 
   it('CB-4: 外壳不重复收 —— div>(a 盖满) 只留 a，不留 div', () => {
@@ -122,10 +130,14 @@ describe('CB 手型边界 —— 人看着能点的裸 div/span', () => {
     expect(nodeById(extractTree(), 'iconBtn'), '纯图标按钮也是真入口').toBeTruthy();
   });
 
-  it('CB-8: 尺寸小到人手点不到（3×3）→ 不进树', () => {
+  it('CB-8: 尺寸小到人手点不到（3×3）→ 文字仍是内容块，但不虚报 click', () => {
     document.body.innerHTML =
       '<div id="dot" style="cursor:pointer" data-w="3" data-h="3">设置</div>';
-    expect(nodeById(extractTree(), 'dot')).toBeNull();
+    const n = nodeById(extractTree(), 'dot');
+    expect(n, '可见文字属于内容块，不能因尺寸小就消失').toBeTruthy();
+    expect(n.role).toBe('text');
+    expect(n.actions || []).not.toContain('click');
+    expect(n.actions || []).toContain('get_value');
   });
 
   it('CB-9: aria-label 可当作名字（不依赖文本）', () => {

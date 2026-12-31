@@ -92,8 +92,28 @@ export function sumLabelChars(tree) {
     // innerText 里没有它们，算进分子会让覆盖率虚高（一个带 placeholder 的
     // 搜索框就能把 0% 抬到 20%）。
     const role = typeof n.role === 'string' ? n.role.toLowerCase() : '';
-    const own = (n.editor_type || isNonRenderedLabel(n) || META_ROLES.has(role)) ? 0 : countChars(n.label);
-    if (kidsChars > 0) return kidsChars;   // 后代有字：以它们为准，容器不再加一遍
+    // PLAN-v2 D-1：内容块（role=text + value + get_value）的正文在 value 里，
+    // label 只是 ≤60 摘要；按 value 计已读（截断取 value_full_length），
+    // 否则长文进内容块后覆盖率会从 70% 掉到 1%。非内容块口径不变。
+    const isContentBlock = role === 'text' && typeof n.value === 'string'
+      && Array.isArray(n.actions) && n.actions.includes('get_value');
+    let own = 0;
+    if (isContentBlock) {
+      own = (n.value_truncated && Number.isFinite(n.value_full_length))
+        ? n.value_full_length
+        : countChars(n.value);
+    } else {
+      own = (n.editor_type || isNonRenderedLabel(n) || META_ROLES.has(role)) ? 0 : countChars(n.label);
+    }
+    if (kidsChars > 0) {
+      // 内容块（mixedBlock）的 value 是自身直接文字，与子节点各归各，两笔都算；
+      // 其余容器仍是后代优先（防旧树容器 label 复述子树文字导致溢出，DC-12）。
+      if (isContentBlock) {
+        if (own) labels += 1;
+        return kidsChars + own;
+      }
+      return kidsChars;
+    }
     if (own) labels += 1;                  // 这个节点是这段文字的唯一来源
     return own;
   }
