@@ -9208,3 +9208,17 @@ describe('S6 截图默认字节预算 — PageManager 入口（AB-WS）', () => 
     expect(encSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('opened_tab 显式等待不被页面 loading 抢跑（UGOS 在线文档回归）', () => {
+  it('PM-OPEN-WAIT: view 正在 loading 且显式 opened_tab_wait_ms 时，仍要等新标签记录并回报', async () => {
+    const tid = pm.newTab('https://ugos.example/desktop');
+    const view = pm._getView(tid);
+    view.webContents.loading = true;
+    const startedAt = Date.now();
+    setTimeout(() => {
+      pm._openedTabs.set(tid, { id: 999, url: 'https://ugos.example/openfile', at: Date.now() });
+    }, 40);
+    const got = await pm._awaitOpenedTab(tid, true, startedAt, { opened_tab_wait_ms: 250 }, 'e:span-1');
+    expect(got && got.id).toBe(999);
+  });
+});
