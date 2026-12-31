@@ -37,7 +37,7 @@
 - **浏览器身份残余差异**：内核已是 Electron 45 / Chromium 156；仍存在 `window.chrome.loadTimes` / `.csi` 为空，以及读树时向真实 DOM 写入 `data-ai-id` 属性（站点脚本可见）。
 - **GitHub 历史对象清理待 Support 处理**：旧分支/tag 已重写，公开分支/tag 无 `.planning/`；但旧未引用对象缓存与 PR #9 的 pull ref 仍待 GitHub Support 工单 `#5230017` 清理（当前不可视为已彻底清除；不要公开传播旧 SHA/URL）。
 - **平台验证范围**：CI 在 Ubuntu runner 跑自动化检查；Windows/macOS 真机仍依赖发布前人工/本机验收，不随每次提交自动复测。
-- **macOS 签名状态**：构建产物为完整 ad-hoc 签名（修复资源树签名不一致导致的“已损坏”误报），但没有 Developer ID 证书与公证；首次打开仍可能遇到 Gatekeeper“无法验证开发者”，需右键打开或到系统设置放行。
+- **macOS 签名状态**：构建产物为完整 ad-hoc 签名（修复资源树签名不一致导致的“已损坏”误报），但没有 Developer ID 证书与公证；从浏览器下载的 dmg 首次打开会被 Gatekeeper 拦截并提示“无法验证是否包含可能危害 Mac 的恶意软件”（`spctl` rejected、无装订票据）。放行方式是 系统设置 → 隐私与安全性 → 仍要打开（新版 macOS 已无右键打开绕过），用户步骤见 [docs/MACOS-FIRST-LAUNCH.md](MACOS-FIRST-LAUNCH.md)。
 - **历史计划的未完成验证**：页面合成边界的 P1-E1 自动化主题像素回归已于 2026-12-30 补入 `e2e/compositing_ws.cjs`（Quartz 78 断言 0 失败，覆盖 light→dark→light 下 Chrome gap/页面圆角/Page Backdrop 像素与文档身份不变）；仍待真实已登录 Doubao/DeepSeek 站点的主题/长时 soak 验收（BACKLOG `p2-1`）；其余历史评估遗留见 `p3-*`。
 
 ## 未完成项

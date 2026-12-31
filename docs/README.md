@@ -28,6 +28,7 @@
 | [docs/CANVAS_AGENT_PIPELINE.md](CANVAS_AGENT_PIPELINE.md) | Canvas Agent Pipeline | 参考 | 2026-12-30 |
 | [docs/COMPARE_TENCENT_BROWSERSKILL.md](COMPARE_TENCENT_BROWSERSKILL.md) | 与腾讯浏览器 Agent 的方案对照 | 参考 | 2026-12-30 |
 | [docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md](DEPENDENCY_AND_DISTRIBUTION_AUDIT.md) | 依赖与分发方案评估（2026-10-18） | 历史归档 | 2026-12-30 |
+| [docs/MACOS-FIRST-LAUNCH.md](MACOS-FIRST-LAUNCH.md) | macOS 首次打开说明（Gatekeeper 拦截与「仍要打开」放行步骤） | 参考 | 2026-12-31 |
 | [docs/MIGRATION_V2.md](MIGRATION_V2.md) | 从 1.x 升级到 2.0 | 参考 | 2026-12-30 |
 | [docs/MIGRATION_V3.md](MIGRATION_V3.md) | 从 2.x 升级到 3.0 | 参考 | 2026-12-30 |
 | [docs/PLAN_APP_MODEL.md](PLAN_APP_MODEL.md) | Figma / Miro / Notion 这类站点：从「读不到」到「读到并能验证」 | 历史归档 | 2026-12-30 |
