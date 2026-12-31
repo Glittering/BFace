@@ -758,11 +758,11 @@ guard.track(child);
   check("A-16 字数提示（放在 <p> 内）语义树可读",
     !!(cntPNode && String(cntPNode.label).indexOf("/256") >= 0), JSON.stringify(cntPNode && cntPNode.label));
   const cntSpanNode = await nodeOf(edTab, "cntSpan");
-  check("A-17 字数提示（放在裸 <span> 内）语义树读不到 —— 边界事实",
-    cntSpanNode === null, cntSpanNode ? "unexpectedly present: " + JSON.stringify(cntSpanNode.label) : "absent (边界证据)");
-  // 修复后新增：语义树仍然读不到裸 span（isPureLayout 的取舍没变），但同一段文案现在
-  // 进了 context.hints —— agent 不必再自己 evaluate。这是本项目对 P1 的修法：不改树
-  // 的剪枝策略（那是在压 token 体积），改的是"读不到的代价"。
+  check("A-17 字数提示（放在裸 <span> 内）作为内容块进入语义树",
+    !!(cntSpanNode && cntSpanNode.role === "text" && String(cntSpanNode.label).indexOf("/256") >= 0),
+    JSON.stringify(cntSpanNode && { role: cntSpanNode.role, label: cntSpanNode.label }));
+  // P3 内容模型后可见文本叶子都作为 role=text 内容块进入语义树，裸 span 不再需要靠
+  // context.hints 才能被读到；hints 仍保留同一条文案作为便捷辅助（A-17b），两条路都可读。
   const edCtx = await ctxOf(edTab);
   const edHints = ((edCtx && edCtx.hints) || []);
   const cntSpanHint = edHints.filter((h) => /^\d+\/256$/.test(String(h).trim()));
@@ -776,11 +776,9 @@ guard.track(child);
   const cntSpanEval = await domText(edTab, "cntSpan");
   check("A-18 字数提示（裸 span）走 ui.evaluate 兜底可读",
     String(cntSpanEval).indexOf("/256") >= 0, JSON.stringify(cntSpanEval));
-  note("辅助文案（字数/提示/说明）有三条路，按代价从低到高：①落在 <p>/<li>/<label>/<small> "
-    + "等语义标签里 → 语义树直接可读（A-16）；②裸 <span>/<div> 但形状是 N/M，或紧贴表单控件 → "
-    + "context.hints 可读（A-17b，语义树仍然没有它，见 A-17）；③前两条都不中 → ui.evaluate 兜底（A-18）。"
-    + "仍然读不到的残余：既不在表单控件旁边、形状也不是 N/M 的裸 span/div 文案（比如文章正文里"
-    + "夹的说明句）——那是 isPureLayout 压 token 的代价，本次不碰，已由单测钉住边界。");
+  note("辅助文案（字数/提示/说明）有三条路，按代价从低到高：①可见文本叶子（含 <p>/<li>/<label>/<small> "
+    + "与裸 <span>/<div>）→ P3 后作为 role=text 内容块进入语义树（A-16/A-17）；②裸 <span>/<div> 但形状是 N/M，"
+    + "或紧贴表单控件 → context.hints 仍同时可读（A-17b/C-12b）；③前两条都不中 → ui.evaluate 兜底（A-18）。");
 
   // =======================================================================
   // B. 嵌套菜单（二级 / 三级）+ ui.peek 实测评估
@@ -1045,8 +1043,9 @@ guard.track(child);
   check("C-11 字数上限提示「N/256」随输入更新（真实 DOM）",
     /^\d+\/256$/.test(String(f4cntEval || "").trim()), JSON.stringify(f4cntEval));
   const f4cntNode = await nodeOf(fmTab, "f4cnt");
-  check("C-12 字数上限提示（裸 span）语义树读不到 —— 边界事实",
-    f4cntNode === null, f4cntNode ? "unexpectedly present" : "absent");
+  check("C-12 字数上限提示（裸 span）作为内容块进入语义树",
+    !!(f4cntNode && f4cntNode.role === "text" && /^\d+\/256$/.test(String(f4cntNode.label || "").trim())),
+    JSON.stringify(f4cntNode && { role: f4cntNode.role, label: f4cntNode.label }));
   // 新增的第三条路：紧贴表单控件的裸 span 辅助文案 —— 无 class、形状也不是 N/M，
   // 只有"和表单控件同在一个紧凑容器"的扫描收得到它（f5hint 就是专为这条路径加的夹具）。
   const f5HintNode = await nodeOf(fmTab, "f5hint");

@@ -11,9 +11,12 @@
 //   点击容器的回执是 success=true / clicked_via=cdp-click，页面却不动 —— 而且当时
 //   回执里没有一句话解释"你点的是容器"。
 //
-// 修法（两层，都在这个套件里钉住）：
-//   W1 树里给"label 由子孙文字拼出来"的容器打 `agg:1`（读树时就能分辨文字归谁）
-//   W2 点这类容器且页面没变时，回执补 `wrapper.better_target` —— 直接指出该点哪个 ref
+// 修法（随读层契约演进）：
+//   W1 默认 DOM 读层 P3 起不再聚合容器文字：行内文字拆成 role=text 内容块，按文字找
+//      链接不会命中行容器；AX 读层仍保留浏览器原生聚合 name，用 agg:1 标识文字归属
+//      （读树时就能分辨文字归谁）
+//   W2 点这类容器且页面没变时，回执补 `wrapper.better_target` —— 直接指出该点哪个 ref；
+//      候选集只收真正可交互元素，role=text 内容块（即便继承 cursor:pointer）不得入选
 //
 // 自带 fixture、不依赖外网。Run: npm run wrapper
 
@@ -134,29 +137,38 @@ async function main() {
   });
   const dom = pick(domTree);
   const ax = pick(axTree);
-  const rows = dom.rows.length ? dom.rows : ax.rows;
   const links = dom.links.length ? dom.links : ax.links;
 
-  console.log('\n[W1] 容器的 label 是拼接出来的 → 打 agg:1；文字归属的链接不打');
+  console.log('\n[W1] 默认读层文字归内容块、不再聚合出行容器；AX 读层聚合容器仍打 agg:1');
   {
-    check('W1 默认读层里有会话行容器', dom.rows.length > 0, `rows=${dom.rows.length}`);
+    // P3 内容模型：容器 label 不再聚合后代文字。默认 DOM 读层把这一行拆成
+    // 「创作者小助手 / 10-21 / 摘要」三个 role=text 内容块，按文字找链接不会
+    // 先命中聚合行容器；内容块自身带 click（冒泡到行）。AX 读层保留浏览器原生
+    // 聚合 name，继续用 agg:1 标识"文字不归容器"。
+    const domNameBlock = findNodes(domTree.tree, (n) => n.role === 'text' && String(n.label || '') === '创作者小助手')[0];
+    const domSnippetBlock = findNodes(domTree.tree, (n) => n.role === 'text' && /第五十四期/.test(String(n.label || '')))[0];
+    check('W1 默认读层不再生成聚合行容器', dom.rows.length === 0, `rows=${dom.rows.length}`);
+    check('W1 默认读层：行内文字拆成内容块（名字/摘要）', !!(domNameBlock && domSnippetBlock),
+      JSON.stringify({ name: domNameBlock && domNameBlock.label, snippet: domSnippetBlock && String(domSnippetBlock.label).slice(0, 30) }));
+    check('W1 内容块带 click（冒泡生效）且不聚合其他文字',
+      !!(domSnippetBlock && (domSnippetBlock.actions || []).includes('click') && !/创作者小助手/.test(String(domSnippetBlock.label))),
+      JSON.stringify(domSnippetBlock && { id: domSnippetBlock.id, actions: domSnippetBlock.actions, label: String(domSnippetBlock.label).slice(0, 30) }));
     check('W1 AX 读层里也有会话行容器', ax.rows.length > 0, `rows=${ax.rows.length}`);
-    const row = rows[0] || {};
-    check('W1 行容器带 agg:1（默认读层）', (dom.rows[0] || {}).agg === 1, JSON.stringify({ id: (dom.rows[0] || {}).id, agg: (dom.rows[0] || {}).agg, label: String((dom.rows[0] || {}).label || '').slice(0, 40) }));
     check('W1 行容器带 agg:1（AX 读层）', (ax.rows[0] || {}).agg === 1, JSON.stringify({ id: (ax.rows[0] || {}).id, agg: (ax.rows[0] || {}).agg }));
     check('W1 树里有真链接', links.length > 0, `links=${links.length}`);
     const link = links[0] || {};
     check('W1 链接没有 agg（文字是它自己的）', link.agg === undefined, JSON.stringify({ id: link.id, agg: link.agg }));
 
-    // 页面没变 + 点的是容器 → 回执必须指出该点谁
-    console.log('\n[W2] 点容器不生效时，回执给出更好的目标');
+    // 页面没变 + 点的是 AX 聚合容器 → 回执必须指出该点谁，且不能把文字内容块当目标
+    console.log('\n[W2] 点 AX 聚合容器不生效时，回执给出更好的目标（真链接，不是文字内容块）');
+    const row = (ax.rows[0] || {});
     const r = unwrap(await b.call('ui.act', { tab, action: 'click', target: row.id }));
     check('W2 动作本身不报错（点了就是点了）', !!r && r.success === true, JSON.stringify(r && r.error));
     const w = r && r.wrapper;
     check('W2 回执带 wrapper', !!w && w.is_wrapper === true, JSON.stringify(w));
     check('W2 回执指出 this is a container', /container/.test(String(r && r.effect_hint || '')), String(r && r.effect_hint || '').slice(0, 120));
     const bt = w && w.better_target;
-    check('W2 better_target 是那个链接', !!bt && bt.id === link.id, JSON.stringify(bt));
+    check('W2 better_target 是那个链接', !!bt && bt.id === link.id && bt.tag === 'A', JSON.stringify(bt));
     check('W2 better_target 说明它可点', !!bt && bt.clickable === true, JSON.stringify(bt && bt.clickable));
 
     // 照着回执走：点 better_target 应该真的生效（这里以「选中会话 + 链接可点」验证）

@@ -1600,9 +1600,9 @@ function extractPageContext() {
   // 服务端报错统统读不到：agent 提交了表单却看不到哪里错了。这里把同类扫描
   // 扩到整个 document，并落到**顶层** context。
   //
-  // 刻意**不**把这些元素提升为语义树节点：站点用裸 span/div 承载提示文案是常态，
-  // isPureLayout 剪掉它们正是为了压住语义树的 token 体积（真实页面上量极大）。
-  // 只读文本、只进 context —— 主树一个节点都不加（实测节点数与改动前完全一致）。
+  // 本扫描只负责把提示文案收进 context.hints，不在这里重复加节点。P3 内容模型后，
+  // 可见文本叶子（含裸 span/div）由主树抽取作为 role=text 内容块归属；这里保留是
+  // 因为 N/M 计数、紧贴表单控件的说明在 hints 里仍是最省 token 的辅助入口。
   // ERROR_SEL 已在本函数开头声明（字段描述要用它，见 fieldErrorOf）。
   var HINT_SEL = [
     "[class*=tip]", "[class*=hint]", "[class*=notice]", "[class*=help]",

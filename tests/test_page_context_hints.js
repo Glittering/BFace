@@ -1,8 +1,8 @@
 // tests/test_page_context_hints.js — 顶层 context 的 hints / required_hints / fields 形状
 //
 // 本轮三条修复的回归（src/preload/extractor.cjs）：
-//   #1 裸 <span>/<div> 辅助文案进 context.hints。语义树**仍然**没有它 —— isPureLayout
-//      剪掉裸 div/span 是在压 token 体积，那个取舍不动，动的是"读不到的代价"。
+//   #1 裸 <span>/<div> 辅助文案进 context.hints。P3 内容模型后可见文本叶子也会
+//      作为 role=text 内容块进入语义树；这里仍钉住 hints 这条便捷辅助通路。
 //   #2 必填红星扫描从 modal 循环搬到整文档 + 顶层 context.required_hints
 //      （原先"红星能否被读到"取决于容器 class 里有没有 modal/dialog/popup 关键词）。
 //   #3 context.modals[].fields[] 条目带 id，与 forms[].fields[] 同构
