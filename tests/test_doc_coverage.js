@@ -85,6 +85,27 @@ describe('sumLabelChars()', () => {
     expect(sumLabelChars(t).chars).toBe(nw('已完成任务点: 0/4'));
   });
 
+  it('DC-16: 内容块按 value 计入已读（未截断数 value，截断取 value_full_length）', () => {
+    // PLAN-v2 D-1：长正文进了内容块的 value（label 只是 ≤60 摘要），覆盖率分子
+    // 必须认 value，否则新内容模型会把覆盖率从 70% 打到 1%。
+    const shortBlock = { id: 'b1', role: 'text', label: '摘要', value: '完整正文四个字', actions: ['get_value'] };
+    const cutBlock = {
+      id: 'b2', role: 'text', label: '日志摘要…', value: 'L'.repeat(200),
+      value_truncated: true, value_full_length: 500, value_length_unit: 'unicode_code_point',
+      value_fetch_ref: { action: 'get_value', target: 'b2' }, actions: ['get_value'],
+    };
+    const t = tree(shortBlock, cutBlock);
+    expect(sumLabelChars(t).chars).toBe(nw('完整正文四个字') + 500);
+    expect(sumLabelChars(t).labels).toBe(2);
+  });
+
+  it('DC-16b: 非内容块的 text 角色（没有 value/get_value）仍按 label 计，不误吞', () => {
+    const t = tree({ id: 'x', role: 'text', label: '可访问名', label_kind: 'aria', actions: [] });
+    expect(sumLabelChars(t).chars).toBe(0);
+    const t2 = tree({ id: 'y', role: 'text', label: '普通文本', actions: [] });
+    expect(sumLabelChars(t2).chars).toBe(nw('普通文本'));
+  });
+
   it('DC-15: img 的 alt 不算正文（innerText 里没有 alt）', () => {
     const t = tree(
       { id: 'l', role: 'link', label: '', actions: [], children: [{ id: 'i', role: 'image', label: 'Logo', actions: [] }] },
