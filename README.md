@@ -14,18 +14,23 @@ QR codes, 2FA, sliders and payment confirmations stop it; guessing pages from sc
 
 **One sentence to start:** send [this install prompt](#one-line) to the agent you already use — or run `npx -y @glittering0717/bface start` in a terminal.
 
+<p align="center">
+  <em>55 seconds, three prompts, three real dashboards: open a Taobao shop, run a Docker container on a Synology NAS to serve a test site, and create-then-delete an npm token.</em><br>
+  <em>No sandbox, no agent window — just BFace and the sentence you sent.</em>
+</p>
+
+https://github.com/user-attachments/assets/2257e752-edc1-415c-a8ae-35b8ec88c8ac
+
+<p align="center">
+  <sub>Raw file: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · Original human-takeover demo: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
+</p>
+
 | Today's options | Where they get stuck |
 |---|---|
 | Doing it by hand | slow, repetitive, a human tied to the screen |
 | Screenshot + vision models | cannot see page structure, mis-clicks, expensive |
 | Headless AI browsers | cannot take your login session — QR / 2FA kills them |
 | **BFace** | **human and agent share one window: the person does the human steps, the agent does the agent steps; semantics first, no guessing** |
-
-<p align="center">
-  <em>One real window, used in turns: the agent says “your turn”, you click an article in the window, and on its next read the agent sees the result and carries on scrolling.</em><br>
-  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="Human and agent taking turns in the same visible browser" width="820"></a><br>
-  <sub>Reproduce: <code>npm start</code> then <code>node examples/human-takeover.mjs</code></sub>
-</p>
 
 <p align="center"><b>Whatever humans can do, it can do.</b></p>
 

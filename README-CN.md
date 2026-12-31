@@ -13,18 +13,23 @@
 
 **一句话开始**：把[这句安装提示词](#one-line)发给你正在用的 Agent，或终端一行 `npx -y @glittering0717/bface start`。
 
+<p align="center">
+  <em>55 秒实录：三句提示词，三个真实后台——在淘宝开个店、在群晖上开个 Docker 部署测试网站、在 npm 创建 Token 再撤销。</em><br>
+  <em>画面只有 BFace 浏览器，字幕只有你发出去的那句话。</em>
+</p>
+
+https://github.com/user-attachments/assets/2257e752-edc1-415c-a8ae-35b8ec88c8ac
+
+<p align="center">
+  <sub>视频原文件：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · 人机轮流操作原版演示：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
+</p>
+
 | 现在的办法 | 卡在哪 |
 |---|---|
 | 纯人工操作 | 慢、重复，人被绑在屏幕前 |
 | 截图 + 视觉模型 | 认不出页面结构，容易点错，成本高 |
 | 无头 AI 浏览器 | 拿不到你的登录态，扫码 / 2FA 就卡死 |
 | **BFace 双面** | **人机共窗：人做人的步骤，Agent 做 Agent 的步骤；语义优先不靠猜** |
-
-<p align="center">
-  <em>同一个真实窗口，人和 Agent 轮流用：Agent 说“轮到你了”，你在窗口里点开一篇文章，它下一次读页面时看见结果，接着往下滚。</em><br>
-  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="人和 Agent 在同一个窗口轮流操作" width="820"></a><br>
-  <sub>复现：<code>npm start</code> 后 <code>node examples/human-takeover.mjs</code></sub>
-</p>
 
 <p align="center"><b>人能做的，它都能做。</b></p>
 
