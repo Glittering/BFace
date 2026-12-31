@@ -507,8 +507,10 @@ function extractTree() {
   // 反过来，纯结构容器（section / nav / ul / table / form …）isSemantic 为真
   // （树里保留它们的节点），但它们不是文本所有者：它们里面的裸文本 leaf 仍要
   // 露出来（SE-LEAF-001 钉住的契约）。
-  var TEXT_OWNING_TAGS = ["a", "button", "label", "p", "li", "option", "summary", "td", "th",
-    "h1", "h2", "h3", "h4", "h5", "h6"];
+  // 只有原子文字控件独占后代文字（整段并入自身 label）；td/th/li/p/h1-h6 是结构
+  // 容器：无子节点时 label 取 renderedText，产出子节点后只留直接文字，后代文字必须
+  // 继续以内容块下沉（否则单元格里 span 包着的文字会被两者一起漏掉）。
+  var TEXT_OWNING_TAGS = ["a", "button", "label", "option", "summary"];
   // 只有原子控件 role 的文字属于控件自身；容器 role（dialog/group/region/list/table…）
   // 的文字归后代内容块，绝不整块并进容器 label（PLAN-v2 R2-1）。
   var TEXT_OWNER_ROLES = {
