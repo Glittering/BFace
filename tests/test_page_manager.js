@@ -2738,11 +2738,13 @@ describe('输入链路的两个真实站点闸门（2026-11-29）', () => {
     expect(body, 'keyCode 要跟着 keySpec 走，不能恒为 0').toMatch(/windowsVirtualKeyCode:\s*spec\.vk/);
   });
 
-  // ② 阿里的 SellOInput 只在 blur 时把内层草稿提交给表单数据源。不 blur 就点
-  //    保存，提交的是旧值，页面随后还会把输入框回滚 —— 用户看到"改了又变回去"。
-  it('PM-95 输入成功后要主动失焦，并如实标注是否真的失焦了', () => {
-    expect(src, '要有 blurAfterInput 这个收尾').toMatch(/blurAfterInput/);
-    expect(src, '回执里要写明这次提交是不是靠 blur 触发的').toMatch(/committed_by_blur/);
+  // ② 阿里的 SellOInput 只在 blur 时把内层草稿提交给表单数据源。旧实现让 type 隐式
+  //    blur 来兜底，但焦点是状态、失焦是调用方的决定（不是每个输入都想失焦）。
+  //    PLAN-v2 D-2：删掉自动 blur，失焦成为显式 blur 动作，type 只回执 focused_after。
+  it('PM-95 type 不再隐式失焦；失焦是显式 blur 动作，type 如实回执 focused_after', () => {
+    expect(src, 'type 不应再有 blurAfterInput 隐式收尾').not.toMatch(/blurAfterInput/);
+    expect(src, 'type 回执要写明输入后是否仍持有焦点').toMatch(/focused_after/);
+    expect(src, '失焦是显式动作 _cdpBlur').toMatch(/async _cdpBlur\(/);
   });
 });
 

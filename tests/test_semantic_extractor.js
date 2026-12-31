@@ -36,8 +36,8 @@ describe('extractTree()', () => {
       const tree = extractTree();
       const name = findById(tree, 'dsm-row-name');
       const location = findById(tree, 'dsm-row-location');
-      expect(name).toMatchObject({ role: 'text', label: 'docker', actions: [] });
-      expect(location).toMatchObject({ role: 'text', label: '存储空间 1', actions: [] });
+      expect(name).toMatchObject({ role: 'text', label: 'docker', actions: ['get_value'] });
+      expect(location).toMatchObject({ role: 'text', label: '存储空间 1', actions: ['get_value'] });
     } finally {
       host.remove();
     }
@@ -917,7 +917,7 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
       const term = findById(tree, 'grid-term');
       expect(term).toBeTruthy();
       expect(term.role).toBe('text');
-      expect(term.actions).toEqual(['focus']);
+      expect(term.actions).toEqual(['focus', 'get_value']);
       expect(term.label).toContain('ls -la');
       expect(term.label).toContain('total 42');
       expect(term.value).toContain('ls -la');
@@ -974,8 +974,8 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
     document.body.appendChild(host);
     try {
       const tree = extractTree();
-      expect(findById(tree, 'nl-a')).toMatchObject({ role: 'text', label: 'docker', actions: [] });
-      expect(findById(tree, 'nl-b')).toMatchObject({ role: 'text', label: '存储空间 1', actions: [] });
+      expect(findById(tree, 'nl-a')).toMatchObject({ role: 'text', label: 'docker', actions: ['get_value'] });
+      expect(findById(tree, 'nl-b')).toMatchObject({ role: 'text', label: '存储空间 1', actions: ['get_value'] });
       // 不聚合：没有一个把两段文字合在一起、带全文 value 的 role=text 节点
       const flat = flattenTree(tree);
       expect(flat.some((n) => n.role === 'text' && n.value !== undefined
@@ -1007,7 +1007,7 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
       expect(term.role).toBe('text');
       expect(term.label).toBe('容器终端');
       expect(term.label_kind).toBe('aria');
-      expect(term.actions).toEqual(['focus']);
+      expect(term.actions).toEqual(['focus', 'get_value']);
       expect(term.value.length).toBe(200);
       expect(term.value).toBe(expected.slice(0, 200));
       expect(term.value_truncated).toBe(true);
@@ -1026,7 +1026,7 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
     try {
       const tree = extractTree();
       const term = findById(tree, 'styled-term');
-      expect(term).toMatchObject({ role: 'text', actions: ['focus'] });
+      expect(term).toMatchObject({ role: 'text', actions: ['focus', 'get_value'] });
       expect(term.label).toContain('root');
       expect(term.children).toBeUndefined();
     } finally {
@@ -1045,7 +1045,7 @@ describe('P0-2 可聚焦文本表面与语义权威统一', () => {
       const term = findById(tree, 'blank-term');
       expect(term).toBeTruthy();
       expect(term.role).toBe('text');
-      expect(term.actions).toEqual(['focus']);
+      expect(term.actions).toEqual(['focus', 'get_value']);
       // 空白缓冲区不该把 200 个 NBSP 塞进 value
       expect(term.value).toBeUndefined();
       expect(term.children).toBeUndefined();

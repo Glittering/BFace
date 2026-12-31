@@ -3598,9 +3598,17 @@ class PageManager {
       let dispatch;
       try {
         for (;;) {
-          dispatch = params.at
-            ? await this._cdpPointerTarget(view, 'click', target, tid, targetExpr, params.at)
-            : await this._cdpPointerTarget(view, 'click', target, tid, targetExpr);
+          const hasClickOpts = params.count !== undefined || params.interval_ms !== undefined;
+          if (hasClickOpts) {
+            dispatch = await this._cdpPointerTarget(
+              view, 'click', target, tid, targetExpr, params.at || null,
+              { count: params.count, interval_ms: params.interval_ms }
+            );
+          } else {
+            dispatch = params.at
+              ? await this._cdpPointerTarget(view, 'click', target, tid, targetExpr, params.at)
+              : await this._cdpPointerTarget(view, 'click', target, tid, targetExpr);
+          }
           if (!dispatch || dispatch.status !== 'blocked' || !hasTransientBlockerSignal(dispatch.hit_test)) break;
           const remaining = Math.min(MAX_TRANSIENT_WAIT_MS - actionabilityWaitMs, waitDeadlineAt - Date.now());
           if (remaining < 20) break;
@@ -3713,6 +3721,20 @@ class PageManager {
           if (r) return r;
         } catch (e) { /* fall through to preload */ }
       }
+    } else if (action === 'blur') {
+      // 失焦是显式动作（type/setContent/clear 不再自动 blur）：需要"失焦才提交"的
+      // 表单用 type → blur，是否提交由调用方决定。
+      try {
+        const r = await this._cdpBlur(view, target, tid);
+        if (r) return r;
+      } catch (e) { /* fall through to preload */ }
+    } else if (action === 'setValue') {
+      // slider/range 的设定值：受信键盘步进（Home 到 min 再 ArrowRight）+ 读回校验；
+      // 读回不达目标一步容差就如实失败，不谎报成功。
+      try {
+        const r = await this._cdpSetValue(view, target, params, tid);
+        if (r) return r;
+      } catch (e) { /* fall through to preload */ }
     } else if (action === 'paste') {
       // 富文本粘贴：把 text/html 经合成 ClipboardEvent 送进编辑器，Draft.js /
       // ProseMirror / Quill 的粘贴处理器会完成格式转换（与真人粘贴等效）。

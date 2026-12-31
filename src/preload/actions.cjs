@@ -94,6 +94,51 @@ function executeAction(elementId, action, params) {
         el.focus();
         return { success: true };
 
+      case "blur":
+        var bdoc = el.ownerDocument || document;
+        var bwas = (bdoc.activeElement === el) || !!(el.contains && el.contains(bdoc.activeElement));
+        if (bwas && typeof el.blur === "function") el.blur();
+        var ba2 = bdoc.activeElement;
+        return {
+          success: true,
+          blurred: !!(bwas && ba2 !== el && !(el.contains && el.contains(ba2))),
+          focused_after: !!(ba2 && (ba2 === el || (el.contains && el.contains(ba2)))),
+        };
+
+      case "setValue":
+        // DOM 兜底（无 CDP 时）：range 控件直接写值并派发 input/change；
+        // ARIA slider 写 aria-valuenow 并派发 input。CDP 主路径带键盘步进与读回校验。
+        var svRaw = params.value;
+        var sv = Number(svRaw);
+        if (svRaw === undefined || svRaw === null || svRaw === "" || !isFinite(sv)) {
+          return { success: false, error: "setValue requires a finite numeric value" };
+        }
+        var isRangeEl = String(el.tagName || "").toLowerCase() === "input" && String(el.type || "").toLowerCase() === "range";
+        if (isRangeEl) {
+          var rmin = Number(el.min || 0), rmax = Number(el.max === "" ? 100 : el.max), rstep = Number(el.step || 1) || 1;
+          if (sv < rmin || sv > rmax) return { success: false, error: "setValue out of range" };
+          el.value = String(sv);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          var ractual = Number(el.value);
+          return Number.isFinite(ractual) && Math.abs(ractual - sv) <= rstep + 1e-9
+            ? { success: true, method: "dom-set-value", value: ractual, requested: sv }
+            : { success: false, error: "slider_set_value_not_verified", requested: sv, actual: Number.isFinite(ractual) ? ractual : null };
+        }
+        if (String(el.getAttribute && el.getAttribute("role") || "").toLowerCase() === "slider") {
+          var amin = Number(el.getAttribute("aria-valuemin") || 0);
+          var amax = Number(el.getAttribute("aria-valuemax") || 100);
+          var astep = Number(el.getAttribute("aria-valuestep") || 1) || 1;
+          if (sv < amin || sv > amax) return { success: false, error: "setValue out of range" };
+          el.setAttribute("aria-valuenow", String(sv));
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          var aactual = Number(el.getAttribute("aria-valuenow"));
+          return Number.isFinite(aactual) && Math.abs(aactual - sv) <= astep + 1e-9
+            ? { success: true, method: "dom-set-value", value: aactual, requested: sv }
+            : { success: false, error: "slider_set_value_not_verified", requested: sv, actual: Number.isFinite(aactual) ? aactual : null };
+        }
+        return { success: false, error: "not a slider or range input" };
+
       case "hover":
         el.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
         el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
@@ -163,7 +208,7 @@ function doType(el, text) {
   nset.call(el, text);
   el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
-  el.dispatchEvent(new Event("blur", { bubbles: true }));
+  // 失焦是显式动作（blur）：不在 type 末尾偷偷派发 blur，是否提交由调用方决定。
   return { success: true, value: el.value.slice(0, 40) };
 }
 

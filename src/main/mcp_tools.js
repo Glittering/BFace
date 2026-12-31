@@ -44,29 +44,31 @@ export const MCP_TOOLS = [
   {
     name: 'browse_act',
     title: 'Act on element',
-    description: 'Use page elements; target is a tree id from browse_get_tree, never visible text. based_on rejects stale refs. Receipt has event_cursor and notices (toasts/validation/dialogs since dispatch).',
+    description: 'Act via a tree ref (never visible text). based_on rejects stale refs. Receipt has event_cursor and notices.',
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['click', 'type', 'setContent', 'clear', 'focus', 'hover', 'scroll_to', 'upload', 'get_value', 'drag', 'stroke', 'press', 'wheel', 'paste'], description: 'Verb; use its matching params group.' },
-        target: { type: 'string', description: 'Tree ref, not visible text. Optional only for press/drag.from.' },
+        action: { type: 'string', enum: ['click', 'type', 'setContent', 'clear', 'blur', 'focus', 'hover', 'scroll_to', 'upload', 'get_value', 'setValue', 'drag', 'stroke', 'press', 'wheel', 'paste'], description: 'Verb; use its matching params group.' },
+        target: { type: 'string', description: 'Tree ref. Optional only for press/drag.from/blur.' },
         based_on: { type: 'string', description: 'Observation id from tree; stale tokens fail before input.' },
         text: { type: 'string', description: 'type appends; setContent replaces; paste fallback.' },
         html: { type: 'string', description: 'paste: prefer HTML to preserve formatting.' },
-        value: { type: 'string', description: 'Option value for a <select>.' },
-        file: { type: 'string', description: 'upload absolute path; selected does not mean uploaded.' },
+        value: { type: ['string', 'number'], description: 'Select option value, or setValue numeric target.' },
+        file: { type: 'string', description: 'upload absolute path; selected ≠ uploaded.' },
         timeout_ms: { type: 'integer', description: 'Deadline ms (default 15000, max 300000); timeout may follow partial input.' },
         click: {
           type: 'object',
-          description: 'click only.',
+          description: 'click.',
           properties: {
-            url: { type: 'string', description: 'Hit the link whose href matches this URL (for composite cards with several links).' },
+            url: { type: 'string', description: 'Hit the link whose href matches this URL.' },
             keep_tab: { type: 'boolean', description: 'Stay on this tab instead of following a newly opened one.' },
-            opened_tab_wait_ms: { type: 'integer', description: 'Wait ms for a site-opened tab.' },
+            opened_tab_wait_ms: { type: 'integer', description: 'Wait ms for a new tab.' },
+            count: { type: 'integer', description: 'Click count: 1 single (default), 2 double-click, …' },
+            interval_ms: { type: 'integer', description: 'Gap ms between clicks (default 80).' },
             at: {
               type: 'object',
-              description: 'Main-frame viewport CSS point. target is optional; without target, clicks the point directly and returns hit_test.',
+              description: 'Main-frame viewport CSS point; target optional, returns hit_test.',
               properties: { x: { type: 'number' }, y: { type: 'number' } }
             }
           }

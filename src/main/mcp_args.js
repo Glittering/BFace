@@ -47,6 +47,9 @@ export function actParams(args = {}) {
     opened_tab_wait_ms: pick(click.opened_tab_wait_ms, args.opened_tab_wait_ms),
     // click.at 是 viewport CSS 坐标；target 可选（不给时按坐标受信点击并回传 hit_test）。
     at: action === 'click' ? pick(click.at, args.at) : undefined,
+    // click.count: 1=单击（默认），2=双击…；interval_ms 是重复点击之间的间隔。
+    count: action === 'click' ? pick(click.count, args.count) : undefined,
+    interval_ms: action === 'click' ? pick(click.interval_ms, args.interval_ms) : undefined,
     key: pick(press.key, args.key),
     keys: pick(press.keys, args.keys),
   };

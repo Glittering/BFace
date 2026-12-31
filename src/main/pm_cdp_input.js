@@ -13,6 +13,7 @@ import keyDispatchUtil from '../shared/key_dispatch.cjs';
 import hitPointUtil from '../shared/hit_point.cjs';
 import refGuard from '../shared/ref_guard.cjs';
 import { frameResolverMethods } from './pm_frame_resolver.js';
+import { stateActionMethods } from './pm_state_actions.js';
 
 const findRefExpr = findRefUtil.findRefExpr;
 const findDescExpr = findRefUtil.findDescExpr;
@@ -288,7 +289,7 @@ class CdpInputMethods {
   // 视口外，事件命中 body/空白处——探针证实点击不聚焦却误报成功），再按滚动后的
   // 中心点发 mousemove → mousePressed/mouseReleased（click）或仅 move（hover）。
   // OOPIF 目标：定位在所属 frame 内执行，坐标 + frame 偏移换算到顶层视口。
-  async _cdpPointerTarget(view, action, aiId, tabId, targetExpr = null, explicitPoint = null) {
+  async _cdpPointerTarget(view, action, aiId, tabId, targetExpr = null, explicitPoint = null, opts = {}) {
     const isClick = action === 'click';
     const unavailable = (reason) => isClick
       ? { status: 'unavailable_before_dispatch', reason }
@@ -417,6 +418,7 @@ class CdpInputMethods {
     if (!isCurrentView()) return unavailable('view identity changed immediately before input');
 
     const send = (method, params) => dbg.sendCommand(method, params);
+    let clickCountOut = 1;
     try {
       // Once the first event is attempted, even a rejected acknowledgement is
       // ambiguous: Chromium may already have delivered it. Never repeat it.
@@ -440,24 +442,32 @@ class CdpInputMethods {
           return partial('target no longer owns the pointer after pointer move; mousePressed was not sent', postMoveHit || { status: 'unknown', point: center, target: null, hit: null });
         }
 
-        await send('Input.dispatchMouseEvent', {
-          type: 'mousePressed', x: vp.x, y: vp.y,
-          button: 'left', buttons: 1, clickCount: 1,
-        });
-        if (!isCurrentView()) return partial('view identity changed during mouse press');
+        const clickCount = Math.max(1, Math.min(10, Math.floor(Number(opts && opts.count) || 1)));
+        const gapMs = Math.max(0, Math.min(2000, Number.isFinite(Number(opts && opts.interval_ms)) ? Number(opts.interval_ms) : 80));
+        // 受信点击次数：count=1 单击；count=2 双击（clickCount 1→1→2→2，
+        // 浏览器据此合成 dblclick）。每次按/放都带当前 clickCount，轮间留真实间隔。
+        for (let ci = 1; ci <= clickCount; ci++) {
+          await send('Input.dispatchMouseEvent', {
+            type: 'mousePressed', x: vp.x, y: vp.y,
+            button: 'left', buttons: 1, clickCount: ci,
+          });
+          if (!isCurrentView()) return partial('view identity changed during mouse press');
 
-        await send('Input.dispatchMouseEvent', {
-          type: 'mouseReleased', x: vp.x, y: vp.y,
-          button: 'left', buttons: 0, clickCount: 1,
-        });
-        if (!isCurrentView()) return partial('view identity changed during mouse release');
+          await send('Input.dispatchMouseEvent', {
+            type: 'mouseReleased', x: vp.x, y: vp.y,
+            button: 'left', buttons: 0, clickCount: ci,
+          });
+          if (!isCurrentView()) return partial('view identity changed during mouse release');
+          if (ci < clickCount && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+        }
+        clickCountOut = clickCount;
       }
     } catch (e) {
       return partial('CDP input acknowledgement failed: ' + String((e && e.message) || e));
     }
 
     return isClick
-      ? { status: 'dispatched', clicked_via: 'cdp-click', ...(hitTest ? { hit_test: hitTest } : {}) }
+      ? { status: 'dispatched', clicked_via: 'cdp-click', click_count: clickCountOut, ...(hitTest ? { hit_test: hitTest } : {}) }
       : 'cdp-hover';
   }
 
@@ -1850,25 +1860,22 @@ return {ok:true,name:file.name,size:file.size,via:via,host_sel:hostSel,clicked:c
     //
     // 只处理 input/textarea：contenteditable 编辑器的提交机制不同（多为实时
     // onChange），blur 可能打断正在进行的组稿，不动它。
-    const blurAfterInput = async () => {
+    // 失焦不再是 type 的隐含收尾：焦点是显式状态，需要提交的表单由调用方
+    // 显式调用 blur 动作。这里只如实回执输入完成后目标是否仍持有焦点。
+    const focusAfter = async () => {
       try {
-        const r = await run(
-          `var el=${findRefExpr(JSON.stringify(String(aiId)))};if(!el)return false;` +
-          `var ed=el;if(ed.querySelector){var inner=${findDescExpr('ed', JSON.stringify('input,textarea'))};if(inner)ed=inner;}` +
-          `if(ed.tagName!=='INPUT'&&ed.tagName!=='TEXTAREA')return false;` +
-          `if(document.activeElement!==ed)return false;` +
-          `ed.blur();return true;`
+        const fr = await run(
+          edJs("{focused:false}") +
+          `var a=document.activeElement;return {focused:(a===ed)||!!(ed.contains&&ed.contains(a)&&a!==document.body)};`
         );
-        return r === true;
-      } catch (e) {
-        return false; // 收尾只是加分项，失败不改写已经核实过的结果
-      }
+        return !!(fr && fr.focused);
+      } catch (e) { return false; }
     };
     // clear（空目标）：允许残留空块外壳 —— 编辑器永远乐于留下一个空 <p>。
     const ok = want ? got.includes(want) : skeletal(got) === '';
     if (ok) {
-      const blurred = await blurAfterInput();
-      return { success: true, method: 'cdp-input', chars: (after && after.text) ? after.text.length : 0, committed_by_blur: blurred };
+      const stillFocused = await focusAfter();
+      return { success: true, method: 'cdp-input', chars: (after && after.text) ? after.text.length : 0, focused_after: stillFocused };
     }
     // 诊断：忽略全部空白后再比一次。相等说明东西其实打进去了、只是被编辑器
     // 重新排了版；不等说明大概率压根没落上去。两者的处置方式完全相反。
@@ -1991,4 +1998,4 @@ const cdpInputCore = Object.fromEntries(
     .map(([name, desc]) => [name, desc.value])
 );
 // 帧解析器独立成模块（ref → 所属帧是 read/act 共用的基础能力，不属于键盘/指针输入）。
-export const cdpInputMethods = Object.assign({}, frameResolverMethods, cdpInputCore);
+export const cdpInputMethods = Object.assign({}, frameResolverMethods, stateActionMethods, cdpInputCore);

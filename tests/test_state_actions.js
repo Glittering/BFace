@@ -83,7 +83,7 @@ describe('R3 click.count：受信指针按 clickCount=1..N 重复派发', () => 
     const events = [];
     const { view, ctx } = pointCtx(events);
     const r = await cdpInputMethods._cdpPointerTarget.call(
-      ctx, view, 'click', '', 1, { x: 320, y: 240 }, { count: 2, interval_ms: 1 }
+      ctx, view, 'click', '', 1, null, { x: 320, y: 240 }, { count: 2, interval_ms: 1 }
     );
     expect(r).toMatchObject({ status: 'dispatched', click_count: 2 });
     const mouse = events.filter((e) => e.method === 'Input.dispatchMouseEvent')
@@ -95,7 +95,7 @@ describe('R3 click.count：受信指针按 clickCount=1..N 重复派发', () => 
   it('默认 count=1 行为不变，回执 click_count=1', async () => {
     const events = [];
     const { view, ctx } = pointCtx(events);
-    const r = await cdpInputMethods._cdpPointerTarget.call(ctx, view, 'click', '', 1, { x: 320, y: 240 });
+    const r = await cdpInputMethods._cdpPointerTarget.call(ctx, view, 'click', '', 1, null, { x: 320, y: 240 });
     expect(r.click_count).toBe(1);
     const pressed = events.filter((e) => e.method === 'Input.dispatchMouseEvent' && e.params.type === 'mousePressed');
     expect(pressed).toHaveLength(1);

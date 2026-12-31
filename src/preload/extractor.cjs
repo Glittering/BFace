@@ -737,12 +737,12 @@ function extractTree() {
   function extractActions(el, role) {
     switch (role) {
       case "button": case "link": return ["click", "focus", "hover"];
-      case "textbox": return ["type", "setContent", "clear", "focus"];
+      case "textbox": return ["type", "setContent", "clear", "get_value", "focus"];
       // 文件输入框：真正的动作是 upload，不是 type。给 focus 是因为
       // 有些站点的自定义上传按钮要先 focus 才渲染。
       case "fileinput": return ["upload", "focus"];
-      case "select": return ["select", "focus"];
-      case "slider": return ["scroll_to", "focus"];
+      case "select": return ["select", "get_value", "focus"];
+      case "slider": return ["setValue", "get_value", "scroll_to", "focus"];
       case "checkbox": case "radio": return ["click", "focus"];
       // dialog 曾经广告 ["open","close"] —— 但 page_manager.performAction 与
       // preload actions.cjs 都没有这两个 case，调用只会拿到
@@ -755,7 +755,7 @@ function extractTree() {
       case "dialog": return [];
       // role=text 有两种来源：只读文本叶子（无任何交互信号 → 仍然 []）和可聚焦
       // 文本表面（tabindex>=0 → ['focus']）。动作照行为信号推断，不按 role 拍脑袋。
-      case "text": return inferContainerActions(el);
+      case "text": { var textActs = inferContainerActions(el); if (textActs.indexOf("get_value") < 0) textActs.push("get_value"); return textActs; }
       default:
         if (Object.prototype.hasOwnProperty.call(ARIA_WIDGET_ACTIONS, role)) {
           return ARIA_WIDGET_ACTIONS[role];
