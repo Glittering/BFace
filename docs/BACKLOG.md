@@ -27,7 +27,8 @@
 
 ## 已收口（不再列为待办）
 
-- 2026-12-30 S10 最终总检 + v3.5.11 补丁：复现并修复 Web AI 监听 A-44 竞态（`src/main/ai_agent.js`），`npm run verify` 全绿、CI run `52621736737` 绿；发布 3.5.11（npm 新/旧包 latest、GitHub Release 6 资产 SHA256、MCP registry isLatest=true、本机 shipped_ws PASS=23）。
+- - 2026-12-31 v3.5.12 补丁：ChatGPT 上下文满续接、DOM JSON 损坏回源、shell 回填 fail-closed、网络抓包响应体在途竞态修复（NM-36）；全量单测 177 文件 / 3036 条（3034 passed / 2 skipped / 0 failed），核心 e2e 通过；双包 npm latest=3.5.12、GitHub Release 6 资产、MCP registry isLatest=true、本机 shipped_ws PASS=23。
+2026-12-30 S10 最终总检 + v3.5.11 补丁：复现并修复 Web AI 监听 A-44 竞态（`src/main/ai_agent.js`），`npm run verify` 全绿、CI run `52621736737` 绿；发布 3.5.11（npm 新/旧包 latest、GitHub Release 6 资产 SHA256、MCP registry isLatest=true、本机 shipped_ws PASS=23）。
 - 2026-12-30 S9：`docs/product/DECISIONS.md` 新增 D-023（本地 WS 只绑 loopback + 拒绝带 Origin 握手、无 token 的边界/证据/触发条件）；README/README-CN/SPEC/DEVELOPMENT/llms-install 五处口径统一；`security` 套件已含在 `npm run verify`、CI 与发版闸门。
 - 2026-12-30 S5–S8（v3.5.10）：ESLint 9/syntax/文件规模预算与 `page_manager.js` 拆分、CI lint/syntax/e2e-core 与 release 全量+核心 e2e 闸门、`docs/README.md` 索引与 npm 链接可达性、双 npm 包 3.5.10 / GitHub Release / MCP registry 3.5.10 / 本机 shipped_ws 验收全部完成。
 - 2026-10-30 审计旧快照已归档到 `docs/archive/2026-10-30-audit/`；[PLAN_REMEDIATION.md](PLAN_REMEDIATION.md) 已标注为历史计划。
