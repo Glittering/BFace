@@ -2,26 +2,37 @@
 
 <p align="center">
   <b>人和 AI，双面共生。</b><br>
-  你登录，它干活。
+  你登录，它干活。<br>
+  <b>授权可见，操作任何后台。</b>
+</p>
+
+<p align="center">
+  <em>以淘宝、群晖、npm 为例——任何你每天登录的后台，都能是下一个。</em>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/hero-loop.gif" alt="BFace · 双面：人和 AI，双面共生。你登录，它干活。授权可见 · 操作任何后台。以淘宝、群晖、npm 为例——任何你每天登录的后台，都能是下一个。" width="820">
 </p>
 
 **AI 已经会操作浏览器了，但它登不进你的后台。**
 
 扫码、2FA、滑块、支付——它卡住；靠截图猜页面——又贵又容易点错。BFace 是一个常驻登录、对人可见、由本地 AI Agent 驱动的桌面浏览器：这些要人的步骤，你在同一个真实窗口里顺手接一次，登录态留在本机，Agent 接着在你已登录的会话里干活——页面读语义树（不靠截图），Canvas 白板从绘制层直接读字（不靠 OCR），一个浏览器还能同时伺候几个 Agent、几个账号。
 
+**授权可见，操作任何后台。** 淘宝、群晖、npm 只是三个例子：你的 CRM、投放后台、自媒体、财务系统、OA、学校或公司门户——任何需要登录的地方，人机共窗，你随时看得见 Agent 点了哪、填了什么；要人接手的扫码、2FA、支付，你顺手接一下就行。
+
 **给谁用**：要 Agent 打理已登录后台的多平台运营、电商、投放、自媒体，以及想把浏览器接进自己 Agent 的开发者。
 
 **一句话开始**：把[这句安装提示词](#one-line)发给你正在用的 Agent，或终端一行 `npx -y @glittering0717/bface start`。
 
 <p align="center">
-  <em>55 秒实录：三句提示词，三个真实后台——在淘宝开个店、在群晖上开个 Docker 部署测试网站、在 npm 创建 Token 再撤销。</em><br>
+  <em>85 秒实录：三句提示词，三个真实后台——在淘宝开个店、在群晖上开个 Docker 部署测试网站、在 npm 创建 Token 再撤销。</em><br>
   <em>画面只有 BFace 浏览器，字幕只有你发出去的那句话。</em>
 </p>
 
-https://github.com/user-attachments/assets/2257e752-edc1-415c-a8ae-35b8ec88c8ac
+https://github.com/user-attachments/assets/dc3db359-382e-49d3-ade0-610c253b910e
 
 <p align="center">
-  <sub>视频原文件：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · 人机轮流操作原版演示：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
+  <sub>视频原文件：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · 分镜与剪辑规划：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/DEMO_VIDEO_STORYBOARD.md">DEMO_VIDEO_STORYBOARD.md</a> · 人机轮流操作原版演示：<a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
 </p>
 
 | 现在的办法 | 卡在哪 |

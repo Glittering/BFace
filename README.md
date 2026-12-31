@@ -3,26 +3,37 @@
 <p align="center">
   <b>Human and AI, side by side.</b><br>
   You log in. It works.<br>
-  <sub>人和 AI，双面共生。 · 你登录，它干活。</sub>
+  <b>Authorized and visible. Any dashboard.</b><br>
+  <sub>人和 AI，双面共生。 · 你登录，它干活。 · 授权可见，操作任何后台。</sub>
+</p>
+
+<p align="center">
+  <em>Taobao, Synology and npm are just three examples — whatever you log into every day can be next.</em>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/hero-loop.gif" alt="BFace: Human and AI, side by side. You log in. It works. Authorized and visible, any dashboard. Taobao, Synology and npm are just examples — whatever you log into every day can be next." width="820">
 </p>
 
 **Your AI can drive a browser now. It still can't get into your dashboard.**
 
 QR codes, 2FA, sliders and payment confirmations stop it; guessing pages from screenshots is expensive and mis-clicks. BFace is a persistent, visible desktop browser driven by local AI agents: the human steps happen once — by you, in the same real window — the login stays on your machine, and the agent keeps working inside that logged-in session. Pages are read as a semantic tree (not screenshots), canvas whiteboards are read at the draw-call layer (not OCR), and one browser serves several agents and several accounts at once.
 
+**Authorized and visible — any dashboard.** Taobao, Synology and npm are just three examples: your CRM, ad manager, social accounts, finance system, internal OA, school or company portal — anywhere you log in, human and agent share one visible window. You see exactly what it clicks and fills; when a human step is needed, you simply take over for a second.
+
 **Who it is for:** multi-platform operators, e-commerce and ad teams, media accounts and anyone who wants an agent to run their logged-in dashboards — plus developers who want a browser inside their own agent.
 
 **One sentence to start:** send [this install prompt](#one-line) to the agent you already use — or run `npx -y @glittering0717/bface start` in a terminal.
 
 <p align="center">
-  <em>55 seconds, three prompts, three real dashboards: open a Taobao shop, run a Docker container on a Synology NAS to serve a test site, and create-then-delete an npm token.</em><br>
+  <em>85 seconds, three prompts, three real dashboards: open a Taobao shop, run a Docker container on a Synology NAS to serve a test site, and create-then-delete an npm token.</em><br>
   <em>No sandbox, no agent window — just BFace and the sentence you sent.</em>
 </p>
 
-https://github.com/user-attachments/assets/2257e752-edc1-415c-a8ae-35b8ec88c8ac
+https://github.com/user-attachments/assets/dc3db359-382e-49d3-ade0-610c253b910e
 
 <p align="center">
-  <sub>Raw file: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · Original human-takeover demo: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
+  <sub>Raw file: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo_agent_backends.mp4">demo_agent_backends.mp4</a> · Storyboard: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/DEMO_VIDEO_STORYBOARD.md">DEMO_VIDEO_STORYBOARD.md</a> · Original human-takeover demo: <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif">demo2.gif</a></sub>
 </p>
 
 | Today's options | Where they get stuck |
