@@ -1331,7 +1331,7 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 | `AI_BROWSER_ERROR_BANNER` | 开 | `0` 关闭主进程异常的窗口内横幅（日志照记；e2e 截图对比用，它会改变窗口布局） |
 | `AI_BROWSER_ERROR_DIALOG` | 关 | `1` 强制改用原生模态框（阻塞主进程 8 秒，只用于人工盯着看启动崩溃） |
 | `AI_BROWSER_SELFTEST` | 关 | `crash` 在就绪后注入一次未捕获异常，用于自检错误链路 |
-| `AI_BROWSER_UA` | 按真实平台生成 | 覆盖 UA 字符串。UA-CH 的 `platform` 会**跟着 UA 里写的平台**走，不留矛盾；UA 里认不出的平台仍用真实平台。⚠️ 自定义 UA **必须带一个产品 token**（如 `BFace/3.5.11`）：一条纯 `Chrome/xx` 的 UA 等于自称 Chrome 官方版，Google 登录会按 Chrome 的自证标准判 rrk=46（见"Google 登录"一节） |
+| `AI_BROWSER_UA` | 按真实平台生成 | 覆盖 UA 字符串。UA-CH 的 `platform` 会**跟着 UA 里写的平台**走，不留矛盾；UA 里认不出的平台仍用真实平台。⚠️ 自定义 UA **必须带一个产品 token**（如 `BFace/3.5.12`）：一条纯 `Chrome/xx` 的 UA 等于自称 Chrome 官方版，Google 登录会按 Chrome 的自证标准判 rrk=46（见"Google 登录"一节） |
 | `AI_BROWSER_IDENTITY` | 开 | `0` = **整层不覆盖**，内核用自己那份身份（UA 里带 `Electron/<ver>`、品牌只有 Chromium）。只用于二分定位；`ui.server_info.identity.identity_override` 报的就是它 |
 | `AI_BROWSER_BRANDS` | 未设（只报 Chromium） | `chrome` = 把 `Google Chrome` 品牌加回 `sec-ch-ua` / `brands` / `fullVersionList`（冒名旧形状）。**只用于复现对照实验**：这个形状下 Google 登录必被拒 |
 | `AI_BROWSER_FOCUS` | `auto` | `auto`=只伪造页面内焦点态，不抢真实窗口焦点；`always`=旧行为；`never`=窗口与页面焦点都不碰。**不决定窗口是否显示**。⚠️ `never` 的代价实测过（2026-11-03）：隐藏窗口里每一页都自报 hidden，`ui.act` 的受信输入会被 Chromium 整条丢弃 —— 那种组合下动作只能如实失败（见 `AI_BROWSER_INPUT_FOCUS` 那行的判据） |
@@ -1360,17 +1360,18 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 ## 测试基线
 
 > 数字**每次发版后按实测更新**（`npm test` / `npm run e2e:all` 的最终摘要）。
-> 最近实测：2026-12-30（macOS，Node 22.23.2，Electron 45.5.0），命令 `npx vitest run`。
-> 单元：**177 测试文件 / 3025 条（3023 passed，2 skipped，0 failed）**。
-> e2e：29 个套件（清单见下），断言数会随代码变化，以运行输出为准；全量入口 `npm run e2e:all`。
+> 最近实测：2026-12-31（macOS，Node 22.23.2，Electron 45.5.0），命令 `npx vitest run`。
+> 单元：**177 测试文件 / 3036 条（3034 passed，2 skipped，0 failed）**。
+> e2e：31 个套件（清单见下），断言数会随代码变化，以运行输出为准；全量入口 `npm run e2e:all`。
 
-- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-30 实测 176 文件 / 3018 通过 / 2 skipped。
+- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-31 实测 177 文件 / 3034 通过 / 2 skipped。
 - 端到端：各 `npm run <suite>` 自起 Electron（隔离 profile）：
   `smoke` / `capabilities` / `richtext` / `network` / `value` / `canvas` / `modeldiff` /
   `audit` / `nav` / `focus` / `interact` / `upload` / `view` / `readcov` / `window_open` /
   `dialog` / `wrapper` / `paint` / `layout` / `shot` / `download` / `multiagent` / `background` /
-  `input_routing` / `icon` / `app_model` / `security` / `contract` / `lifecycle`。
-  **改动不得破坏任何一项。** 一次跑全部：`npm run e2e:all`（29 套件；全量断言数以该命令输出为准）。
+  `input_routing` / `icon` / `app_model` / `security` / `contract` / `lifecycle` /
+  `profile` / `profile_lifecycle`。
+  **改动不得破坏任何一项。** 一次跑全部：`npm run e2e:all`（31 套件；全量断言数以该命令输出为准）。
   - `security`：页面 → 控制面、页面 → 宿主 两条攻击链的回归。它会起**两个**实例
     （第二个带 `AI_BROWSER_WS_ALLOW_ORIGIN=1` 做阳性对照），断言"拦住"而不是"服务没起来"。
   - `input_routing`：收不到输入时**不许说成功**。同样起**两个**实例，因为要测的两种配置

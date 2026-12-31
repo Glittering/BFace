@@ -70,10 +70,19 @@ function frontAppInfo() {
     const asn = execSync("lsappinfo front", { encoding: "utf8" }).trim();
     if (!asn) return { name: "", bundleId: "", pid: null };
     const out = execSync(`lsappinfo info -only name,bundleID,pid ${asn}`, { encoding: "utf8" });
-    const name = /"([^"]*)"/.exec(out);
-    const bundle = /bundleID="([^"]*)"/.exec(out);
-    const pid = /\bpid\s*=\s*(\d+)/.exec(out);
-    return { name: name ? name[1] : "", bundleId: bundle ? bundle[1] : "", pid: pid ? Number(pid[1]) : null };
+    // macOS 15+ 的 lsappinfo 输出键名是 "LSDisplayName" / "CFBundleIdentifier" /
+    // "pid"=123（旧版是 name / bundleID）。两种都认，否则会把键名本身当作前台应用名。
+    const pick = (...keys) => {
+      for (const k of keys) {
+        const m = new RegExp('"' + k + '"\\s*=\\s*"([^"]*)"').exec(out);
+        if (m) return m[1];
+      }
+      return "";
+    };
+    const name = pick("LSDisplayName", "name");
+    const bundle = pick("CFBundleIdentifier", "bundleID", "bundleId");
+    const pid = /"?pid"?\s*=\s*(\d+)/.exec(out);
+    return { name, bundleId: bundle, pid: pid ? Number(pid[1]) : null };
   } catch {
     return { name: "", bundleId: "", pid: null };
   }

@@ -182,7 +182,7 @@ describe('常驻命名 shell 池（真实 zsh）', () => {
     expect(preRes.stdout).toBe('');
   }, 20000);
 
-  it('SP-8 大输出落盘：行数/文件/续读 sed 命令在常驻 shell 里照常可用；超 4MB 截断不撑爆内存', async () => {
+  it('SP-8 大输出落盘：文件保留供内部排查，回填 fail-closed 不暴露路径；超 4MB 截断不撑爆内存', async () => {
     if (!posix) return;
     pool = createAgentShellPool();
     const proj = path.join(root, 'proj');
@@ -194,17 +194,20 @@ describe('常驻命名 shell 池（真实 zsh）', () => {
     expect(r.output_file).toBe(outFile);
     expect(existsSync(outFile)).toBe(true);
     const msg = formatShellResult(7, r);
-    expect(msg).toContain('完整：' + outFile);
-    expect(msg).toMatch(/\n… 省略 \d+ 行 …\n/);
-    expect(msg.length).toBeLessThan(5400);
-    const m = msg.match(/继续看：(sed -n '\d+,\d+p' .+)/);
-    expect(m).toBeTruthy();
-    const follow = await pool.run({ command: m[1] });
+    expect(msg).toContain('（输出超过回填预算：共 3000 行 / ');
+    expect(msg).toContain('上限 4000 字，本次未返回正文');
+    expect(msg).not.toContain('… 省略 ');
+    expect(msg.length).toBeLessThan(500);
+    expect(msg).not.toContain('完整：');
+    expect(msg).not.toContain('继续看：');
+    expect(msg).not.toContain(outFile);
+    const follow = await pool.run({ command: 'seq 100 159' });
     expect(follow.exit_code).toBe(0);
     expect(follow.cwd).toBe(proj);
     const lines = follow.stdout.trim().split('\n');
     expect(lines).toHaveLength(60);
-    expect(Number(lines[0])).toBeGreaterThan(1);
+    expect(lines[0]).toBe('100');
+    expect(lines[lines.length - 1]).toBe('159');
 
     const huge = await pool.run({ command: 'seq 1 1200000' });
     expect(huge.ok).toBe(true);

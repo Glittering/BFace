@@ -101,6 +101,96 @@ export async function readAgentReplies(pageManager, tabId, provider) {
   }
 }
 
+export function chatKeyOf(url, provider) {
+  try {
+    if (!aiProviders.isProviderChatUrl(url, provider)) return '';
+    const path = new URL(String(url)).pathname;
+    const rawBase = new URL(provider.chatUrl).pathname;
+    const basePath = rawBase.endsWith('/') ? rawBase : rawBase + '/';
+    const bareBase = basePath.length > 1 ? basePath.slice(0, -1) : basePath;
+    if (path === basePath || path === bareBase) return '';
+    let rest = path;
+    if (path.startsWith(basePath)) rest = path.slice(basePath.length);
+    return rest.replace(/^\/+|\/+$/g, '');
+  } catch (_) { return ''; }
+}
+
+export function chatGptConversationIdFromUrl(url) {
+  try {
+    const pathname = new URL(String(url || '')).pathname;
+    const match = pathname.match(/\/(?:c|uc)\/([A-Za-z0-9_-]+)\/?$/);
+    return match ? match[1] : '';
+  } catch (_) { return ''; }
+}
+
+export function chatGptRawMessageText(data, messageId) {
+  const node = data && data.mapping && messageId ? data.mapping[messageId] : null;
+  const message = node && node.message;
+  if (!message) return '';
+  const content = message.content || {};
+  let text = '';
+  if (Array.isArray(content.parts)) {
+    text = content.parts
+      .map((part) => (typeof part === 'string' ? part : (part && typeof part.text === 'string' ? part.text : '')))
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (!text && typeof content.text === 'string') text = content.text;
+  return text;
+}
+
+/**
+ * 网页 Markdown 渲染会改写未进入代码块的 JSON（例如把 \" 吃成 "）。
+ * 仅当 DOM 解析失败时，从 ChatGPT 已登录页面的同源会话数据取该条助手原文；
+ * 取不到就返回 null，由调用方走原有的重试逻辑。其它平台暂不实现。
+ */
+export async function readAgentRawReply(pageManager, tabId, provider, messageId) {
+  if (!provider || provider.id !== 'chatgpt') return null;
+  if (typeof messageId !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(messageId)) return null;
+  const wc = liveWebContents(pageManager, tabId);
+  if (!wc || typeof wc.executeJavaScript !== 'function') return null;
+  const url = wc.getURL ? wc.getURL() : '';
+  if (!aiProviders.isProviderChatUrl(url, provider)) return null;
+  const convId = chatGptConversationIdFromUrl(url);
+  if (!convId) return null;
+  const script = `(async () => {
+    const cid = ${JSON.stringify(convId)};
+    const mid = ${JSON.stringify(messageId)};
+    try {
+      const sessionRes = await fetch('/api/auth/session', { credentials: 'include' });
+      if (!sessionRes.ok) return { ok: false, error: 'session_http_' + sessionRes.status };
+      const session = await sessionRes.json();
+      const token = session && session.accessToken;
+      if (!token) return { ok: false, error: 'no_access_token' };
+      const res = await fetch('/backend-api/conversation/' + encodeURIComponent(cid), {
+        credentials: 'include',
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      if (!res.ok) return { ok: false, error: 'conversation_http_' + res.status };
+      const data = await res.json();
+      const node = data && data.mapping && data.mapping[mid];
+      const message = node && node.message;
+      if (!message) return { ok: false, error: 'message_not_found' };
+      const content = message.content || {};
+      let text = '';
+      if (Array.isArray(content.parts)) {
+        text = content.parts
+          .map((part) => (typeof part === 'string' ? part : (part && typeof part.text === 'string' ? part.text : '')))
+          .filter(Boolean)
+          .join('\n');
+      }
+      if (!text && typeof content.text === 'string') text = content.text;
+      return text ? { ok: true, text } : { ok: false, error: 'empty_message' };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e).slice(0, 120) };
+    }
+  })()`;
+  try {
+    const res = await wc.executeJavaScript(script);
+    return res && res.ok === true && typeof res.text === 'string' && res.text ? res.text : null;
+  } catch (_) { return null; }
+}
+
 export async function readAgentMessageIds(pageManager, tabId, provider) {
   const wc = liveWebContents(pageManager, tabId);
   if (!wc) return null;
@@ -359,4 +449,16 @@ export async function executeAgentTool(pageManager, targetTab, action, options =
     }
   }
   return { ok: false, error: 'unknown_tool' };
+}
+
+// DOM 渲染可能改写模型原文（例如 ChatGPT 把 JSON 里的 \" 显示成 "）。
+// 严格解析失败时回源取一次原文再按同一严格解析器判一次；任何一步失败都原样返回，
+// 由调用方继续走原有的一次重试，绝不做宽松 JSON 修复。
+export async function recoverAgentReply(parsed, reply, readRawReply, parseReply) {
+  if (!(parsed && parsed.kind === 'invalid' && parsed.error === 'invalid_json' && reply && reply.id)) return parsed;
+  let rawText = null;
+  try { rawText = await readRawReply(reply); } catch (_) { rawText = null; }
+  if (typeof rawText !== 'string' || !rawText || rawText === reply.text) return parsed;
+  const rawParsed = parseReply(rawText);
+  return rawParsed.kind === 'tool' || rawParsed.kind === 'final' ? rawParsed : parsed;
 }

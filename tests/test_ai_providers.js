@@ -419,6 +419,74 @@ describe('页面注入脚本', () => {
     expect(window.__aiBrowserAsk['chatgpt\u0000' + prompt]).toBeTruthy();
   });
 
+  it('AI-6h ChatGPT 上下文窗口满弹窗：识别「新聊天」并从发送后探测进入恢复流程', () => {
+    const dom = new JSDOM(
+      '<aside role="status"><div><h3>上下文窗口已达上限</h3><div>开启新聊天，并带入自动生成的当前对话摘要；或升级套餐，继续当前对话</div></div>' +
+      '<div><button id="new">新聊天</button><button>领取免费优惠</button></div></aside>' +
+      '<div contenteditable="true" role="textbox" aria-label="询问 ChatGPT" class="ProseMirror"><p>旧会话待发命令</p></div>' +
+      '<button aria-label="发送"></button>',
+      { url: 'https://chatgpt.com/c/old', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    const btn = doc.querySelector('#new');
+    const ed = doc.querySelector('[contenteditable="true"]');
+    patchRect(btn); patchRect(ed);
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', '旧会话待发命令', { probeOnly: true }))).toBe('new_chat:50,15');
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', '旧会话待发命令'))).toBe('new_chat:50,15');
+  });
+
+  it('AI-6i ChatGPT 普通侧栏「新聊天」按钮不触发上下文满续接', () => {
+    const dom = new JSDOM(
+      '<aside><button>新聊天</button></aside>' +
+      '<div contenteditable="true" role="textbox" aria-label="询问 ChatGPT" class="ProseMirror"><p><br></p></div>',
+      { url: 'https://chatgpt.com/c/old', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const btn = window.document.querySelector('button');
+    const ed = window.document.querySelector('[contenteditable="true"]');
+    patchRect(btn); patchRect(ed);
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', '继续'))).toBe('need_type');
+  });
+
+  it('AI-6i2 ChatGPT 对话正文里提到 context window full 时，不能把外层「新聊天」当弹窗', () => {
+    const dom = new JSDOM(
+      '<aside><button id="side">新聊天</button></aside>' +
+      '<main><article>用户问：为什么 context window full 会出现？</article>' +
+      '<button id="other">新聊天</button></main>' +
+      '<div contenteditable="true" role="textbox" aria-label="询问 ChatGPT" class="ProseMirror"><p><br></p></div>',
+      { url: 'https://chatgpt.com/c/old', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    for (const el of doc.querySelectorAll('button')) patchRect(el);
+    patchRect(doc.querySelector('[contenteditable="true"]'));
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', '继续'))).toBe('need_type');
+  });
+
+  it('AI-6j ChatGPT 自动摘要草稿：追加输入保留摘要，probeOnly 区分布局状态', () => {
+    const dom = new JSDOM(
+      '<div contenteditable="true" role="textbox" aria-label="询问 ChatGPT" class="ProseMirror"><p>此前对话摘要</p></div>' +
+      '<button aria-label="发送" disabled></button>',
+      { url: 'https://chatgpt.com/c/new', runScripts: 'dangerously' }
+    );
+    const { window } = dom;
+    const doc = window.document;
+    const ed = doc.querySelector('[contenteditable="true"]');
+    const send = doc.querySelector('button');
+    patchRect(ed); patchRect(send);
+    const prompt = '工具结果';
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', prompt, { append: true, probeOnly: true }))).toBe('other');
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', prompt, { append: true }))).toBe('need_type_append');
+    // 可信输入在摘要末尾追加了待发文本。
+    ed.innerHTML = '<p>此前对话摘要</p><p>工具结果</p>';
+    send.disabled = false;
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', prompt, { append: true, probeOnly: true }))).toBe('filled');
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', prompt, { append: true }))).toBe('filled');
+    ed.innerHTML = '<p><br></p>';
+    expect(window.eval(ai.buildAutoSendScript('chatgpt', prompt, { append: true, probeOnly: true }))).toBe('empty');
+  });
+
   it('AI-6g 元宝：Quill 走可信输入，只按 #yuanbao-send-btn 的坐标点击发送', () => {
     const dom = new JSDOM(
       '<div id="searchbar-editor"><div class="ql-editor" contenteditable="true"></div></div>' +
@@ -1105,6 +1173,49 @@ describe('自动发送编排（askAi）', () => {
     expect(calls.eval.join('\n')).toContain('"trustedInput":true');
     expect(calls.eval.join('\n')).not.toContain('"loginOnly":true');
     expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 60 && e.y === 70)).toBe(true);
+  });
+
+  it('AI-36b ChatGPT 发送后弹出上下文上限：自动点新聊天并在新会话发出待发内容', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://chatgpt.com/c/old',
+      statuses: ['filled', 'filled', 'click:60,70', 'new_chat:80,90', 'need_type', 'filled', 'filled', 'click:60,70', 'empty'],
+    });
+    const r = await sendAiPrompt({
+      pageManager,
+      tabId: 1,
+      provider: mkProvider('chatgpt'),
+      text: '工具结果续接',
+      wait: async () => {},
+      pollMs: 10,
+      timeoutMs: 3000,
+    });
+    expect(r).toEqual({ ok: true, sent: true, via: 'button', newChat: true });
+    expect(calls.typed).toEqual(['工具结果续接']);
+    expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 80 && e.y === 90)).toBe(true);
+    expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 60 && e.y === 70)).toBe(true);
+  });
+
+  it('AI-36c ChatGPT 上限提示晚出现：发送后探测窗口内仍能捕获并续接', async () => {
+    const { pageManager, calls } = makeFakePage({
+      url: 'https://chatgpt.com/c/old',
+      statuses: [
+        'filled', 'filled', 'click:60,70',
+        'filled', 'filled', 'filled', 'new_chat:80,90',
+        'need_type_append', 'filled', 'filled', 'click:60,70', 'empty',
+      ],
+    });
+    const r = await sendAiPrompt({
+      pageManager,
+      tabId: 1,
+      provider: mkProvider('chatgpt'),
+      text: '工具结果续接',
+      wait: async () => {},
+      pollMs: 10,
+      timeoutMs: 3000,
+    });
+    expect(r).toEqual({ ok: true, sent: true, via: 'button', newChat: true });
+    expect(calls.typed).toEqual(['\n\n工具结果续接']);
+    expect(calls.input.some((e) => e.type === 'mouseDown' && e.x === 80 && e.y === 90)).toBe(true);
   });
 
   it('AI-37 元宝未登录：从地址栏打开、可信输入后按 #yuanbao-send-btn 发送，不走登录门禁', async () => {

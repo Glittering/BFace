@@ -26,7 +26,7 @@ describe('AI Agent 工具链联合验收', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('FLOW-1 shell：常驻池 cd 跨调用生效 → 大输出落盘 → 照回填里的 sed 命令追读', async () => {
+  it('FLOW-1 shell：常驻池 cd 跨调用生效 → 大输出落盘 → 超预算 fail-closed 不暴露路径 → 拆小查询重查', async () => {
     if (!posix) return;
     const proj = path.join(root, 'proj');
     const pool = createAgentShellPool();
@@ -49,24 +49,28 @@ describe('AI Agent 工具链联合验收', () => {
     expect(typeof r2.output_file).toBe('string');
     const m2 = buildToolResultMessage(2, 'shell', r2);
     expect(m2.startsWith('[2] shell · exit=0 · cwd=' + proj)).toBe(true);
-    expect(m2).toContain('… 省略 ');
-    expect(m2).toContain('完整：' + r2.output_file);
+    expect(m2).toContain('（输出超过回填预算：共 2000 行 / ');
+    expect(m2).toContain('上限 4000 字，本次未返回正文');
+    expect(m2).toContain('请缩小查询范围或加过滤后重跑');
+    expect(m2).not.toContain('\n1\n');
     expect(m2).not.toContain('\n1000\n');
+    expect(m2).not.toContain('… 省略 ');
+    expect(m2).not.toContain('完整：');
+    expect(m2).not.toContain('继续看：');
+    expect(m2).not.toContain(r2.output_file);
+    expect(m2.length).toBeLessThan(500);
 
-    const m = m2.match(/继续看：(sed -n '\d+,\d+p' .+)/);
-    expect(m).toBeTruthy();
     const r3 = await executeAgentTool(null, null, {
-      name: 'shell', args: { command: m[1], shell: 'dev' },
+      name: 'shell', args: { command: 'seq 100 159', shell: 'dev' },
     }, { shellPool: pool, outputFile: path.join(spool, '3.out') });
     expect(r3.exit_code).toBe(0);
     const lines = r3.stdout.trim().split('\n');
     expect(lines.length).toBe(60);
-    const start = Number(String(lines[0]));
+    expect(lines[0]).toBe('100');
     const m3 = buildToolResultMessage(3, 'shell', r3);
     expect(m3.startsWith('[3] shell[dev] · exit=0 · cwd=' + os.homedir())).toBe(true);
     expect(m3).toContain(lines[0] + '\n');
     expect(m3).toContain(lines[lines.length - 1]);
-    expect(start).toBeGreaterThan(1);
     } finally {
       pool.dispose();
     }

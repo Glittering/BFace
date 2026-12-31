@@ -584,6 +584,30 @@ describe('首屏 request 侧丢失：responseReceived 冷启动记录', () => {
     expect(d1.request.redirect_index).toBe(1);
   });
 
+  it('NM-36 响应体抓取仍在途时立即读取：必须等待同一请求完成，不能误报 BODY_UNAVAILABLE', async () => {
+    const m = mkMonitor();
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    m.setBodyFetcher(TAB, async (requestId, kind) => {
+      if (kind !== 'response') return null;
+      return pending;
+    });
+    const id = fireGet(m, 'https://x.test/api/slow', 'slow-body');
+    m.onResponseReceived(TAB, {
+      requestId: id,
+      type: 'Fetch',
+      response: { url: 'https://x.test/api/slow', status: 200, mimeType: 'text/plain', headers: { 'content-type': 'text/plain' } },
+    });
+    m.onLoadingFinished(TAB, { requestId: id, timestamp: 1000.5, encodedDataLength: 20 });
+    const rec = m.list({ tab: TAB }).requests[0];
+    // onLoadingFinished 已发起 fire-and-forget 抓取；此时调用方立刻读 body。
+    const read = m.get(rec.network_id, { include_response_body: true });
+    release({ data: 'SLOW-BODY' });
+    const detail = await read;
+    expect(detail.response.body.raw.data).toBe('SLOW-BODY');
+    expect(detail.response.body.complete).toBe(true);
+  });
+
   it('NM-31 没有 requestWillBeSent 的 loadingFailed 也留记录（URL 未知但错误与类型可查）', () => {
     const m = mkMonitor();
     m.onLoadingFailed(TAB, {

@@ -135,6 +135,37 @@ async function ensureChatLogin(options) {
   return { ok: false, error: 'login_timeout' };
 }
 
+async function confirmSubmit(wc, provider, prompt, options) {
+  if (!provider || !provider.contextLimit) return { status: 'sent' };
+  const { deadline, pollMs, wait, shouldContinue, append } = options;
+  // 上下文上限是点击发送后由服务端返回的，不同网络下可能晚 1 秒以上才渲染出提示条。
+  // 成功发送时编辑器通常很快清空（probe 直接返回 empty），所以这里宁可多等一会儿。
+  const until = Math.min(deadline, Date.now() + 2500);
+  let probes = 0;
+  while (Date.now() < until && probes < 25) {
+    probes += 1;
+    await wait(Math.min(Math.max(40, pollMs || 40), 100));
+    if (Date.now() >= deadline) break;
+    if (typeof shouldContinue === 'function' && !shouldContinue()) return { status: 'cancelled' };
+    let status = '';
+    try {
+      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt, {
+        probeOnly: true,
+        append: !!append,
+      }));
+    } catch (_) {
+      // 页面在发送后导航（例如新会话从 / 跳到 /c/<id>），说明提交已经成功。
+      return { status: 'sent' };
+    }
+    if (typeof status !== 'string' || !status) continue;
+    if (status.startsWith('new_chat:')) return { status: 'new_chat', raw: status };
+    if (status === 'empty' || status === 'other') return { status: 'sent' };
+    if (status === 'filled' || status === 'waiting') continue;
+    return { status: 'sent' };
+  }
+  return { status: 'sent' };
+}
+
 /**
  * 在已经打开的 AI 聊天页里填入并发送一条消息。
  * 进入页面先过统一登录门禁，再处理填写与发送；提示由调用方决定。
@@ -160,6 +191,32 @@ export async function sendAiPrompt(options) {
   let sawProviderPage = false;
   let focusEmulated = false;
   let typedAttempts = 0;
+  let recoveredNewChat = false;
+  let appendMode = false;
+  let newChatClicks = 0;
+  let lastNewChatClickAt = 0;
+  const parsePoint = (status, prefix) => {
+    const pos = String(status).slice(prefix.length).split(',');
+    const x = Number(pos[0]);
+    const y = Number(pos[1]);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  };
+  const handleNewChat = async (status, wc) => {
+    if (Date.now() - lastNewChatClickAt < 1500) return 'wait';
+    if (newChatClicks >= 2) return 'limit';
+    const pt = parsePoint(status, 'new_chat:');
+    if (!pt) return 'bad';
+    if (liveWebContents(pageManager, tabId) !== wc
+      || !aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) return 'gone';
+    if (!(await clickAt(pageManager, tabId, wc, pt.x, pt.y))) return 'bad';
+    newChatClicks += 1;
+    lastNewChatClickAt = Date.now();
+    recoveredNewChat = true;
+    appendMode = true;
+    return 'clicked';
+  };
+  const success = (via) => ({ ok: true, sent: true, via, ...(recoveredNewChat ? { newChat: true } : {}) });
+  sendLoop:
   while (Date.now() < deadline) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
     const wc = liveWebContents(pageManager, tabId);
@@ -185,30 +242,48 @@ export async function sendAiPrompt(options) {
     }
     let status = '';
     try {
-      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt));
+      status = await wc.executeJavaScript(aiProviders.buildAutoSendScript(provider.id, prompt, { append: appendMode }));
     } catch (_) {
       await wait(pollMs);
       continue;
     }
+    if (typeof status === 'string' && status.startsWith('new_chat:')) {
+      const act = await handleNewChat(status, wc);
+      if (act === 'clicked' || act === 'wait') {
+        await wait(pollMs);
+        continue sendLoop;
+      }
+      return { ok: false, error: act === 'limit' ? 'context_limit' : 'send_failed' };
+    }
     if (typeof status === 'string' && status.startsWith('click:')) {
-      const pos = status.slice(6).split(',');
-      const x = Number(pos[0]);
-      const y = Number(pos[1]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: 'send_failed' };
+      const pt = parsePoint(status, 'click:');
+      if (!pt) return { ok: false, error: 'send_failed' };
       if (liveWebContents(pageManager, tabId) !== wc
         || !aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', provider)) {
         return { ok: false, error: 'navigated_away' };
       }
-      if (!(await clickAt(pageManager, tabId, wc, x, y))) {
+      if (!(await clickAt(pageManager, tabId, wc, pt.x, pt.y))) {
         return { ok: false, error: 'send_failed' };
       }
-      return { ok: true, sent: true, via: 'button' };
+      const confirmed = await confirmSubmit(wc, provider, prompt, {
+        deadline, pollMs, wait, shouldContinue, append: appendMode,
+      });
+      if (confirmed.status === 'new_chat') {
+        const act = await handleNewChat(confirmed.raw, wc);
+        if (act === 'clicked' || act === 'wait') {
+          await wait(pollMs);
+          continue sendLoop;
+        }
+        return { ok: false, error: act === 'limit' ? 'context_limit' : 'send_failed' };
+      }
+      if (confirmed.status === 'cancelled') return { ok: false, error: 'cancelled' };
+      return success('button');
     }
-    if (status === 'need_type') {
+    if (status === 'need_type' || status === 'need_type_append') {
       // 富文本编辑器（ProseMirror 等）对 JS 改 DOM 不认：用 Electron 的可信文本输入送入
       if (typedAttempts < 3 && typeof wc.insertText === 'function') {
         typedAttempts++;
-        try { wc.insertText(prompt); } catch (_) { /* 下一轮再看页面状态 */ }
+        try { wc.insertText(status === 'need_type_append' ? '\n\n' + prompt : prompt); } catch (_) { /* 下一轮再看页面状态 */ }
       }
       await wait(pollMs);
       continue;
@@ -219,7 +294,19 @@ export async function sendAiPrompt(options) {
         return { ok: false, error: 'navigated_away' };
       }
       if (!(await pressEnter(pageManager, tabId, wc))) return { ok: false, error: 'send_failed' };
-      return { ok: true, sent: true, via: 'enter' };
+      const confirmed = await confirmSubmit(wc, provider, prompt, {
+        deadline, pollMs, wait, shouldContinue, append: appendMode,
+      });
+      if (confirmed.status === 'new_chat') {
+        const act = await handleNewChat(confirmed.raw, wc);
+        if (act === 'clicked' || act === 'wait') {
+          await wait(pollMs);
+          continue sendLoop;
+        }
+        return { ok: false, error: act === 'limit' ? 'context_limit' : 'send_failed' };
+      }
+      if (confirmed.status === 'cancelled') return { ok: false, error: 'cancelled' };
+      return success('enter');
     }
     if (status === 'login_required') {
       return { ok: false, error: 'login_required' };
@@ -236,6 +323,8 @@ function notifyAiError(provider, error, notify) {
     notify(provider.name + ' 登录入口没有出现，请稍后重试');
   } else if (error === 'timeout') {
     notify(provider.name + ' 页面没有找到输入框，消息未发送');
+  } else if (error === 'context_limit') {
+    notify(provider.name + ' 上下文窗口已满，自动开启新聊天失败，请手动点「新聊天」后再试');
   }
 }
 

@@ -162,6 +162,12 @@ const PROVIDERS = [
     // ChatGPT 未登录也可直接匿名对话；页面顶部始终有「登录 / 免费注册」，
     // 不能把它当登录门禁（否则会像千问/豆包一样永远被挡在聊天页外）。
     loginTip: 'ChatGPT 需要先登录：请登录后再点一次 AI 按钮发送',
+    // 网页端上下文满后的提示（中英文都见过）：只认包含上限文案的弹窗/紧凑容器里
+    // 的「新聊天」按钮，绝不点侧栏里同名的普通「新聊天」。
+    contextLimit: {
+      textPattern: '上下文窗口(?:已满|已达上限|已经满)|已达到?上下文窗口上限|对话记忆(?:已满|达到上限)|context window (?:is )?full|chat memory (?:is )?full',
+      newChatLabels: ['新聊天', '新建聊天', '开启新聊天', '开始新聊天', 'start a new chat', 'start new chat', 'new chat'],
+    },
     agentReply: {
       // 匿名布局是 data-message-role 的 li + 正文 data-assistant-markdown；
       // 登录后的 Web 是 data-turn-response="answer" + 正文 data-dil-response。
@@ -286,7 +292,11 @@ function buildAutoSendScript(providerId, text, options) {
     loginSelectors: provider.loginSelectors || [],
     loginTexts: provider.loginTexts || [],
     promoDialogTexts: provider.promoDialogTexts || [],
+    contextLimitPattern: provider.contextLimit ? provider.contextLimit.textPattern : '',
+    contextLimitLabels: provider.contextLimit ? (provider.contextLimit.newChatLabels || []).map((x) => String(x).toLowerCase()) : [],
     trustedInput: !!provider.trustedInput,
+    append: !!(options && options.append),
+    probeOnly: !!(options && options.probeOnly),
     loginOnly: !!(options && options.loginOnly),
     loginProbeOnly: !!(options && options.loginProbeOnly),
   });
@@ -310,6 +320,49 @@ function buildAutoSendScript(providerId, text, options) {
         for (var j = 0; j < list.length; j++) if (visible(list[j])) return list[j];
       }
       return null;
+    }
+    function contextLimitAction() {
+      if (!cfg.contextLimitPattern) return '';
+      var re;
+      try { re = new RegExp(cfg.contextLimitPattern, 'i'); } catch (e) { return ''; }
+      var labels = cfg.contextLimitLabels || [];
+      if (!labels.length) return '';
+      var nodes = document.querySelectorAll('button, [role="button"], a');
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!visible(el)) continue;
+        // 侧栏/顶栏本来就有常驻的「新聊天」入口，绝不把它当成上下文满弹窗按钮；
+        // 但 ChatGPT 的上限提示条本身是 <aside role="status">，不能一起排除。
+        try {
+          if (el.closest('nav, header, [role="navigation"]')) continue;
+          var asideWrap = el.closest('aside');
+          if (asideWrap && asideWrap.getAttribute('role') !== 'status' && asideWrap.getAttribute('role') !== 'alert') continue;
+        } catch (e) {}
+        var label = String(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText || el.textContent || '')
+          .replace(/\\s+/g, ' ').trim().toLowerCase();
+        if (!label || label.length > 48) continue;
+        var matched = false;
+        for (var l = 0; l < labels.length; l++) {
+          if (label === labels[l] || label.indexOf(labels[l]) !== -1) { matched = true; break; }
+        }
+        if (!matched) continue;
+        var p = el.parentElement;
+        for (var depth = 0; depth < 7 && p && p !== document.body && p !== document.documentElement; depth++, p = p.parentElement) {
+          var tag = String(p.tagName || '').toLowerCase();
+          if (tag === 'nav' || tag === 'header') break;
+          // 已经爬到包含消息 <article> 的外层容器，说明命中的是聊天正文里
+          // 恰好出现的同名字样，不是弹窗；继续向上只会误点到侧栏入口。
+          try { if (p.querySelector('article')) break; } catch (e) {}
+          var txt = String(p.innerText || p.textContent || '');
+          if (txt.length > 800) break;
+          if (re.test(txt)) {
+            var r = el.getBoundingClientRect();
+            if (!r || r.width <= 0 || r.height <= 0) return '';
+            return 'new_chat:' + Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2);
+          }
+        }
+      }
+      return '';
     }
     function dismissPromoDialog() {
       var markers = cfg.promoDialogTexts || [];
@@ -386,6 +439,10 @@ function buildAutoSendScript(providerId, text, options) {
     // 它挡着输入区，先关闭；观察器负责处理随后迟到的同一种弹窗。
     armPromoWatcher();
     if (dismissPromoDialog()) return 'dismissed';
+    if (!cfg.loginOnly && !cfg.loginProbeOnly) {
+      var limitAction = contextLimitAction();
+      if (limitAction) return limitAction;
+    }
     // 未登录检测放在最前：页面可能仍有可用输入框。
     if (loginDialogVisible()) return 'login_required';
     // loginOnly 的第二次探测：刚点过登录入口，先等扫码框渲染，别每
@@ -433,9 +490,37 @@ function buildAutoSendScript(providerId, text, options) {
       }
       return String(copy.textContent || '').replace(/\\s+/g, '');
     }
+    function normText(v) { return String(v == null ? '' : v).replace(/\\s+/g, ''); }
+    function hasEditorContent() {
+      return isCE ? contentText().length > 0 : String(input.value || '').trim().length > 0;
+    }
+    function caretToEnd() {
+      try { input.focus(); } catch (e) {}
+      try {
+        if (isCE) {
+          var sel = window.getSelection();
+          var range = document.createRange();
+          range.selectNodeContents(input);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } else if (input.setSelectionRange) {
+          var len = String(input.value || '').length;
+          input.setSelectionRange(len, len);
+        }
+      } catch (e) {}
+    }
     function matchesText() {
-      return isCE ? contentText() === String(cfg.text).replace(/\\s+/g, '')
-        : contentText().trim() === cfg.text.trim();
+      var cur = isCE ? contentText() : String(input.value || '').trim();
+      if (cfg.append) {
+        var want = normText(cfg.text);
+        return want ? normText(cur).indexOf(want) !== -1 : cur.length === 0;
+      }
+      return isCE ? cur === normText(cfg.text) : cur === cfg.text.trim();
+    }
+    if (cfg.probeOnly) {
+      if (!hasEditorContent()) return 'empty';
+      return matchesText() ? 'filled' : 'other';
     }
     var store = window.__aiBrowserAsk || (window.__aiBrowserAsk = {});
     var key = cfg.id + '\\u0000' + cfg.text;
@@ -456,17 +541,20 @@ function buildAutoSendScript(providerId, text, options) {
     if (!state) {
       var alreadyFilled = matchesText();
       if (!alreadyFilled) {
+        var appendHere = !!(cfg.append && hasEditorContent());
         if (cfg.trustedInput) {
           // trustedInput 不只适用于 contenteditable：React 受控 textarea
           // 也要求可信输入，否则站点只更新了 DOM/启用态，提交逻辑仍是旧的。
-          if (isCE) selectAllEditable();
-          else {
+          if (isCE) {
+            if (appendHere) caretToEnd(); else selectAllEditable();
+          } else {
             try {
               input.focus();
-              if (input.select) input.select();
+              if (appendHere) caretToEnd();
+              else if (input.select) input.select();
             } catch (e) {}
           }
-          return 'need_type';
+          return appendHere ? 'need_type_append' : 'need_type';
         }
         if (isCE) {
           // contenteditable（tiptap/ProseMirror 等）尽量先在页内插入；失败则全选后交主进程可信输入

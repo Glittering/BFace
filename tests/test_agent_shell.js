@@ -53,32 +53,26 @@ describe('shell 回填格式（纯文本）', () => {
     expect(long.length).toBeLessThan(1000);
   });
 
-  it('F-4 超 4000 字：头重尾轻、给省略行数、落盘路径和下一条 sed 命令', () => {
+  it('F-4 超 4000 字：fail-closed 不返回半截正文，只报总行数/字符数与预算，不暴露落盘路径', () => {
     const lines = [];
     for (let i = 1; i <= 2000; i += 1) lines.push('line-' + String(i).padStart(4, '0'));
+    const raw = lines.join('\n');
     const text = formatShellResult(18, okResult({
-      stdout: lines.join('\n') + '\n',
+      stdout: raw + '\n',
       output_file: '/tmp/bface-agent-shell-x/18.out',
       lines: 2000,
     }));
-    expect(text).toContain('line-0001');
-    expect(text).toContain('line-2000');
-    expect(text).not.toContain('line-1000');
-    expect(text).toMatch(/\n… 省略 \d+ 行 …\n/);
-    expect(text).toContain('完整：/tmp/bface-agent-shell-x/18.out');
-    expect(text).toContain('（共 2000 行，显示前 ');
-    const totalBody = text.length;
-    // 头 2800 + 尾 800 + 头尾各多收一行 + 说明文字，远小于原始输出
-    expect(totalBody).toBeLessThan(SHELL_RESULT_MAX_CHARS + 1400);
-    expect(lines.join('\n').length).toBeGreaterThan(12000);
-
-    const m = text.match(/继续看：sed -n '(\d+),(\d+)p' (\/tmp\/bface-agent-shell-x\/18\.out)/);
-    expect(m).toBeTruthy();
-    const start = Number(m[1]);
-    const end = Number(m[2]);
-    expect(start).toBeGreaterThan(1);
-    expect(end).toBeLessThan(2000);
-    expect(end - start + 1).toBe(60);
+    expect(text).toBe('[18] shell · exit=0\n（输出超过回填预算：共 2000 行 / '
+      + raw.length + ' 字符，上限 ' + SHELL_RESULT_MAX_CHARS
+      + ' 字，本次未返回正文。请缩小查询范围或加过滤后重跑。）');
+    expect(text).not.toContain('line-0001');
+    expect(text).not.toContain('line-2000');
+    expect(text).not.toContain('… 省略 ');
+    expect(text).not.toContain('完整：');
+    expect(text).not.toContain('继续看：');
+    expect(text).not.toContain('/tmp/bface-agent-shell-x/18.out');
+    expect(text.length).toBeLessThan(500);
+    expect(raw.length).toBeGreaterThan(12000);
   });
 
   it('F-5 单行超 400 字截断、ANSI 与 CRLF 清洗', () => {
@@ -92,13 +86,17 @@ describe('shell 回填格式（纯文本）', () => {
     expect(ansi).not.toContain('\u001b');
   });
 
-  it('F-6 没有落盘文件时（mock / 落盘失败）也照常格式化，只是不给 sed', () => {
+  it('F-6 没有落盘文件时（mock / 落盘失败）也按 fail-closed 返回预算错误，不带半截正文', () => {
     const lines = [];
     for (let i = 1; i <= 2000; i += 1) lines.push('line-' + String(i).padStart(4, '0'));
     const text = formatShellResult(19, okResult({ stdout: lines.join('\n') }));
-    expect(text).toMatch(/… 省略 \d+ 行 …/);
+    expect(text).toContain('（输出超过回填预算：共 2000 行 / ');
+    expect(text).toContain('上限 ' + SHELL_RESULT_MAX_CHARS + ' 字，本次未返回正文');
+    expect(text).not.toContain('line-0001');
+    expect(text).not.toContain('… 省略 ');
     expect(text).not.toContain('完整：');
     expect(text).not.toContain('继续看：');
+    expect(text.length).toBeLessThan(500);
   });
 });
 
@@ -148,7 +146,7 @@ describe('runAgentShell 会话 cwd 与落盘（真实 zsh）', () => {
     expect(r.cwd).toBe(os.homedir());
   }, 20000);
 
-  it('I-4 大输出落盘，按回填里的 sed 提示确实能取回中间那段', async () => {
+  it('I-4 大输出仍落盘供内部排查，但回填 fail-closed 且不暴露临时路径；模型可直接拆小查询重查', async () => {
     if (!posix) return;
     const out = path.join(root, '18.out');
     const r = await runAgentShell({ command: 'seq 1 2000' }, { cwd: root, outputFile: out });
@@ -158,14 +156,20 @@ describe('runAgentShell 会话 cwd 与落盘（真实 zsh）', () => {
     expect(existsSync(out)).toBe(true);
 
     const text = formatShellResult(18, r);
-    const m = text.match(/继续看：sed -n '(\d+),(\d+)p' (.+)/);
-    expect(m).toBeTruthy();
-    const start = Number(m[1]);
-    const end = Number(m[2]);
-    const follow = await runAgentShell({ command: m[0].slice('继续看：'.length) }, { cwd: r.cwd });
+    expect(text).toContain('（输出超过回填预算：共 2000 行 / ');
+    expect(text).toContain('上限 4000 字，本次未返回正文');
+    expect(text).not.toContain('1\n2\n3');
+    expect(text).not.toContain('… 省略 ');
+    expect(text).not.toContain('完整：');
+    expect(text).not.toContain('继续看：');
+    expect(text).not.toContain(out);
+    expect(text.length).toBeLessThan(500);
+
+    const follow = await runAgentShell({ command: 'seq 100 159' }, { cwd: r.cwd });
     expect(follow.exit_code).toBe(0);
-    expect(follow.stdout.trim().split('\n')).toHaveLength(end - start + 1);
-    expect(follow.stdout.trim().split('\n')[0]).toBe(String(start));
-    expect(follow.stdout.trim().split('\n').pop()).toBe(String(end));
+    const followLines = follow.stdout.trim().split('\n');
+    expect(followLines).toHaveLength(60);
+    expect(followLines[0]).toBe('100');
+    expect(followLines[followLines.length - 1]).toBe('159');
   }, 30000);
 });

@@ -383,14 +383,14 @@ const setContentInto = (tab, id, text) => b.call("ui.act", { action: "setContent
   await b.call("ui.subscribe", { events: ["network_response"] });
   await sleep(400);
 
-  await ev("(function(){fetch('/api/alpha');return 'sent';})()", netTab);
+  await ev("(function(){window.__fire('/api/alpha');return 'sent';})()", netTab);
   await sleep(1500);
   const alphaHits = netEvents.filter((e) => String(e.url).indexOf("/api/alpha") >= 0);
   check("D-01 订阅后收到 /api/alpha 的 network_response 事件", alphaHits.length >= 1, "events=" + alphaHits.length);
   const bodyAlpha = (await b.call("ui.network_body", { url_pattern: "/api/alpha", tab: netTab }))?.result?.body;
   check("D-02 network_body 按 URL 片段拉到 alpha 的 body", bodyAlpha === "ALPHA-PAYLOAD-1", JSON.stringify(bodyAlpha));
 
-  await ev("(function(){fetch('/api/beta');return 'sent';})()", netTab);
+  await ev("(function(){window.__fire('/api/beta');return 'sent';})()", netTab);
   await sleep(1500);
   const betaHits = netEvents.filter((e) => String(e.url).indexOf("/api/beta") >= 0);
   check("D-03 收到 /api/beta 的 network_response 事件", betaHits.length >= 1, "events=" + betaHits.length);

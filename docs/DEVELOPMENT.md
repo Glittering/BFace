@@ -35,13 +35,13 @@
 | 统一验收门禁 | `npm run verify` | `lint` + `syntax` + 全量单测（含文档一致性测试）+ 核心 e2e（`smoke/interact/upload/security/contract`） |
 | 核心 e2e | `npm run e2e:core` | 复用 `e2e/run_all.cjs`，独立端口 + 可信摘要，fail-closed |
 | 单项 e2e | `npm run smoke` / `security` / `background` / `input_routing` / `contract` | 起真实 Electron（隔离 profile），改动涉及相应区域必须跑 |
-| 全量 e2e | `npm run e2e:all` | 全部 29 个套件，发版前跑 |
+| 全量 e2e | `npm run e2e:all` | 全部 31 个套件，发版前跑 |
 | 文档一致性 | `npx vitest run tests/test_docs_consistency.js` | 工具数、禁止过期说法、链接、Node engines |
 | 图标产物 | `npm run icons` / `npm run icon:check` | 改 `build/icon.svg` 后重建整条图标链 |
 
-### 测试基线（2026-12-30 实测）
+### 测试基线（2026-12-31 实测）
 
-- `npx vitest run`：**177 测试文件 / 3025 条（3023 passed，2 skipped，0 failed）**。
+- `npx vitest run`：**177 测试文件 / 3036 条（3034 passed，2 skipped，0 failed）**。
 - 文档写数字必须带测量日期与命令；数字变化（新增测试/套件）在对应改动中同步更新 SPEC 基线。
 
 ## 3. 开发规范

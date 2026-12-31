@@ -7,8 +7,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { sendAiPrompt } from './ai_ask.js';
 import { createComputerUseSession } from './computer_use.js';
-import { buildAgentPrompt, buildInvalidJsonRetryMessage, buildToolResultMessage, oneLine, parseListenableReply } from './ai_agent_protocol.js';
-import { liveWebContents, readAgentReplies, readAgentMessageIds, readAgentUserTexts, executeAgentTool } from './ai_agent_tools.js';
+import { buildAgentPrompt, buildInvalidJsonRetryMessage, buildToolResultMessage, oneLine, parseListenableReply, recentUserTextMatchesLastSent, sendFailureText } from './ai_agent_protocol.js';
+import { liveWebContents, chatKeyOf, readAgentReplies, readAgentMessageIds, readAgentUserTexts, readAgentRawReply, executeAgentTool, recoverAgentReply } from './ai_agent_tools.js';
 import { createAgentShellPool } from './system_shell.js';
 
 export * from './ai_agent_protocol.js';
@@ -18,30 +18,6 @@ const DEFAULT_POLL_MS = 300;
 const DEFAULT_SEND_TIMEOUT_MS = 30000;
 const DEFAULT_BASELINE_SETTLE_MS = 300;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function chatKeyOf(url, provider) {
-  try {
-    if (!aiProviders.isProviderChatUrl(url, provider)) return '';
-    const path = new URL(String(url)).pathname;
-    const rawBase = new URL(provider.chatUrl).pathname;
-    const basePath = rawBase.endsWith('/') ? rawBase : rawBase + '/';
-    const bareBase = basePath.length > 1 ? basePath.slice(0, -1) : basePath;
-    if (path === basePath || path === bareBase) return '';
-    let rest = path;
-    if (path.startsWith(basePath)) rest = path.slice(basePath.length);
-    return rest.replace(/^\/+|\/+$/g, '');
-  } catch (_) { return ''; }
-}
-
-function sendFailureText(provider, error) {
-  if (error === 'login_required') return provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送');
-  if (error === 'login_timeout') return provider.name + ' 登录入口没有出现，请稍后重试';
-  if (error === 'timeout') return provider.name + ' 页面没有找到输入框，消息未发送';
-  if (error === 'tab_closed') return 'AI 对话页已关闭，已停止';
-  if (error === 'navigated_away') return provider.name + ' 页面已被导航走，已停止';
-  if (error === 'cancelled') return '';
-  return '向 ' + provider.name + ' 发送失败：' + String(error || '未知错误');
-}
 
 /**
  * 按标签页持有常驻会话。
@@ -57,6 +33,7 @@ export function createAiAgentRuntime(options = {}) {
   const readReplies = options.readReplies || ((tabId, provider) => readAgentReplies(pageManager, tabId, provider));
   const readMessageIds = options.readMessageIds || ((tabId, provider) => readAgentMessageIds(pageManager, tabId, provider));
   const readUserTexts = options.readUserTexts || ((tabId, provider) => readAgentUserTexts(pageManager, tabId, provider));
+  const readRawReply = options.readRawReply || ((tabId, provider, reply) => readAgentRawReply(pageManager, tabId, provider, reply && reply.id));
   const runTool = options.runTool || ((targetTab, action, context) => executeAgentTool(pageManager, targetTab, action, context));
   const createComputer = options.createComputer || (() => createComputerUseSession());
   const wait = options.wait || sleep;
@@ -227,6 +204,7 @@ export function createAiAgentRuntime(options = {}) {
       shellDir: null,
       pacingError: '',
       jsonRetryPending: false,
+      chatContinuationPending: false,
       busy: false,
       epoch: 0,
       loop: null,
@@ -334,10 +312,20 @@ export function createAiAgentRuntime(options = {}) {
     if (!currentEpoch(s, epoch)) return { ok: false, error: 'cancelled' };
     s.busy = false;
     if (result && result.ok) {
+      const continuedNewChat = !!result.newChat;
       s.injected = true;
       s.expectReply = true;
       s.lastError = '';
       if (s.conversationTag && text.includes(s.conversationTag)) s.lastPromptText = text;
+      if (continuedNewChat) {
+        // ChatGPT 上下文满后由发送层自动点了「新聊天」并把本条消息发进新会话；
+        // 这是同一条任务的续接，清空旧聊天锚点，但保留监听/授权/工具会话。
+        s.seen = new Set();
+        s.chatAcks = new Map();
+        s.knownMessageIds = new Set();
+        s.replyBaselineHadMessages = false;
+        s.needsBaseline = false;
+      }
       // The user message (including a brand-new conversation's message id) is
       // our anchor when Doubao replaces a temporary "local_…" URL with its
       // permanent id. Wait briefly for the message list to catch up.
@@ -345,11 +333,16 @@ export function createAiAgentRuntime(options = {}) {
       if (!currentEpoch(s, epoch)) return { ok: false, error: 'cancelled' };
       const wcAfter = live(s.tabId);
       const keyAfter = wcAfter ? chatKeyOf(wcAfter.getURL ? wcAfter.getURL() : '', s.provider) : '';
+      if (continuedNewChat) {
+        s.lastChatKey = keyAfter;
+        s.chatContinuationPending = !keyAfter || keyAfter === keyBefore;
+      }
       const temporaryPrefix = s.provider.agentReply && s.provider.agentReply.temporaryChatPrefix;
       const canonicalNewChat = !!temporaryPrefix && keyBefore === '' && keyAfter.startsWith(temporaryPrefix);
-      if (keyAfter === keyBefore || canonicalNewChat) {
+      if (keyAfter === keyBefore || canonicalNewChat || continuedNewChat) {
         await rememberMessageIds(s, epoch);
       }
+      if (continuedNewChat) s.statusText = '已在新聊天续接 · 等待回复…';
       pushState(s.tabId);
       return { ok: true };
     }
@@ -688,7 +681,8 @@ export function createAiAgentRuntime(options = {}) {
   }
 
   async function handleReply(s, reply, epoch) {
-    const parsed = parseListenableReply(reply.text);
+    s.chatContinuationPending = false;
+    let parsed = parseListenableReply(reply.text);
     if (parsed.kind === 'none') return;
 
     if (parsed.kind === 'chat') {
@@ -697,6 +691,11 @@ export function createAiAgentRuntime(options = {}) {
       if (s.listening) s.statusText = '监听中 · 等待你的下一条消息';
       pushState(s.tabId);
       return 'chat';
+    }
+
+    if (parsed.kind === 'invalid' && parsed.error === 'invalid_json') {
+      parsed = await recoverAgentReply(parsed, reply, (r) => readRawReply(s.tabId, s.provider, r), parseListenableReply);
+      if (!currentEpoch(s, epoch)) return;
     }
 
     // Batch steps are counted one by one as they actually execute.
@@ -808,6 +807,7 @@ export function createAiAgentRuntime(options = {}) {
       s.pendingGoal = '';
     }
     s.jsonRetryPending = false;
+    s.chatContinuationPending = false;
     s.busy = false;
     s.lastError = '';
     // Permission is a tab-level switch owned by the user. Switching chats
@@ -828,20 +828,6 @@ export function createAiAgentRuntime(options = {}) {
       : '已切换对话 · 请再次注入提示词';
   }
 
-  function recentUserTextMatchesLastSent(s, rows) {
-    const sent = oneLine(s.lastPromptText);
-    if (!sent || !s.conversationTag || !Array.isArray(rows)) return false;
-    const head = sent.slice(0, Math.min(160, sent.length));
-    const tail = sent.slice(-Math.min(120, sent.length));
-    return rows.some((row) => {
-      const text = oneLine(row);
-      if (!text) return false;
-      if (!text.includes(s.conversationTag)) return false;
-      if (text === sent) return true;
-      return text.includes(head) && text.includes(tail);
-    });
-  }
-
   /**
    * Returns false when a URL transition could not be classified yet (the DOM
    * read failed). The caller must not consume replies from the previous,
@@ -851,6 +837,14 @@ export function createAiAgentRuntime(options = {}) {
     const key = chatKeyOf(wc.getURL ? wc.getURL() : '', s.provider);
     const previous = s.lastChatKey;
     if (previous === key) return true;
+    if (s.chatContinuationPending && aiProviders.isProviderChatUrl(wc.getURL ? wc.getURL() : '', s.provider)) {
+      // ChatGPT 自动新聊天可能先从 /c/old 跳到 /（空 key）再跳到 /c/new；
+      // 这是发送层主动触发的续接，不能按“用户切到别的历史对话”重置基线。
+      s.lastChatKey = key;
+      if (key) s.chatContinuationPending = false;
+      await rememberMessageIds(s, epoch);
+      return true;
+    }
     if (!key) {
       const url = wc.getURL ? wc.getURL() : '';
       const stillOnChat = aiProviders.isProviderChatUrl(url, s.provider);
@@ -914,7 +908,7 @@ export function createAiAgentRuntime(options = {}) {
       let userTexts = null;
       try { userTexts = await readUserTexts(s.tabId, s.provider); } catch (_) { userTexts = null; }
       if (!currentEpoch(s, epoch)) return true;
-      if (recentUserTextMatchesLastSent(s, userTexts)) {
+      if (recentUserTextMatchesLastSent(s.lastPromptText, s.conversationTag, userTexts)) {
         for (const id of ids) if (id) s.knownMessageIds.add(id);
         s.lastChatKey = key;
         return true;

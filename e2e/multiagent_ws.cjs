@@ -582,8 +582,13 @@ async function main() {
     const humanTab = (ltf.tabs || []).filter((t) => t.group === 'human')[0] || null;
     check('M10 有一页是人的组（启动那一页不会被淘汰：人组不限数）', !!humanTab,
       JSON.stringify((ltf.tabs || []).map((t) => t.group)).slice(0, 200));
-    check('M10 人的那一页没有 muted（人组永远不按住声音）', !!humanTab && humanTab.muted === undefined,
-      JSON.stringify(humanTab).slice(0, 200));
+    // 2026-12-24 起声音规则只认 activeTab（SPEC「只有 activeTab 出声」）：
+    // 非前台的页一律 muted，不分 human 组还是 agent 组。
+    const activeBefore = (ltf.tabs || []).filter((t) => t.active).map((t) => t.id);
+    check('M10 只有前台页不按住：其余页（不分 human/agent 组）都 muted',
+      activeBefore.length === 1 && (ltf.tabs || []).every((t) =>
+        t.id === activeBefore[0] ? t.muted === undefined : t.muted === true),
+      JSON.stringify((ltf.tabs || []).map((t) => ({ id: t.id, group: t.group, active: t.active, muted: t.muted }))).slice(0, 300));
 
     const playRef = await findRef(F, aud, (n) => n.id === 'play' || String(n.label || '') === '放');
     // 这里先把它顶到人眼前，是为了**声音归属**那条断言（顶上去 → 放开），不是为了
@@ -622,7 +627,8 @@ async function main() {
     // 上面已经在两种置顶状态下各查过一次，这里只补一句：刚被顶下去当背景的那一页
     // 如果是人的页，它照旧不出声状态不受影响。
     if (humanTab) {
-      check('M10 人的那一页当背景时也不按住', (await rowOf(F, humanTab.id)).muted === undefined,
+      check('M10 人的那一页退到背景后同样按住（规则只认 activeTab，不看组）',
+        (await rowOf(F, humanTab.id)).muted === true,
         JSON.stringify(await rowOf(F, humanTab.id)).slice(0, 200));
     }
 

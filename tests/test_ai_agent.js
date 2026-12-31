@@ -19,6 +19,9 @@ import {
   readAgentTree,
   readAgentReplies,
   readAgentMessageIds,
+  readAgentRawReply,
+  chatGptConversationIdFromUrl,
+  chatGptRawMessageText,
   readAgentUserTexts,
   runAgentAct,
   runAgentEvaluate,
@@ -58,6 +61,7 @@ function makeHarness() {
   const computerCalls = [];
   const shellSignals = [];
   const uploads = [];
+  const rawByReplyId = new Map();
   const waitCalls = [];
   const notes = [];
   let nextTabId = 0;
@@ -65,6 +69,7 @@ function makeHarness() {
   let failNext = 0;
   let failure = 'login_required';
   let toolHook = null;
+  let sendHook = null;
   let randomValue = 0.5;
 
   function makeWc() {
@@ -146,6 +151,7 @@ function makeHarness() {
     const id = options.id || ('r' + (++nextReplyId));
     repliesByTab.get(tabId).push({ id, text, streaming: !!options.streaming });
     messageIdsByTab.get(tabId).add(id);
+    if (options.rawText !== undefined) rawByReplyId.set(id, options.rawText);
     return id;
   }
 
@@ -163,6 +169,10 @@ function makeHarness() {
   async function sendPrompt({ text, tabId, shouldContinue }) {
     if (typeof shouldContinue === 'function' && !shouldContinue()) return { ok: false, error: 'cancelled' };
     sent.push({ text, tabId });
+    if (typeof sendHook === 'function') {
+      const overridden = await sendHook({ text, tabId });
+      if (overridden !== undefined) return overridden;
+    }
     if (failNext > 0) {
       failNext--;
       return { ok: false, error: failure };
@@ -232,6 +242,7 @@ function makeHarness() {
       const texts = userTextsByTab.get(tabId);
       return Array.isArray(texts) ? texts.slice() : null;
     },
+    readRawReply: async (tabId, provider, reply) => rawByReplyId.get(reply && reply.id) ?? null,
     sendPrompt,
     runTool,
     createComputer: () => computer,
@@ -260,6 +271,7 @@ function makeHarness() {
     setRandom: (value) => { randomValue = value; },
     setComputerResult: (result) => { computerResult = result; },
     setToolHook: (fn) => { toolHook = fn; },
+    setSendHook: (fn) => { sendHook = fn; },
     notes,
     addTab,
     groupOf: (tabId) => groupByTab.get(tabId) || 'human',
@@ -930,6 +942,22 @@ describe('网页操作工具（复用 PageManager）', () => {
 });
 
 describe('常驻会话状态机', () => {
+  it('A-2c ChatGPT 原文读取辅助：解析 c/uc 会话 URL，并从 conversation mapping 取回助手原文', () => {
+    expect(chatGptConversationIdFromUrl('https://chatgpt.com/c/abc-123')).toBe('abc-123');
+    expect(chatGptConversationIdFromUrl('https://chatgpt.com/uc/abc-123')).toBe('abc-123');
+    expect(chatGptConversationIdFromUrl('https://chatgpt.com/')).toBe('');
+    const data = {
+      mapping: {
+        m1: { message: { content: { parts: ['第一段', { text: '第二段' }, ''] } } },
+        m2: { message: { content: { text: 'fallback' } } },
+      },
+    };
+    expect(chatGptRawMessageText(data, 'm1')).toBe('第一段\n第二段');
+    expect(chatGptRawMessageText(data, 'm2')).toBe('fallback');
+    expect(chatGptRawMessageText(data, 'missing')).toBe('');
+    return readAgentRawReply({}, 1, { id: 'doubao' }, 'm1').then((v) => expect(v).toBeNull());
+  });
+
   it('A-3 注入后跨 final 继续；旧消息不执行；后续工具调用仍由同一监听处理', async () => {
     const h = makeHarness();
     h.reply(h.chat, '{"tool":"open_url","args":{"url":"https://old.test/"}}', { id: 'old' });
@@ -1463,6 +1491,65 @@ describe('常驻会话状态机', () => {
     expect(h.sent[1].text).toContain('上一条不是合法 JSON');
     expect(h.toolCalls[0].action.name).toBe('shell');
     expect(h.state().error).toBe('');
+    h.runtime.dispose();
+  });
+
+  it('A-24c ChatGPT DOM 转义损坏时优先回源原文，直接执行工具，不再重发纠错请求', async () => {
+    const h = makeHarness();
+    const gpt = h.addTab('https://chatgpt.com/c/conv-1', 'ChatGPT');
+    const domText = '我确认一下。```json\n{"tool":"shell","args":{"command":"echo "hi""}}\n```';
+    expect(parseListenableReply(domText)).toMatchObject({ kind: 'invalid', error: 'invalid_json' });
+    const rawText = '我确认一下。\n```json\n{"tool":"shell","args":{"command":"echo hi"}}\n```';
+    h.autoReply(gpt, domText, { rawText });
+    h.beginListening(gpt);
+    await until(() => h.toolCalls.length === 1, 'raw-recovered shell dispatched');
+    expect(h.sent).toHaveLength(2); // 注入 + 工具结果；没有纠错请求
+    expect(h.sent[1].text).toContain('SHELL_OK');
+    expect(h.state(gpt).error).toBe('');
+    expect(h.state(gpt).steps).toBe(1);
+    h.runtime.dispose();
+  });
+
+  it('A-24d ChatGPT 原文仍不合法或取不到时，退回原有一次重试', async () => {
+    const h = makeHarness();
+    const gpt = h.addTab('https://chatgpt.com/c/conv-2', 'ChatGPT');
+    const domText = '我确认一下。```json\n{"tool":"shell","args":{"command":"echo "hi""}}\n```';
+    const rawBad = '我确认一下。\n```json\n{"tool":"shell","args":{"command":"echo "bad""}}\n```';
+    h.autoReply(gpt, domText, { rawText: rawBad });
+    h.autoReply(gpt, '{"tool":"shell","args":{"command":"echo hi"}}');
+    h.beginListening(gpt);
+    await until(() => h.toolCalls.length === 1, 'retry path after raw failure');
+    expect(h.sent).toHaveLength(3); // 注入 + 纠错请求 + 工具结果
+    expect(h.sent[1].text).toContain('上一条不是合法 JSON');
+    expect(h.state(gpt).error).toBe('');
+    h.runtime.dispose();
+  });
+
+  it('A-24e ChatGPT 上下文满自动新聊天后续接：不重置授权，新对话回复照常执行', async () => {
+    const h = makeHarness();
+    const gpt = h.addTab('https://chatgpt.com/c/old-conv', 'ChatGPT');
+    h.runtime.handleUi(gpt, { action: 'system_on' });
+    h.runtime.handleUi(gpt, { action: 'computer_on' });
+    let firstSend = true;
+    h.setSendHook(({ tabId }) => {
+      if (tabId !== gpt || !firstSend) return undefined;
+      firstSend = false;
+      return { ok: true, sent: true, via: 'button', newChat: true };
+    });
+    h.beginListening(gpt);
+    await until(() => h.sent.length === 1, 'inject sent');
+    const session = h.runtime._sessions.get(gpt);
+    await until(() => session.chatContinuationPending === true, 'continuation pending');
+    // ChatGPT 新聊天过渡：先回根路径，再落到 /c/<new>，整个过程都是同一条任务。
+    h.wc(gpt)._setURL('https://chatgpt.com/');
+    await until(() => session.lastChatKey === '' && session.chatContinuationPending === true, 'root transition kept pending');
+    h.wc(gpt)._setURL('https://chatgpt.com/c/new-conv');
+    h.reply(gpt, '{"tool":"read_page","args":{}}', { id: 'new-chat-reply' });
+    await until(() => h.toolCalls.length === 1, 'new chat reply dispatched');
+    await until(() => session.chatContinuationPending === false && session.lastChatKey === 'c/new-conv', 'new chat adopted');
+    expect(h.state(gpt).systemEnabled).toBe(true);
+    expect(h.state(gpt).computerEnabled).toBe(true);
+    expect(h.state(gpt).status).not.toContain('切换');
     h.runtime.dispose();
   });
 

@@ -647,48 +647,46 @@ export class NetworkMonitor {
     return API_RESOURCE_TYPES.has(rec.resource_type) || TEXT_MIME_RE.test(rec.mime_type || '');
   }
 
+  _respUnavailable(rec, reason) {
+    rec.response_body_state = 'unavailable';
+    if (reason !== undefined) rec._respError = reason;
+    return null;
+  }
+
+  // 与 _fetchRequestBody 同理：fire-and-forget 的抓取必须缓存 in-flight promise，
+  // 让紧跟着的 _readBody await 同一次抓取，而不是看到 _respFetching 就判不可用。
   async _fetchResponseBody(tabId, rec) {
-    if (rec._respFetching || rec._respEvicted) return;
-    if (rec.request_phase === 'missed') {
-      rec.response_body_state = 'unavailable';
-      rec._respError = MISSED_REQUEST_REASON;
-      return;
-    }
+    if (rec._respFetchPromise) return rec._respFetchPromise;
+    if (rec._respEvicted) return null;
+    if (rec.request_phase === 'missed') return this._respUnavailable(rec, MISSED_REQUEST_REASON);
     const epoch = rec._capture_epoch;
     if (epoch !== this.captureEpoch(tabId)) {
-      // 这条 record 属于已经被回收的 CDP 代次：旧 body 不在当前会话里，且
-      // request_id 以后可能被新代次复用 —— 绝不再向 CDP 发请求。
-      rec.response_body_state = 'unavailable';
-      rec._respError = NETWORK_CAPTURE_RESET_REASON;
-      return;
+      // 旧代次 record：绝不再向 CDP 发请求（request_id 可能被复用）。
+      return this._respUnavailable(rec, NETWORK_CAPTURE_RESET_REASON);
     }
+    const fn = this._fetchers.get(tabId);
+    if (!fn) return this._respUnavailable(rec);
     rec._respFetching = true;
     rec._respFetchTried = true;
-    const fn = this._fetchers.get(tabId);
-    if (!fn) {
-      rec._respFetching = false;
-      rec.response_body_state = 'unavailable';
-      return;
-    }
-    try {
-      const r = await fn(rec.request_id, 'response');
-      if (epoch !== this.captureEpoch(tabId)) {
-        rec.response_body_state = 'unavailable';
-        rec._respError = NETWORK_CAPTURE_RESET_REASON;
-        return;
+    rec._respFetchPromise = (async () => {
+      try {
+        const r = await fn(rec.request_id, 'response');
+        if (epoch !== this.captureEpoch(tabId)) return this._respUnavailable(rec, NETWORK_CAPTURE_RESET_REASON);
+        if (r && r.data != null) {
+          this._storeBody(rec, 'response', r.data, { base64Encoded: !!r.base64Encoded, complete: r.complete !== false });
+        } else {
+          this._respUnavailable(rec);
+        }
+      } catch (e) {
+        // Chromium 可能已淘汰该 body（导航/CDP buffer/流未结束）—— 明确标出来。
+        this._respUnavailable(rec, String((e && e.message) || e).replace(/\n/g, ' ').slice(0, 200));
+      } finally {
+        rec._respFetching = false;
+        rec._respFetchPromise = null;
       }
-      if (r && r.data != null) {
-        this._storeBody(rec, 'response', r.data, { base64Encoded: !!r.base64Encoded, complete: r.complete !== false });
-      } else {
-        rec.response_body_state = 'unavailable';
-      }
-    } catch (e) {
-      // Chromium 可能已淘汰该 body（导航/CDP buffer/流未结束）—— 明确标出来。
-      rec.response_body_state = 'unavailable';
-      rec._respError = String((e && e.message) || e).replace(/\n/g, ' ').slice(0, 200);
-    } finally {
-      rec._respFetching = false;
-    }
+      return rec._respBody || null;
+    })();
+    return rec._respFetchPromise;
   }
 
   onLoadingFailed(tabId, params) {

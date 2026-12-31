@@ -157,10 +157,12 @@ describe('本机 shell 执行器', () => {
       'setInterval(() => {}, 1000);'
     );
     const started = Date.now();
-    const r = await runShell({ command, timeout_ms: 300 });
+    // 与 S-5 同理：300ms 在高负载机器上会在 node 启动写出 pid 之前就被超时杀掉，
+    // 导致 stdout 为空、看起来像超时杀进程树失败。放宽到 2s，仍远小于挂死风险。
+    const r = await runShell({ command, timeout_ms: 2000 });
     expect(r.ok).toBe(true);
     expect(r.timed_out).toBe(true);
-    expect(Date.now() - started).toBeLessThan(4000);
+    expect(Date.now() - started).toBeLessThan(6000);
     const pids = JSON.parse(r.stdout);
     for (const pid of [pids.root, pids.child]) {
       let alive = true;

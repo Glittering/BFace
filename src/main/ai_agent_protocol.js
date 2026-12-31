@@ -3,8 +3,6 @@
 import {
   MAX_SHELL_COMMAND_LENGTH,
   SHELL_RESULT_MAX_CHARS,
-  SHELL_RESULT_HEAD_CHARS,
-  SHELL_RESULT_TAIL_CHARS,
   SHELL_RESULT_MAX_LINE_CHARS,
 } from '../shared/shell_limits.js';
 
@@ -58,7 +56,7 @@ export function buildAgentPrompt(provider, goal, conversationTag) {
     '浏览器工具：list_tabs() 列出同组可操作标签（id、title、url、current）；同组的其它 AI 聊天页（豆包、千问等）也是可选目标，可以分工让它们执行任务；当前对话页自身不在列表里。read_page() 读当前工作页的标题、网址和可见文本。get_tree(query?) 取交互元素（id、role、label、value、actions），query 按 label/role 过滤，页面变化后重新调用。',
     'act 对 get_tree 返回的 id 操作，例如 {"tool":"act","args":{"action":"click","target":"e:button-2"}}；action 支持 click/type/setContent/clear/paste/select/focus/hover/scroll_to/submit/toggle/get_value/press/wheel/upload/drag/stroke；type/setContent/clear/paste 传 text，select 传 value，press 传 key，wheel 传 dx/dy，upload 传 file，drag/stroke 传 points。fill 按可见字段名填写并回读、不提交：{"tool":"fill","args":{"field":"邮箱","value":"a@example.com"}}。js 执行页面 JS 表达式（≤5000 字符）：{"tool":"js","args":{"js":"document.title"}}。',
     'open_url(url) 在同组新开后台标签页并设为当前工作页，原页面保留；navigate(url) 在当前工作页跳转（会替换当前页，确定要替换时才用）；switch_tab(tab_id) 切换当前工作页，只改工作游标；close_tab(tab_id) 关闭本会话用 open_url 新开的标签页；final(text) 给出最终答复，它不会关闭监听。',
-    'shell 在本机以用户权限执行命令（不是网页；timeout_ms 默认 30000）：{"tool":"shell","args":{"command":"..."}}。默认常驻 main shell，cd/export/后台任务跨命令保留（后台日志重定向到文件），结果带 exit 与 cwd；args.shell:"dev" 另开命名 shell（最多 4 个，同名复用）；不用写 cd ... && 或 echo 分隔；超 4000 字落盘，按提示 sed 看。用 shell 时就用它，不要改用其他执行环境或云端沙箱；未开启「操作双面」返回 system_disabled。',
+    'shell 在本机以用户权限执行命令（不是网页；timeout_ms 默认 30000）：{"tool":"shell","args":{"command":"..."}}。默认常驻 main shell，cd/export/后台任务跨命令保留（后台日志重定向到文件），结果带 exit 与 cwd；args.shell:"dev" 另开命名 shell（最多 4 个，同名复用）；不用写 cd 或 echo 分隔；超 4000 字不返回正文；请缩小查询或加过滤后重跑。用 shell 时就用它，不要改用其他执行环境或云端沙箱；未开启「操作双面」返回 system_disabled。',
     'computer 操作本机图形界面：{"tool":"computer","args":{"action":"list|tree|activate|click|set_value|type|key|scroll|screenshot",...}}；list 看应用 pid 与权限；activate(pid) 切前台；tree(pid?,window?,query?) 读该窗口的无障碍元素（id/role/label/value/actions/bounds）；click(target 或 x,y；button left/right、count 1/2)；set_value(target,text)；type(text，最多2000字)；key("cmd+l")；scroll(dy,dx?,x?,y?)；screenshot 截主屏并把图附在结果消息里。坐标是屏幕点；type/key/scroll 和坐标 click 只发给最近 tree/activate 选的应用，app_not_frontmost 时先重新 activate；网页仍优先浏览器工具。',
     'computer 仅在用户在本会话面板开启「操作电脑」后可用，否则返回 computer_disabled；每次 tree 会替换旧 id。',
     'JSON 字符串里的反斜杠必须转义：例如 shell 里的 \\( 在 JSON 里要写成 \\\\(，反斜杠本身写成 \\\\；否则不是合法 JSON，工具不会执行。',
@@ -91,9 +89,10 @@ function splitShellLines(text) {
 }
 
 /**
- * shell 结果回填：纯文本，不套 JSON。头行给 exit/cwd，正文只放预算内的行，
- * 超预算时头重尾轻 + 落盘路径 + 下一条 sed 命令；模型不必再猜被切掉的是什么。
- * 返回给模型的每字都要留在 Web 聊天的上下文里，所以这里宁可少给、指路。
+ * shell 结果回填：纯文本，不套 JSON。头行给 exit/cwd，正文只放预算内的行。
+ * 超预算时 fail-closed：不返回任何半截正文，只告诉模型总行数/字符数和预算，
+ * 逼它缩小查询后重跑；完整输出仍可落盘作内部兜底，但路径永不出现在回填里。
+ * 返回给模型的每字都要留在 Web 聊天的上下文里，所以宁可短、不可假成功。
  */
 export function formatShellResult(step, result) {
   const r = result && typeof result === 'object' ? result : {};
@@ -115,58 +114,14 @@ export function formatShellResult(step, result) {
   const lines = splitShellLines(r.stdout);
   const total = lines.length;
   const full = lines.join('\n');
-  let body = '';
-  let headCount = 0;
-  let tailCount = 0;
-  let omitted = 0;
+  const parts = [bits.join(' · ')];
 
   if (full.length <= SHELL_RESULT_MAX_CHARS) {
-    body = full;
-    headCount = total;
-  } else if (total > 0) {
-    const head = [];
-    let used = 0;
-    for (let i = 0; i < total; i += 1) {
-      const cost = lines[i].length + 1;
-      if (head.length && used + cost > SHELL_RESULT_HEAD_CHARS) break;
-      head.push(lines[i]);
-      used += cost;
-    }
-    const tail = [];
-    let tailUsed = 0;
-    for (let i = total - 1; i >= head.length; i -= 1) {
-      const cost = lines[i].length + 1;
-      if (tail.length && tailUsed + cost > SHELL_RESULT_TAIL_CHARS) break;
-      tail.push(lines[i]);
-      tailUsed += cost;
-    }
-    tail.reverse();
-    headCount = head.length;
-    tailCount = tail.length;
-    omitted = total - headCount - tailCount;
-    if (omitted > 0) {
-      body = head.join('\n') + '\n… 省略 ' + omitted + ' 行 …\n' + tail.join('\n');
-    } else {
-      body = full;
-      headCount = total;
-      tailCount = 0;
-      omitted = 0;
-    }
-  }
-
-  const parts = [bits.join(' · ')];
-  if (body) parts.push(body);
-  else if (total === 0) parts.push('（无输出）');
-
-  if (omitted > 0) {
-    const file = typeof r.output_file === 'string' ? r.output_file : '';
-    parts.push('（共 ' + total + ' 行，显示前 ' + headCount + ' 行 + 后 ' + tailCount + ' 行）');
-    if (file) {
-      parts.push('完整：' + file);
-      const start = headCount + 1;
-      const end = Math.min(headCount + 60, total);
-      if (start <= total) parts.push("继续看：sed -n '" + start + ',' + end + "p' " + file);
-    }
+    if (full) parts.push(full);
+    else if (total === 0) parts.push('（无输出）');
+  } else {
+    parts.push('（输出超过回填预算：共 ' + total + ' 行 / ' + full.length + ' 字符，上限 '
+      + SHELL_RESULT_MAX_CHARS + ' 字，本次未返回正文。请缩小查询范围或加过滤后重跑。）');
   }
   if (r.truncated) parts.push('（输出超过落盘上限，已截断）');
 
@@ -849,4 +804,29 @@ export function parseListenableReply(text) {
   if (!parsed.ok) return { kind: 'invalid', error: parsed.error, ...(parsed.detail ? { detail: parsed.detail } : {}) };
   if (parsed.action.type === 'final') return { kind: 'final', action: parsed.action };
   return { kind: 'tool', action: parsed.action };
+}
+
+export function sendFailureText(provider, error) {
+  if (error === 'login_required') return provider.loginTip || (provider.name + ' 需要先登录，登录后再点一次 AI 按钮发送');
+  if (error === 'login_timeout') return provider.name + ' 登录入口没有出现，请稍后重试';
+  if (error === 'timeout') return provider.name + ' 页面没有找到输入框，消息未发送';
+  if (error === 'tab_closed') return 'AI 对话页已关闭，已停止';
+  if (error === 'navigated_away') return provider.name + ' 页面已被导航走，已停止';
+  if (error === 'cancelled') return '';
+  if (error === 'context_limit') return provider.name + ' 上下文窗口已满，自动开启新聊天失败，请手动点「新聊天」后再试';
+  return '向 ' + provider.name + ' 发送失败：' + String(error || '未知错误');
+}
+
+export function recentUserTextMatchesLastSent(sentText, conversationTag, rows) {
+  const sent = oneLine(sentText);
+  if (!sent || !conversationTag || !Array.isArray(rows)) return false;
+  const head = sent.slice(0, Math.min(160, sent.length));
+  const tail = sent.slice(-Math.min(120, sent.length));
+  return rows.some((row) => {
+    const text = oneLine(row);
+    if (!text) return false;
+    if (!text.includes(conversationTag)) return false;
+    if (text === sent) return true;
+    return text.includes(head) && text.includes(tail);
+  });
 }
