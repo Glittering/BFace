@@ -247,6 +247,10 @@ vi.mock('electron', async () => {
       }),
     },
     dialog: { showMessageBox: async () => ({ response: 0 }) },
+    systemPreferences: {
+      askForMediaAccess: async () => true,
+      getMediaAccessStatus: () => 'granted',
+    },
   };
 });
 
@@ -914,6 +918,172 @@ describe('文档导航的 UA-CH 出口补头（_installClientHintBridge）', () 
     } finally {
       if (old === undefined) delete process.env.AI_BROWSER_PERMISSIONS;
       else process.env.AI_BROWSER_PERMISSIONS = old;
+    }
+  });
+
+  it('PM-10c 麦克风请求走原生授权弹窗：允许后放行并记住，不再重复弹', async () => {
+    const seen = {};
+    pm._session = {
+      setPermissionRequestHandler: (h) => { seen.request = h; },
+      setPermissionCheckHandler: (h) => { seen.check = h; },
+    };
+    pm._setupPermissions();
+    const origDialog = electronMock.dialog.showMessageBox;
+    const origAsk = electronMock.systemPreferences && electronMock.systemPreferences.askForMediaAccess;
+    const dialogCalls = [];
+    electronMock.dialog.showMessageBox = async (winOrOpts, maybeOpts) => {
+      dialogCalls.push(maybeOpts || winOrOpts);
+      return { response: 0 };
+    };
+    if (electronMock.systemPreferences) electronMock.systemPreferences.askForMediaAccess = async () => true;
+    try {
+      const wc = { getURL: () => 'https://www.doubao.com/chat/' };
+      const details = {
+        mediaTypes: ['audio'],
+        securityOrigin: 'https://www.doubao.com',
+        requestingUrl: 'https://www.doubao.com/chat/',
+      };
+      const got = [];
+      seen.request(wc, 'media', (ok) => got.push(ok), details);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual([true]);
+      expect(dialogCalls.length).toBe(1);
+      expect(dialogCalls[0].message).toContain('www.doubao.com');
+      expect(dialogCalls[0].message).toContain('麦克风');
+      expect(seen.check(wc, 'media', 'https://www.doubao.com', { mediaType: 'audio' })).toBe(true);
+      // 同一来源第二次请求直接放行，不重复弹窗。
+      seen.request(wc, 'media', (ok) => got.push(ok), details);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual([true, true]);
+      expect(dialogCalls.length).toBe(1);
+    } finally {
+      electronMock.dialog.showMessageBox = origDialog;
+      if (electronMock.systemPreferences && origAsk) electronMock.systemPreferences.askForMediaAccess = origAsk;
+    }
+  });
+
+  it('PM-10d 拒绝后记住拒绝：回调 false、不重复弹窗并广播 permission_denied', async () => {
+    const seen = {};
+    pm._session = {
+      setPermissionRequestHandler: (h) => { seen.request = h; },
+      setPermissionCheckHandler: (h) => { seen.check = h; },
+    };
+    pm._setupPermissions();
+    const origDialog = electronMock.dialog.showMessageBox;
+    const dialogCalls = [];
+    electronMock.dialog.showMessageBox = async (winOrOpts, maybeOpts) => {
+      dialogCalls.push(maybeOpts || winOrOpts);
+      return { response: 1 };
+    };
+    const b = vi.spyOn(pm, '_broadcast');
+    try {
+      const wc = { getURL: () => 'https://www.doubao.com/chat/' };
+      const details = { mediaTypes: ['audio'], securityOrigin: 'https://www.doubao.com' };
+      const got = [];
+      seen.request(wc, 'media', (ok) => got.push(ok), details);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual([false]);
+      expect(seen.check(wc, 'media', 'https://www.doubao.com', { mediaType: 'audio' })).toBe(false);
+      expect(b.mock.calls.some(([ev, d]) => ev === 'permission_denied' && d.permission === 'media')).toBe(true);
+      seen.request(wc, 'media', (ok) => got.push(ok), details);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual([false, false]);
+      expect(dialogCalls.length).toBe(1);
+    } finally {
+      b.mockRestore();
+      electronMock.dialog.showMessageBox = origDialog;
+    }
+  });
+
+  it('PM-10e 摄像头/音视频混合请求分别授权，弹窗文案按请求类型区分', async () => {
+    const seen = {};
+    pm._session = {
+      setPermissionRequestHandler: (h) => { seen.request = h; },
+      setPermissionCheckHandler: (h) => { seen.check = h; },
+    };
+    pm._setupPermissions();
+    const origDialog = electronMock.dialog.showMessageBox;
+    const origAsk = electronMock.systemPreferences && electronMock.systemPreferences.askForMediaAccess;
+    const dialogCalls = [];
+    electronMock.dialog.showMessageBox = async (winOrOpts, maybeOpts) => {
+      dialogCalls.push(maybeOpts || winOrOpts);
+      return { response: 0 };
+    };
+    if (electronMock.systemPreferences) electronMock.systemPreferences.askForMediaAccess = async () => true;
+    try {
+      const wc = { getURL: () => 'https://meet.example/room' };
+      const got = [];
+      seen.request(wc, 'media', (ok) => got.push(ok), {
+        mediaTypes: ['video'], requestingUrl: 'https://meet.example/room',
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(dialogCalls[0].message).toContain('摄像头');
+      expect(dialogCalls[0].message).not.toContain('麦克风');
+      expect(seen.check(wc, 'media', 'https://meet.example', { mediaType: 'video' })).toBe(true);
+      expect(seen.check(wc, 'media', 'https://meet.example', { mediaType: 'audio' })).toBe(false);
+      seen.request(wc, 'media', (ok) => got.push(ok), {
+        mediaTypes: ['audio', 'video'], securityOrigin: 'https://meet.example', requestingUrl: 'https://meet.example/room',
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual([true, true]);
+      expect(dialogCalls[1].message).toContain('麦克风和摄像头');
+      expect(seen.check(wc, 'media', 'https://meet.example', { mediaType: 'audio' })).toBe(true);
+    } finally {
+      electronMock.dialog.showMessageBox = origDialog;
+      if (electronMock.systemPreferences && origAsk) electronMock.systemPreferences.askForMediaAccess = origAsk;
+    }
+  });
+
+  it('PM-10f AI_BROWSER_PERMISSIONS=media 时不弹窗直接放行，check 同步 granted', () => {
+    const old = process.env.AI_BROWSER_PERMISSIONS;
+    process.env.AI_BROWSER_PERMISSIONS = 'media';
+    const origDialog = electronMock.dialog.showMessageBox;
+    let dialogCalls = 0;
+    electronMock.dialog.showMessageBox = async () => { dialogCalls += 1; return { response: 1 }; };
+    try {
+      const seen = {};
+      pm._session = {
+        setPermissionRequestHandler: (h) => { seen.request = h; },
+        setPermissionCheckHandler: (h) => { seen.check = h; },
+      };
+      pm._setupPermissions();
+      const got = [];
+      seen.request({ getURL: () => 'https://www.doubao.com/' }, 'media', (ok) => got.push(ok), {
+        mediaTypes: ['audio'], securityOrigin: 'https://www.doubao.com',
+      });
+      expect(got).toEqual([true]);
+      expect(dialogCalls).toBe(0);
+      expect(seen.check(null, 'media', 'https://www.doubao.com', { mediaType: 'audio' })).toBe(true);
+    } finally {
+      electronMock.dialog.showMessageBox = origDialog;
+      if (old === undefined) delete process.env.AI_BROWSER_PERMISSIONS;
+      else process.env.AI_BROWSER_PERMISSIONS = old;
+    }
+  });
+
+  it('PM-10g macOS 系统层拒绝麦克风时不假装放行', async () => {
+    if (process.platform !== 'darwin' || !electronMock.systemPreferences) return;
+    const seen = {};
+    pm._session = {
+      setPermissionRequestHandler: (h) => { seen.request = h; },
+      setPermissionCheckHandler: (h) => { seen.check = h; },
+    };
+    pm._setupPermissions();
+    const origDialog = electronMock.dialog.showMessageBox;
+    const origAsk = electronMock.systemPreferences.askForMediaAccess;
+    electronMock.dialog.showMessageBox = async () => ({ response: 0 });
+    electronMock.systemPreferences.askForMediaAccess = async () => false;
+    try {
+      const got = [];
+      seen.request({ getURL: () => 'https://www.doubao.com/' }, 'media', (ok) => got.push(ok), {
+        mediaTypes: ['audio'], securityOrigin: 'https://www.doubao.com',
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(got).toEqual([false]);
+      expect(seen.check(null, 'media', 'https://www.doubao.com', { mediaType: 'audio' })).toBe(false);
+    } finally {
+      electronMock.dialog.showMessageBox = origDialog;
+      electronMock.systemPreferences.askForMediaAccess = origAsk;
     }
   });
 

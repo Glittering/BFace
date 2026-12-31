@@ -96,6 +96,8 @@ const NOT_PER_TAB = {
   _networkRequestMap: '键是 tabId、值是 Map(requestId -> {url, finished})；关页时 _cleanupTabResources 整表 delete(tabId)，表内条目有上限',
   _cdpTabs: '值是 {wc}，清理前必须 debugger.detach()（有副作用，不能放进纯函数）',
   _captureGates: '键是 webContentsId（不是 tabId）；由 _releaseCaptureGate 在 Network 域生效/关页/wc destroyed/300ms 超时释放并删除，纯等待者集合',
+  _mediaDecisions: '键是 origin|audio/video；同一来源的媒体授权决定跨 tab 共享、仅在当前进程运行期有效，重启自然清空，不随单个 tab 关闭清',
+  _mediaPending: '键是 origin|设备类型；等待原生授权弹窗期间合并同源并发请求，由弹窗 Promise settle 时自己删，与单 tab 生死无关',
 };
 
 /**

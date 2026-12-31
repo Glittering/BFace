@@ -10,7 +10,7 @@
 
 | 项目 | 结果 | 日期 / 命令 |
 |---|---|---|
-| 单元测试 | **177 测试文件 / 3036 条（3034 passed，2 skipped，0 failed）** | 2026-12-31，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
+| 单元测试 | **177 测试文件 / 3041 条（3039 passed，2 skipped，0 failed）** | 2026-12-31，macOS，Node 22.23.2，Electron 45.5.0，`npx vitest run` |
 | 文档一致性 | `test_docs_consistency.js` 14 条 + `test_doc_links.js` 18 条通过（工具数 / 过期说法 / 链接 / 文档索引 / Node engines / 引擎版本） | 2026-12-30，`npx vitest run tests/test_docs_consistency.js tests/test_doc_links.js` |
 | CI（Ubuntu xvfb / Node 22） | 成功（run `52621736737`，commit `3e2fae4`；含 lint、syntax、全量单测、e2e-core 5 套件；此前 v3.5.10 修复提交 `aaa409e` run `52619782547` 亦绿） | 2026-12-30 |
 | e2e | `e2e:all` 31 套件初跑定位的 capabilities / canvas / multiagent / focus 已修复并单套件复跑全过（54 / 44 / 80 / 35 断言），其余套件初跑全过；核心 5 套件 120 断言 0 失败（release 闸门）；v3.5.12 安装后 `shipped_ws` PASS=23 / FAIL=0 | 2026-12-31，证据见发布记录 |

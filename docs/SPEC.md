@@ -1287,12 +1287,17 @@ clipboard-read 全是 granted。同机真 Chrome 156 全新 profile 全是 `prom
 没有哪个真人浏览器会预授权摄像头和麦克风 —— 这个组合本身就是一句"我不是正常人"，
 和 UA 自相矛盾是同一类证据（`tools/_oneoff/caps_js.cjs` 复现，两侧同一份 JS）。
 
-现在两个 handler 共用**同一份白名单**：request 侧逻辑不变（`pointerLock` /
-`clipboard-sanitized-write` / `fullscreen` 放行；拒绝要广播 `permission_denied`），
-check 侧套同一判断。Electron 不实现 Chrome 的 permission store，查询状态只能由这个
-布尔回调决定（true → granted，false → denied），**给不出 `prompt`**；所以只能在
-"全 granted"和"没授权过的一律 denied"之间选后者 —— 后者是隐私设置严格时的常见形状，
-前者在现实中不存在。`AI_BROWSER_PERMISSIONS="*"` 时两侧一起放开，不许只放开一侧
+现在两个 handler 共用**同一份默认白名单**：request 侧 `pointerLock` /
+`clipboard-sanitized-write` / `fullscreen` 放行，其余拒绝并广播
+`permission_denied`。媒体权限（`permission='media'`，麦克风/摄像头）单列：不再
+静默拒绝，首次请求时由 BFace 弹一次原生授权框（写明来源 host 与设备类型），
+用户点"允许"后仅在本次运行内按 origin+类型记住；macOS 再调用
+`systemPreferences.askForMediaAccess` 确认系统级授权。check 侧只在用户已经允许
+对应 origin+类型时返回 `true`，其余保持 `false` —— Electron 不实现 Chrome 的
+permission store，查询状态只能由这个布尔回调决定（true → granted，false →
+denied），**给不出 `prompt`**；所以仍维持"没授权过的一律 denied"的严格隐私形状，
+不会回到"全 granted"的指纹。`AI_BROWSER_PERMISSIONS="media"` 自动放行媒体（不弹
+窗），`microphone` / `camera` 按类型放行，`"*"` 时两侧一起放开，不许只放开一侧
 （只放开 request 会让"能用的能力"和"页面读到的状态"各说一套）。
 
 ⚠️ 这条**不是**百度验证码的完整答案：修完之后直线搜索仍未复现验证码（见下节），
@@ -1361,10 +1366,10 @@ node bin/ai-browser.cjs call ui.errors '{"limit":20}'   # 找 kind=captcha_wall 
 
 > 数字**每次发版后按实测更新**（`npm test` / `npm run e2e:all` 的最终摘要）。
 > 最近实测：2026-12-31（macOS，Node 22.23.2，Electron 45.5.0），命令 `npx vitest run`。
-> 单元：**177 测试文件 / 3036 条（3034 passed，2 skipped，0 failed）**。
+> 单元：**177 测试文件 / 3041 条（3039 passed，2 skipped，0 failed）**。
 > e2e：31 个套件（清单见下），断言数会随代码变化，以运行输出为准；全量入口 `npm run e2e:all`。
 
-- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-31 实测 177 文件 / 3034 通过 / 2 skipped。
+- 单元：`npm test`（`pretest` 先准备图标 PNG；直接 `npx vitest run` 也会由 globalSetup 补齐产物）—— Vitest，2026-12-31 实测 177 文件 / 3039 通过 / 2 skipped。
 - 端到端：各 `npm run <suite>` 自起 Electron（隔离 profile）：
   `smoke` / `capabilities` / `richtext` / `network` / `value` / `canvas` / `modeldiff` /
   `audit` / `nav` / `focus` / `interact` / `upload` / `view` / `readcov` / `window_open` /

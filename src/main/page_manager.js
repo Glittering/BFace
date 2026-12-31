@@ -1,7 +1,7 @@
 // main/page_manager.js — Multi-tab page lifecycle manager v2
 // One Electron process, one WS server, multiple tabs.
 // Agent routes via tab ID. Tab 0 is default.
-import { ipcMain, webContents, app } from 'electron';
+import { ipcMain, webContents, app, dialog, systemPreferences } from 'electron';
 import { createView, attach, detach, raise, isAttached, childrenOf } from './view_layer.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -463,19 +463,20 @@ class PageManager {
   }
 
   /**
-   * 权限请求白名单。
+   * 权限请求白名单 + 媒体权限弹窗。
    *
-   * 不装这个处理器时，Electron 对每个请求都**静默拒绝**。后果与下载一样隐蔽：
-   * 站点要 pointerLock / clipboard 写入才能继续，agent 完全看不出是被权限挡住。
+   * 不装 setPermissionRequestHandler 时 Electron 对每个请求**静默拒绝**；
+   * 默认只自动放行"不碰用户隐私、且 agent 确实需要"的几项：
+   *   pointerLock / clipboard-sanitized-write / fullscreen
+   * 定位/通知/剪贴板读取**不放**。
    *
-   * 默认只放行"不碰用户隐私、且 agent 确实需要"的几项：
-   *   pointerLock            画布类应用常用，无隐私面
-   *   clipboard-sanitized-write  "复制"按钮要它能用（写入是 sanititized 的，读不放）
-   *   fullscreen             演示/看图常用，无隐私面
-   *   localStorage/sessionStorage 等存储类（Chromium 已默认允许，列出来只为显式）
-   * 摄像头/麦克风/定位**不放**：那是隐私面，应由人主动决定。
-   * 覆盖：AI_BROWSER_PERMISSIONS="midi,geolocation"（追加）或 "*"（全放，慎用）。
+   * 媒体权限（permission='media'，麦克风/摄像头）不直接拒绝也不静默全放：
+   * 先弹一次原生对话框写明请求来源与设备，用户点"允许"后本次运行内按
+   * 来源+类型记住；macOS 上再走 systemPreferences.askForMediaAccess 拿系统级
+   * 授权。否则像豆包这类点击麦克风就调 getUserMedia 的页面只会拿到
+   * NotAllowedError，页面只能提示"尚未获得麦克风权限"。
    *
+   * 覆盖：AI_BROWSER_PERMISSIONS="media"（自动放行媒体，不弹窗）或 "*"（全放，慎用）。
    * 拒绝也广播一条事件：否则 agent 无法区分"站点没这功能"和"被权限挡住"。
    */
   _setupPermissions() {
@@ -484,21 +485,128 @@ class PageManager {
     const allow = raw === '*' ? null : (raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_ALLOW);
     const allowed = (p) => (allow === null ? true : allow.indexOf(p) >= 0);
     this._permissionAllow = allow;
-    this._onPermission = (webContents, permission, callback) => {
+    this._mediaDecisions = new Map();
+    this._mediaPending = new Map();
+    this._onPermission = (webContents, permission, callback, details) => {
+      if (permission === 'media') return this._requestMediaPermission(webContents, callback, details || {});
       if (allowed(permission)) return callback(true);
-      const tid = this._tabIdOfWebContents(webContents);
-      this._broadcast('permission_denied', {
-        tab: tid,
-        permission,
-        hint: 'grant it with AI_BROWSER_PERMISSIONS="' + permission + '" or "*", or ask the user to allow it in the window',
-      });
-      callback(false);
+      this._denyPermission(webContents, permission, callback);
     };
     // 同一份白名单，另一侧：站点用 `navigator.permissions.query()` 问"我现在有没有
-    // 这个权限"。返回 true 就会被读成 granted。隐私面一律 false（详见
-    // _installPermissionHandler 里那段"全 granted 自己就是指纹"）。
-    this._onPermissionCheck = (webContents, permission) => allowed(permission);
+    // 这个权限"。返回 true 就会被读成 granted。隐私面默认一律 false（详见
+    // _installPermissionHandler 里那段"全 granted 自己就是指纹"）；只有用户已经
+    // 在媒体弹窗里明确允许过的来源+类型才报 granted。
+    this._onPermissionCheck = (webContents, permission, requestingOrigin, details) => {
+      if (permission === 'media' || permission === 'microphone' || permission === 'camera') {
+        const types = this._mediaTypesOf(permission, details || {}, ['audio', 'video']);
+        if (this._mediaEnvAllowed(types)) return true;
+        const origin = this._originOf(webContents, requestingOrigin, details || {});
+        if (!origin) return false;
+        return types.every((t) => this._mediaDecisions.get(origin + '|' + t) === true);
+      }
+      return allowed(permission);
+    };
     this._installPermissionHandler();
+  }
+
+  _mediaEnvAllowed(types) {
+    if (this._permissionAllow === null) return true;
+    const allow = this._permissionAllow || [];
+    if (allow.indexOf('media') >= 0) return true;
+    return types.every((t) => allow.indexOf(t === 'audio' ? 'microphone' : 'camera') >= 0);
+  }
+
+  _mediaTypesOf(permission, details, fallback) {
+    if (permission === 'microphone') return ['audio'];
+    if (permission === 'camera') return ['video'];
+    const multi = details && Array.isArray(details.mediaTypes)
+      ? details.mediaTypes.filter((t) => t === 'audio' || t === 'video') : [];
+    if (multi.length) return Array.from(new Set(multi));
+    const one = details && details.mediaType;
+    if (one === 'audio' || one === 'video') return [one];
+    return fallback;
+  }
+
+  _originOf(webContents, fallbackOrigin, details) {
+    const list = [
+      details && details.securityOrigin,
+      fallbackOrigin,
+      details && details.requestingUrl,
+      webContents && typeof webContents.getURL === 'function' && webContents.getURL(),
+    ];
+    for (const c of list) {
+      if (!c || c === 'null') continue;
+      try {
+        const u = new URL(c);
+        if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin;
+      } catch (_) { /* 非法 URL 继续下一个候选 */ }
+    }
+    return '';
+  }
+
+  _denyPermission(webContents, permission, callback, reason) {
+    const tid = this._tabIdOfWebContents(webContents);
+    const isMedia = permission === 'media' || permission === 'microphone' || permission === 'camera';
+    this._broadcast('permission_denied', {
+      tab: tid,
+      permission,
+      ...(reason ? { reason } : {}),
+      hint: isMedia
+        ? 'allow it in the BFace permission dialog (remembered for this run), or set AI_BROWSER_PERMISSIONS="media" / "*"'
+        : 'grant it with AI_BROWSER_PERMISSIONS="' + permission + '" or "*", or ask the user to allow it in the window',
+    });
+    callback(false);
+  }
+
+  _requestMediaPermission(webContents, callback, details) {
+    const types = this._mediaTypesOf('media', details, ['audio']);
+    if (this._mediaEnvAllowed(types)) return callback(true);
+    const origin = this._originOf(webContents, '', details);
+    if (!origin) return this._denyPermission(webContents, 'media', callback, 'no_origin');
+    const known = types.map((t) => this._mediaDecisions.get(origin + '|' + t));
+    if (known.every((v) => v === true)) return callback(true);
+    if (known.some((v) => v === false)) return this._denyPermission(webContents, 'media', callback, 'user_denied');
+    const key = origin + '|' + types.slice().sort().join(',');
+    const existing = this._mediaPending.get(key);
+    if (existing) { existing.push({ webContents, callback }); return; }
+    const waiters = [{ webContents, callback }];
+    this._mediaPending.set(key, waiters);
+    (async () => {
+      let granted = false;
+      try { granted = await this._askMediaPermission(origin, types); } catch (_) { granted = false; }
+      for (const t of types) this._mediaDecisions.set(origin + '|' + t, granted);
+      this._mediaPending.delete(key);
+      for (const w of waiters) {
+        if (granted) { try { w.callback(true); } catch (_) { /* 渲染进程已销毁 */ } }
+        else this._denyPermission(w.webContents, 'media', w.callback, 'user_or_os_denied');
+      }
+    })();
+  }
+
+  async _askMediaPermission(origin, types) {
+    let host = origin;
+    try { host = new URL(origin).host || origin; } catch (_) { /* 保留 origin */ }
+    const isAudio = types.indexOf('audio') >= 0;
+    const isVideo = types.indexOf('video') >= 0;
+    const label = isAudio && isVideo ? '麦克风和摄像头' : (isVideo ? '摄像头' : '麦克风');
+    if (!dialog || typeof dialog.showMessageBox !== 'function') return false;
+    const opts = {
+      type: 'question',
+      buttons: ['允许', '拒绝'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+      title: 'BFace 权限请求',
+      message: '允许「' + host + '」使用' + label + '吗？',
+      detail: '仅在当前 BFace 运行期间记住此次选择；系统级权限由系统弹窗确认，可在系统设置中撤销。',
+    };
+    const res = this.window ? await dialog.showMessageBox(this.window, opts) : await dialog.showMessageBox(opts);
+    if (!res || res.response !== 0) return false;
+    if (process.platform === 'darwin' && systemPreferences && typeof systemPreferences.askForMediaAccess === 'function') {
+      if (isAudio && !(await systemPreferences.askForMediaAccess('microphone'))) return false;
+      if (isVideo && !(await systemPreferences.askForMediaAccess('camera'))) return false;
+    }
+    return true;
   }
 
   _installPermissionHandler(session) {

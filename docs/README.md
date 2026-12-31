@@ -111,6 +111,7 @@
 | [docs/release-notes/3.5.10.md](release-notes/3.5.10.md) | v3.5.10 — 工程加固：静态质量门禁、发版闸门、CI 全覆盖与文档入口 | 参考 | 2026-12-30 |
 | [docs/release-notes/3.5.11.md](release-notes/3.5.11.md) | v3.5.11 — 修复 Web AI 监听发送后的消息锚点竞态 | 参考 | 2026-12-30 |
 | [docs/release-notes/3.5.12.md](release-notes/3.5.12.md) | v3.5.12 — ChatGPT 上下文续接、原文兜底与抓包/回填稳定性修复 | 参考 | 2026-12-31 |
+| [docs/release-notes/3.5.13.md](release-notes/3.5.13.md) | v3.5.13 — 麦克风/摄像头权限改为 BFace 原生授权弹窗 | 参考 | 2026-12-31 |
 | [docs/release-notes/README.md](release-notes/README.md) | 历史版本发布说明索引 | 参考 | 2026-12-30 |
 
 ## marketing/
