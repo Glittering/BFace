@@ -213,3 +213,23 @@ describe('内容/对象模型（P3 / R2）', () => {
     expect(findById(tree, 'ghost-pointer')).toBeNull();
   });
 });
+
+describe('内容/对象模型回归（UGOS 复测）', () => {
+  it('CM-10 结构化文字容器(td/p/h/li)内的嵌套 span 文字不能漏：每个文本块恰好一条', () => {
+    document.body.innerHTML =
+      '<table id="doctable"><tbody><tr id="row">' +
+      '<td id="cell"><img id="docicon" alt=""><span id="name">new(3)</span><span id="suffix">.docx</span></td>' +
+      '<td id="date">2026-12-31 15:59</td>' +
+      '</tr></tbody></table>' +
+      '<p id="para"><span id="lead">说明</span>正文</p>' +
+      '<h2 id="head"><span id="ht">标题</span></h2>' +
+      '<ul><li id="item"><span id="it">条目</span></li></ul>';
+    const tree = extractTree();
+    const flat = flatten(tree);
+    const texts = flat.filter((n) => n !== tree);
+    const hits = (needle) => texts.filter((n) => String(n.label || '').includes(needle) || String(n.value || '').includes(needle));
+    for (const needle of ['new(3)', '.docx', '2026-12-31 15:59', '说明', '正文', '标题', '条目']) {
+      expect(hits(needle).length, `文字「${needle}」必须在树中恰好出现一次`).toBe(1);
+    }
+  });
+});
