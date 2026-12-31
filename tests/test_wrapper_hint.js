@@ -46,6 +46,22 @@ describe('wrapperHintExpr — 点容器时指出真正的归属节点', () => {
     expect(w.better_target.clickable).toBe(true);
   });
 
+  it('内容块 div（有 data-ai-id、继承 cursor:pointer）不能盖过真链接成为 better_target', () => {
+    // P3 后可见文本叶子作为 role=text 内容块进入树，也会被写 data-ai-id；它们不是可点对象，
+    // 只是继承父容器的 cursor:pointer。点 AX 聚合容器时，诊断不能把这些文字块当"更该点"。
+    const { run } = page(`
+      <div class="row" data-ai-id="e:div-30" style="cursor:pointer">
+        <div data-ai-id="e:div-1" style="cursor:pointer">创作者小助手</div>
+        <div data-ai-id="e:div-3" style="cursor:pointer">☄️最新一期「创作打卡挑战赛」活动来喽！「创作打卡挑战赛第五十四期」将于 10 月 23 日开始</div>
+      </div>
+      <div class="chat"><a data-ai-id="e:a-236" href="/campaign/54">创作打卡挑战赛第五十四期</a></div>
+    `);
+    const w = run('e:div-30');
+    expect(w && w.is_wrapper).toBe(true);
+    expect(w.better_target && w.better_target.id).toBe('e:a-236');
+    expect(w.better_target.tag).toBe('A');
+  });
+
   it('目标自己有直接文字（<a>创作打卡…</a>）→ 不报（避免每次正常点击都加噪音）', () => {
     const { run } = page(`
       <div class="row" data-ai-id="e:div-30"><span>创作打卡挑战赛第五十四期</span></div>
