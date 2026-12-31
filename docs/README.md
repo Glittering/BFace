@@ -2,7 +2,7 @@
 
 本目录是仓库全部文档的唯一索引入口。状态字段含义：**当前权威** = 与当前代码/流程同步、冲突时以此为准；**参考** = 仍有效但非首要口径（含迁移、设计契约、部署手册、发布记录）；**历史归档** = 仅供追溯，可能已过时，不得当作现状依据。
 
-- 最后核对日期：2026-12-30
+- 最后核对日期：2026-12-31
 - 当前权威文档：`docs/DEVELOPMENT.md`、`docs/STATUS.md`、`docs/BACKLOG.md`、`docs/SPEC.md`、`docs/TEST_SPEC.md`、`docs/product/DECISIONS.md`
 - 文档覆盖校验：`tests/test_doc_links.js` 会断言本文件覆盖 `docs/**/*.md` 全部文件，并检查 README/README-CN/llms-install/技能文档的链接可达性。
 
@@ -23,6 +23,7 @@
 | 路径 | 作用 | 状态 | 最后核对日期 |
 | --- | --- | --- | --- |
 | [docs/AGENT_OPERABILITY_FEEDBACK.md](AGENT_OPERABILITY_FEEDBACK.md) | Agent 可观测性复盘与改进方案 | 历史归档 | 2026-12-30 |
+| [docs/AGENT-REFERENCE.md](AGENT-REFERENCE.md) | Agent 深入参考：回执契约 · effect_state · browse_diff · browse_capabilities · Canvas · 读取边界（原 README 深入章节） | 参考 | 2026-12-31 |
 | [docs/AUDIT-2026-10-30.md](AUDIT-2026-10-30.md) | 代码与缺陷评估 — 2026-10-30（v2.4.4 基线） | 历史归档 | 2026-12-30 |
 | [docs/AUDIT-VERIFY-2026-10-31.md](AUDIT-VERIFY-2026-10-31.md) | 复核报告：另一会话的审计（2026-10-30）是否成立 | 历史归档 | 2026-12-30 |
 | [docs/CANVAS_AGENT_PIPELINE.md](CANVAS_AGENT_PIPELINE.md) | Canvas Agent Pipeline | 参考 | 2026-12-30 |
@@ -62,6 +63,14 @@
 | [docs/product/REMOTE-DEPLOYMENT-BASELINE.md](product/REMOTE-DEPLOYMENT-BASELINE.md) | Remote Deployment Baseline — Multi-Agent Workers (Historical Acceptanc | 历史归档 | 2026-12-30 |
 | [docs/product/ROADMAP.md](product/ROADMAP.md) | AI Browser 产品路线图 | 历史归档 | 2026-12-30 |
 | [docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md](product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md) | AI Browser 群晖单机 Docker 部署与使用手册 | 参考 | 2026-12-30 |
+
+## operations/
+
+| 路径 | 作用 | 状态 | 最后核对日期 |
+| --- | --- | --- | --- |
+| [docs/operations/README.md](operations/README.md) | 冷启动运营：目录说明与既有资料索引（规划中） | 参考 | 2026-12-31 |
+| [docs/operations/COLD_START_PLAN.md](operations/COLD_START_PLAN.md) | 冷启动总计划：定位/宣传语、Demo、内容、分发、指标 | 参考 | 2026-12-31 |
+| [docs/operations/OPEN_QUESTIONS.md](operations/OPEN_QUESTIONS.md) | 冷启动待拍板决策点清单 | 参考 | 2026-12-31 |
 
 ## refactor/
 

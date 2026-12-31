@@ -1,14 +1,14 @@
 <h1 align="center">BFace <span style="font-weight:400">· 双面</span></h1>
 
 <p align="center">
-  <b>A persistent, visible browser for local AI agents.</b><br>
+  <b>A persistent, visible desktop browser driven by local AI agents.</b><br>
   Your agent works in a real desktop browser and reads pages as structured semantic data.
   When a site needs QR login, 2FA, or another human step, you can use the same window —
   then the agent continues in the same browser session.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Glittering/BFace/blob/main/README-CN.md">中文快速开始</a> ·
+  <a href="https://github.com/Glittering/BFace/blob/main/README-CN.md">中文 README</a> ·
   <a href="https://github.com/Glittering/BFace/releases">Download</a> ·
   <a href="https://www.npmjs.com/package/@glittering0717/bface">npm package</a>
 </p>
@@ -21,194 +21,137 @@
   <img alt="Interface" src="https://img.shields.io/badge/interface-MCP%20%2B%20WebSocket-f5b23b">
 </p>
 
-> Current status and known limitations: [docs/STATUS.md](https://github.com/Glittering/BFace/blob/main/docs/STATUS.md); backlog: [docs/BACKLOG.md](https://github.com/Glittering/BFace/blob/main/docs/BACKLOG.md); development guide: [docs/DEVELOPMENT.md](https://github.com/Glittering/BFace/blob/main/docs/DEVELOPMENT.md); all docs index: [docs/README.md](https://github.com/Glittering/BFace/blob/main/docs/README.md).
+> Legacy name: the project was called `ai-browser` and was renamed **BFace（双面）** at v3.5.0. The old npm package `@glittering0717/ai-browser`, the `ai-browser` CLI command and existing MCP config names keep working.
 
-**Why it exists**
+**Three lines to start**
 
-- **Persistent sessions:** keep browser cookies and site state between agent tasks and app restarts.
-- **Human access in the same window:** handle interactive sign-in, QR codes, and verification yourself; the agent can continue with that session.
-- **Semantic-first control:** agents read page structure and act on identified elements. Screenshots are available as a diagnostic fallback, not the routine read path.
-- **Local interfaces:** use the MCP server or the local WebSocket JSON-RPC API.
+- **Users** — install BFace, register the MCP server in your agent's config, start a NEW session, then let the agent work. Do logins, QR scans, sliders and payments yourself in the same window.
+- **Operators** — one data directory (default `~/.ai-browser`) is one shared browser. On a desktop use `bface status` / `bface ensure` / `bface stop`; on a NAS see the [Synology single-instance guide](https://github.com/Glittering/BFace/blob/main/docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md).
+- **Troubleshooting** — start with `browse_errors` or `~/.ai-browser/logs/error.jsonl`; the full docs index is [docs/README.md](https://github.com/Glittering/BFace/blob/main/docs/README.md).
 
-**Good fit:** local agents working with authenticated dashboards, admin panels, office portals, and other real websites where a persistent desktop session matters.
+**Contents**
 
-**Not a replacement for:** deterministic Playwright tests, headless CI browsers, large-scale scraping, or CAPTCHA bypass. BFace is a local agent browser runtime; it complements rather than replaces those tools.
+- [What it is](#what-is)
+- [Install](#install)
+- [Connect your agent](#connect-your-agent)
+- [The MCP tools (18 tools in total)](#mcp-tools)
+- [Everyday use](#everyday-use)
+- [Deploy & operate](#deploy--operate)
+- [Security & permission boundaries](#security)
+- [Troubleshooting](#troubleshooting)
+- [Compatibility & known limits](#limits)
+- [Docs & support](#docs)
+
+---
+
+<a id="what-is"></a>
+## What it is
+
+**Why BFace exists**
+
+- **Persistent sessions:** browser profiles and site sessions survive between tasks and restarts — no logging in from scratch every time.
+- **Human and agent share one window:** you handle login, QR codes, sliders and confirmation in the same visible browser; the agent continues in that session.
+- **Semantic-first, not screenshot-first:** routine reading uses a semantic tree of roles, labels, values, states and actions. Screenshots are a diagnostic fallback.
+- **Local interfaces:** an MCP server for Claude Code, Cursor, Codex, Trae and other clients — or the local WebSocket JSON-RPC API (`ws://127.0.0.1:9223`) and CLI.
+
+BFace exposes the same browser through an MCP server (18 `browse_*` tools) and a raw WebSocket JSON-RPC API.
+
+| | Screenshot + vision model | BFace |
+|---|---|---|
+| Context cost | one image per step; vision tokens cost tens of times more than text | plain-text semantic tree |
+| Page changes | coordinates go stale | semantic nodes keep stable IDs |
+| Rich-text editors | cursor cannot get in | Draft.js / ProseMirror / Quill / CKEditor through one input path |
+| Canvas content | OCR guesses | strings read at the drawing-call layer (opt-in, off by default) |
+| Login state | a fresh throwaway instance | persistent session; scan a QR code once |
+
+**Good fit:** users whose agents work with authenticated dashboards, admin panels, office portals and other real websites — and operators who need one long-running shared browser.
+
+**Not a replacement for:** headless CI automation, large-scale scraping, CAPTCHA bypass, or deterministic Playwright tests. BFace is a local agent browser runtime, not a general test framework.
+
+**Glossary**
+
+| Term | Meaning |
+|---|---|
+| **BFace browser** | The long-lived Electron desktop app. It really opens a window and renders pages; agents work through it and a human can take over at any time. |
+| **Agent client** | Claude Code, Cursor, Codex, Trae, Claude Desktop, etc. They drive the browser over MCP or the local WebSocket. |
+| **MCP registration** | Registering `npx -y @glittering0717/bface mcp` in the client config. It is the bridge that puts the tools in the agent's hands, not a browser extension. |
+| **Tab group** | The browser gives each agent session its own group of tabs; your own tabs stay where they are. |
+| **profile** | A named login pool: tabs with the same name share one cookie jar, different names cannot see each other. Omitting it uses the `public` pool. |
+| **Data directory** | `~/.ai-browser` by default: browser profiles, cookies, logs, download history (`/data` inside Docker). |
 
 <p align="center">
   <em>A real page with 300+ accessibility nodes becomes a typed structure; the agent reads it and acts on an element ID.</em><br>
-  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo.gif" alt="BFace semantic tree demo: read a complex page as structured data and interact with an element ID" width="860"></a><br>
+  <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo.gif" alt="BFace semantic tree demo" width="860"></a><br>
   Reproduce: <code>npm start</code> then <code>node examples/feed-tree.mjs</code>
 </p>
-
 <p align="center">
   <em>Human and agent use the same visible browser. The agent pauses; a person opens an article; the agent sees the resulting tab on its next read and continues.</em><br>
   <a href="https://github.com/Glittering/BFace/blob/main/docs/marketing/demo2.gif"><img src="https://raw.githubusercontent.com/Glittering/BFace/main/docs/marketing/demo2.gif" alt="Human and agent use the same visible browser session" width="860"></a><br>
   Reproduce: <code>npm start</code> then <code>node examples/human-takeover.mjs</code>
 </p>
 
-**What it is.** An Electron app that exposes its tabs over two equivalent interfaces — an MCP server
-(18 `browse_*` tools) and a raw WebSocket JSON-RPC API (`ws://localhost:9223`, methods `ui.*`). Your
-agent navigates, reads a structured semantic tree (`role` / `label` / `value` / `states` / `actions`),
-and clicks or types by `data-ai-id`. Routine page reading uses the semantic tree rather than a screenshot/OCR loop.
-`browse_screenshot` remains available as a *diagnostic fallback* for cases where visual output is relevant
-(for example, overlays, canvas rendering, or a disagreement between page state and what the window shows).
-
-**What it is not.** It is not headless. The window really opens, really renders, and stays interactive —
-see [Letting a human step in](#letting-a-human-step-in). Nor does it "co-drive" with you: the hand-off
-is a conversation between the agent and the user, not a browser API.
-
-> **Security note.** The WebSocket server binds loopback only and **refuses any handshake that carries
-> an `Origin` header** — that's what a browser always sends, so a page running inside BFace (or
-> any other browser) cannot drive the control plane, while Node/CLI/MCP clients (which send no
-> `Origin`) work normally. There is still no token: a local process running as you can connect.
-> Do not expose port 9223 beyond loopback.
-> (`AI_BROWSER_WS_ALLOW_ORIGIN=1` disables the check — debug only, it re-opens the page → browser path.)
-
-> **Sandbox is off by default, deliberately.** Chromium's OS sandbox cannot initialise in restricted
-> shells (IDE terminals, some CI), where it fails with `sandbox initialization failed: Operation not
-> permitted` and the app exits **before any of our code runs** — so there is no error to report, just a
-> silent quit. `AI_BROWSER_SANDBOX=1` turns it on; if the app then quits instantly with no output at
-> all, that's this — unset the variable. Renderers are still isolated from the page either way
-> (`contextIsolation:true`, `nodeIntegration:false`); this switch is about the OS layer under them.
-
 ---
 
+<a id="install"></a>
 ## Install
 
-> **Installing the app (or the skill) is NOT enough — every agent that should drive this
-> browser must have the MCP server registered in its own config, then be started in a NEW
-> session.** Without that registration the agent never sees any `browse_*` tool. It will fall
-> back to whatever generic computer-use / screenshot-and-click tool it already has, which
-> drives the same window through OS accessibility calls instead of the page's JS event path.
-> The classic symptom: a field appears to change, but saving posts the OLD value. See
-> [Connect your agent](#connect-your-agent) for the config and the 30-second check.
+> **Installing the app (or the skill) is NOT enough — every agent that should drive this browser must have the MCP server registered in its own config, then be started in a NEW session.** Without that registration the agent never sees any `browse_*` tool. It will fall back to generic computer-use / screenshot-and-click tooling that drives the same window through OS accessibility calls instead of the page's event path — the classic symptom is a field that appears to change, but saving posts the OLD value. See [Connect your agent](#connect-your-agent).
+>
+> Requires **Node.js ≥ 22.12.0** and a desktop session (this is a GUI app). Current engine: **Electron 45 (Chromium 156)**.
 
-**Use a prebuilt installer when the current release provides one for your OS and CPU architecture.**
-It avoids a local dependency tree and build step. Release assets can vary; if no matching installer
-is available, use the npm launcher (Option B). Source install (Option C) is intended for contributors
-or users who need to run from or modify the repository.
+Pick one of the three options. Installing the app or the skills still does not connect any agent — the next section is mandatory.
 
 ### Option A — Prebuilt desktop installer
 
-When a prebuilt desktop installer is available for your OS and CPU architecture, download
-the matching asset from [GitHub Releases](https://github.com/Glittering/BFace/releases)
-and follow the installation instructions attached to that release.
+Download the asset matching your OS and CPU architecture from [GitHub Releases](https://github.com/Glittering/BFace/releases). **Release assets vary by platform and release — always check the actual assets**; typical names:
 
-**Release assets vary by platform and by release.** Check the actual assets and release notes
-before downloading; do not assume a fixed filename, package size, or that every platform has
-an installer. macOS builds are ad-hoc signed (complete app bundle signature, no Developer ID
-or notarization), so the first launch after a browser download may show a Gatekeeper warning
-that Apple cannot verify the app is free of malware; on recent macOS, Right-click → Open is
-no longer offered — open System Settings → Privacy & Security and choose **Open Anyway**
-(see the [macOS first-launch guide](https://github.com/Glittering/BFace/blob/main/docs/MACOS-FIRST-LAUNCH.md)).
-The corresponding release notes describe the signing status.
+- macOS: `BFace-<version>-arm64.dmg` or `BFace-<version>-x64.dmg`
+- Windows x64: `BFace-<version>-win32-x64-Setup.exe` (installer) or `BFace-<version>-win32-x64-portable.zip` (portable)
+- Linux x64: `BFace-<version>-linux-x64.tar.gz`
 
-If no matching installer is available, use the npm launcher below.
-On packaged builds, the first launch registers BFace as a candidate default browser: a macOS URL declaration, a per-user Windows `StartMenuInternet` capability block, or a Linux XDG `.desktop` entry (`~/.local/share/applications/bface.desktop`). It never overwrites your current default — pick **BFace** in your system Settings → Default Apps / Default Browser.
+macOS builds are fully ad-hoc signed but not notarized. On first launch after a browser download, Gatekeeper may say Apple cannot verify the app is free of malware: open **System Settings → Privacy & Security** and choose **Open Anyway** (recent macOS no longer offers Right-click → Open). Steps: [macOS first-launch guide](https://github.com/Glittering/BFace/blob/main/docs/MACOS-FIRST-LAUNCH.md).
+
+On first launch, packaged builds register BFace as a *candidate* default browser (a macOS URL declaration, a per-user Windows browser capability entry, a Linux XDG `.desktop` file at `~/.local/share/applications/bface.desktop`). It never overwrites your current default.
 
 ### Option B — npx (the agent channel)
 
-The package is published as [`@glittering0717/bface`](https://www.npmjs.com/package/@glittering0717/bface);
-renamed from `ai-browser` to **BFace（双面）** — the former `@glittering0717/ai-browser` package and the `ai-browser` command still work as compatibility aliases.
-no clone needed:
+Requires **Node.js ≥ 22.12.0** and a desktop session. The package is published as [`@glittering0717/bface`](https://www.npmjs.com/package/@glittering0717/bface). The first launch prepares the Electron engine once (~110 MB; npm ≥ 11 skips dependency install scripts, so the launcher runs Electron's downloader itself).
 
 ```bash
-npx -y @glittering0717/bface --help
+npx -y @glittering0717/bface start           # open the visible BFace window
+npx -y @glittering0717/bface mcp             # the MCP stdio server used in client configs
+npx -y @glittering0717/bface skill install   # optional: install the bundled agent skills
 ```
 
-To open the visible browser window directly:
-
-```bash
-npx -y @glittering0717/bface start
-```
-
-Install the bundled Agent Skills too (the same package, no checkout needed):
-
-```bash
-npx -y @glittering0717/bface skill install
-```
-
-It updates the skill directories of installed clients — WorkBuddy, Claude Code, Codex,
-Trae CN, and the `~/.agents/skills` directory used by DeepSeek Harness — and removes
-superseded managed copies such as the old `ai-browser` skill.
-
-Requires **Node ≥ 22.12.0** and a desktop session (this is a GUI app). Current engine: **Electron 45 (Chromium 156)**. If a launch needs its own
-engine, the first run prepares it (~100 MB, downloaded once). npm ≥ 11 blocks dependency install
-scripts by default — the launcher detects that and runs Electron's own downloader itself, so
-nothing extra is needed. If the download from GitHub releases is slow or blocked (common on
-mainland-China networks), point it at a mirror:
+On mainland-China networks, point the engine download at a mirror:
 
 ```bash
 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx -y @glittering0717/bface start
 ```
 
+`skill install` updates the skill directories of installed clients — WorkBuddy, Claude Code, Codex, Trae CN and `~/.agents/skills` — and removes superseded managed copies such as the old `ai-browser` skill.
+
 ### Option C — from source (fallback)
 
-Use this when there is no package for your platform, the package gives you trouble, or you need
-to modify the code. It is the heaviest of the three: `npm install` pulls the full dependency
-tree (~276 MB), then the Electron engine (~100 MB) on top.
+Use this when no package fits your platform, the package gives you trouble, or you need to change the code. `npm install` pulls the full dependency tree (~276 MB) plus the Electron engine (~100 MB).
 
 ```bash
 git clone https://github.com/Glittering/BFace.git
 cd BFace
 npm install
-```
-
-If the Electron binary download is slow or fails outright, use the mirror:
-
-```bash
-ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
-```
-
-Or make it sticky by creating a `.npmrc` in the project root:
-
-```ini
-electron_mirror=https://npmmirror.com/mirrors/electron/
-```
-
-Confirm the binary actually landed before blaming anything else — a missing binary still leaves
-you with an "install that succeeded":
-
-```bash
-ls node_modules/electron/dist
-```
-
-To check the install end to end:
-
-```bash
 npm start
 ```
 
-A 1280×800 window opens and the terminal prints `BFace WS server listening on ws://localhost:9223`.
-(The first tab opens on the default start page; ignore it and navigate away.)
-
-To build the package yourself:
-
-```bash
-npm install
-node scripts/build_dmg.cjs              # current arch
-node scripts/build_dmg.cjs --arch arm64 # or x64
-```
-
-Output lands in `dist/`. The script uses `@electron/packager` plus macOS's built-in `hdiutil`
-(no external binary downloads); the reasoning — including why `electron-builder` refuses to build
-this project — is documented in
-[`docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md`](https://github.com/Glittering/BFace/blob/main/docs/DEPENDENCY_AND_DISTRIBUTION_AUDIT.md).
+Set `ELECTRON_MIRROR` for a slow download (or add `electron_mirror=` to `.npmrc`). Confirm the binary landed before blaming anything else: `ls node_modules/electron/dist`. A 1280×800 window opens and the terminal prints `BFace WS server listening on ws://localhost:9223`.
 
 ---
 
+<a id="connect-your-agent"></a>
 ## Connect your agent
 
-**This step is mandatory for every agent, not optional setup.** The browser app and the skill
-documents explain *how* to use the tools; the MCP registration is what puts the tools in the
-agent's hands. An agent with no `browse_*` in its tool list cannot use this browser at all —
-it will either say the tools don't exist, or quietly fall back to generic desktop automation.
-That fallback is the source of the worst class of bug: it changes values through the OS
-accessibility layer, so no `input`/`change` event reaches the page framework, and a save posts
-the value from before the edit. `browse_fill` exists specifically to close that gap; it only
-helps if the agent can actually see it.
+**This step is mandatory for every agent, not optional setup.** The browser app and the skill documents explain *how* to use the tools; the MCP registration is what puts the tools in the agent's hands. Without `browse_*` in its tool list, an agent will say the tools don't exist or quietly fall back to generic desktop automation — which changes values through the OS accessibility layer, so no input/change event reaches the page framework and a save posts the OLD value.
 
-Add this to your MCP client's config:
+Add this to your MCP client's config (ready-made copy: [examples/mcp-config.json](https://github.com/Glittering/BFace/blob/main/examples/mcp-config.json)):
 
 ```json
 {
@@ -221,15 +164,13 @@ Add this to your MCP client's config:
 }
 ```
 
-A ready-made copy sits in [`examples/mcp-config.json`](https://github.com/Glittering/BFace/blob/main/examples/mcp-config.json). From-source users
-can instead point `command: "node"` at `/absolute/path/to/BFace/src/main/mcp_server.js`.
+From-source users can instead point `command: "node"` at `/absolute/path/to/BFace/src/main/mcp_server.js`.
 
-Where the config lives (same JSON in every case). **Every MCP-capable agent needs this** —
-this is not a Trae-specific step, and installing the app or the skill does not do it for you:
+Where the config lives (same JSON in every case). **Every MCP-capable agent needs this** — this is not a Trae-specific step, and installing the app or the skill does not do it for you:
 
 | Client | Config location |
 |---|---|
-| Claude Desktop | Claude → Settings → Developer → Edit Config (`claude_desktop_config.json`) |
+| Claude Desktop | Settings → Developer → Edit Config (`claude_desktop_config.json`) |
 | Claude Code | `claude mcp add bface -- npx -y @glittering0717/bface mcp` |
 | Cursor | `~/.cursor/mcp.json` (or project `.cursor/mcp.json`) |
 | Codex | `~/.codex/config.toml` `[mcp_servers]` table |
@@ -245,1206 +186,398 @@ this is not a Trae-specific step, and installing the app or the skill does not d
 
 Two gotchas that account for most "I configured it but the agent ignores it" reports:
 
-- **Restart / start a NEW conversation.** Tool lists are fixed at session start. An existing
-  chat will not discover a server you just added, even though the MCP page shows it connected.
-- **Use an absolute `command` path when the client does not inherit your shell's `PATH`.** GUI
-  apps often launch with a minimal PATH and cannot find bare `npx`. On macOS with Homebrew,
-  `"command": "/opt/homebrew/bin/npx"` is the reliable form; find yours with `which npx`.
+- **Restart / start a NEW session.** Tool lists are fixed when a conversation starts; an existing chat will not discover a server you just added, even if the MCP panel shows it connected.
+- **Use an absolute `command` path when the client does not inherit your shell's PATH.** GUI apps often launch with a minimal PATH and cannot find bare `npx` (on macOS with Homebrew, `"/opt/homebrew/bin/npx"` is the reliable form; find yours with `which npx`).
 
-**30-second check:** in a fresh session, ask the agent to list its browser tools. You should see
-`browse_navigate`, `browse_get_tree`, `browse_act`, and `browse_fill` (18 tools in total). If you
-only see a generic computer-use / screenshot tool, the MCP server is not connected to *this*
-agent — re-check the config and open a new session. If your client has a per-agent tool toggle,
-make sure `bface` is enabled for that agent too.
+**30-second check:** in a fresh session, ask the agent to list its browser tools. You should see `browse_navigate`, `browse_get_tree`, `browse_act`, and `browse_fill` (18 tools in total). If you only see a generic computer-use / screenshot tool, the MCP server is not connected to *this* agent — re-check the config and open a new session. If your client has a per-agent tool toggle, make sure `bface` is enabled for that agent too.
 
-**You do not need to start the browser yourself.** On the first `browse_*` call the MCP server probes
-port 9223; if nothing is listening it spawns Electron detached and waits up to 30 seconds for the
-WebSocket server (the very first call may additionally spend time preparing the engine). If you would
-rather keep one long-lived window shared by every client, launch the **BFace** app you installed
-in Option A (or run `npx -y @glittering0717/bface start`, or `npm start` from source) — a second
-launch just focuses the existing window.
+**You do not need to start the browser yourself.** On the first `browse_*` call, the MCP server probes port 9223; if nothing is listening it spawns Electron detached and waits up to 30 seconds (the very first call may also spend time preparing the engine). If you installed the desktop app or keep a window open, every client shares it — a second launch just focuses the existing window.
 
-There is **one shared browser** per user-data directory / port. Every agent, MCP process and
-window attaches to that same browser and gets its own tab group (and optional named profile);
-clients are not given separate browsers. A client never shuts the browser down — only an explicit
-operator action does that. Regard an agent session's tabs as yours and the browser process as shared.
+> **One shared browser per data directory / port.** Every agent gets its own tab group (and optional named profile), but they share the same logins and download folder. Agents close only their own tabs, never the browser; stopping the whole browser is the operator's explicit `bface stop`.
 
-`examples/AGENT_INSTRUCTIONS.md` has a copy-paste prompt you can drop into a `CLAUDE.md`, Cursor Rule,
-or any system prompt; it teaches the tool loop, the token-saving params, and when to ask a human.
-Agents installing this themselves (Cline, etc.) can read the short machine-oriented
-[`llms-install.md`](https://github.com/Glittering/BFace/blob/main/llms-install.md) instead of this README.
+For a copy-paste system prompt (the tool loop, token-saving params, human hand-off), use [examples/AGENT_INSTRUCTIONS.md](https://github.com/Glittering/BFace/blob/main/examples/AGENT_INSTRUCTIONS.md). Agents installing this themselves can read the shorter [llms-install.md](https://github.com/Glittering/BFace/blob/main/llms-install.md).
+
+### Five-minute first task
+
+Send this to your agent:
+
+> Open excalidraw.com, pick the text tool, write a sentence on the canvas, then read your words back.
+
+It will `browse_navigate` to the page, use `browse_act` to pick a tool, click and type, then read the canvas with `browse_canvas` — **no screenshot, no OCR**:
+
+```json
+{
+  "text": "BFace wrote this - no screenshot, no OCR",
+  "font": "20px Excalifont, Xiaolai, sans-serif",
+  "at": { "x": 10, "y": 13.2, "width": 937.4, "height": 42.2 }
+}
+```
+
+A pure Canvas app has no DOM nodes, so DOM / accessibility-tree approaches are blind here; BFace captures the literal string passed to `fillText` at the 2D drawing-call layer. Canvas capture is off by default — enable it with `AI_BROWSER_CANVAS_HOOK=1`, per origin (`AI_BROWSER_CANVAS_HOOK=excalidraw.com`), or per page on demand with `browse_canvas {"operation":"configure","reload":true}`. Wrapping `getContext` is visible to the site with one `toString`, so the whole web should not pay for a few whiteboards.
 
 ---
 
-## The MCP tools
+<a id="mcp-tools"></a>
+## The MCP tools (18 tools in total)
 
-Source of truth: [`src/main/mcp_tools.js`](https://github.com/Glittering/BFace/blob/main/src/main/mcp_tools.js). There are 18 — a deliberately
-small surface, since every tool schema is injected into your agent's context on every turn.
+There are 18 — a deliberately small surface, since every tool schema is injected into your agent's context on every turn. Source of truth: [src/main/mcp_tools.js](https://github.com/Glittering/BFace/blob/main/src/main/mcp_tools.js).
 
 | Tool | One line |
 |---|---|
-| `browse_navigate` | Load a URL in your tab or the given tab. |
-| `browse_get_tree` | Read the page as a semantic tree + page context (modals, messages, stats). |
-| `browse_act` | `click` / `type` (append at caret) / `setContent` (replace all) / `clear` / `focus` / `hover` / `scroll_to` / `upload` / `get_value` (read-only) / `drag` / `press` / `wheel` on a `data-ai-id`. |
-| `browse_fill` | **Preferred for changing a field.** `{field, value}` — find the field by its visible label, type with real key events, blur to commit, read back; the receipt reports `matched`. Never clicks Save. |
-| `browse_diff` | `snapshot` a baseline, then `diff` to get added / removed / changed paths with before/after values. **This is how you prove an action did anything.** |
-| `browse_capabilities` | Probe what a page affords and which route to take on it (see below). |
-| `browse_repaint` | Force the compositor to redraw the tab when the window shows a stale page; returns `repaint_count`. |
-| `browse_downloads` | List a tab's downloads with their on-disk paths. Downloads are asynchronous — poll this after clicking an export button. |
-| `browse_canvas` | Read `<canvas>` through captured draw calls: `list` / `read` / `configure` / `capture`. **Experimental — see the canvas section below.** |
-| `browse_evaluate` | Run a JS *expression* in page context (5000-char cap, Node identifiers rejected). |
-| `browse_scroll` | Scroll the page, or scroll an element into view. |
+| `browse_navigate` | Load a URL in your own tab or the given `tab`. |
+| `browse_get_tree` | Read the page as a semantic tree + page context (modals, required hints, messages, stats). |
+| `browse_act` | `click` / `type` (append at caret) / `setContent` (replace all) / `clear` / `focus` / `hover` / `scroll_to` / `upload` / `get_value` / `drag` / `press` / `wheel` and more. |
+| `browse_fill` | **Preferred for changing a field.** `{field, value}` — locate by visible label, type with real key events, blur to commit, read back; the receipt reports `matched`. Never clicks Save. |
+| `browse_diff` | `snapshot` a baseline then `diff` it: explicit `changed` / `unchanged` — **how you prove an action did anything**. |
+| `browse_capabilities` | Probe what a page affords and which route to take (structured data / semantic tree / pointer gestures). |
+| `browse_repaint` | Force the compositor to redraw a tab when the window shows a stale page; returns `repaint_count`. |
+| `browse_downloads` | List a tab's downloads with on-disk paths. Downloads are asynchronous — poll after clicking Export. |
+| `browse_canvas` | Read `<canvas>` through captured draw calls: `list` / `read` / `configure` / `capture`. |
+| `browse_evaluate` | Run a JS expression in page context (5000-char cap, Node identifiers rejected). |
+| `browse_scroll` | Scroll the page or scroll an element into view (document scrolling only; use `browse_act` `wheel` on canvas apps). |
 | `browse_wait` | Poll until `button_enabled` / `modal_appeared` / `text_contains` / `url_contains`. |
-| `browse_tabs` | Tabs: `list` / `new` / `close` / `switch` / `window` / `keep_alive`. `switch` = default; add `show:true`. `new` never steals the view unless `show:true`. `keep_alive` keeps a background tab full-speed (video/lesson/timers) until released or closed; `all:true` = whole-browser keep-alive mode. |
-| `browse_network` | Chrome-DevTools-style network inspection: `list` (filter by method / URL / status / type), `get` (request + response headers and bodies), `clear`, `configure`. |
-| `browse_auth_state` | Login-state self-check for a tab: are we logged in, or bounced to a login wall. Cheap — no tree is built. |
-| `browse_screenshot` | Diagnostic viewport/element capture (`png`/`jpeg`/`webp`, `clip`, `fullPage`, `source: auto`/`surface`/`cdp`). Not the read path — use it when the tree and the screen disagree. The receipt says which tier answered. |
-| `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. Ask here when behaviour doesn't match the docs. |
-| `browse_shell` | **Not a browser tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output). No sandbox. The in-browser Web AI needs the per-session system toggle before it may call this. |
+| `browse_tabs` | Tabs: `list` / `new` / `close` / `switch` / `window` / `keep_alive`. `switch` targets your own tab; add `show:true` to let the human see it. `new` never steals the view unless `show:true`. `keep_alive` keeps a background tab full-speed until released or closed; `all:true` = whole-browser keep-alive. |
+| `browse_network` | Chrome-DevTools-style network inspection: `list` / `get` / `clear` / `configure` (bodies included, sensitive headers redacted by default). |
+| `browse_auth_state` | Login-state self-check for a tab: still logged in, or bounced to a login wall. Cheap — no tree is built. |
+| `browse_screenshot` | Viewport / element capture (png/jpeg/webp, `clip`, `fullPage`) — a **diagnostic**, not the read path. |
+| `browse_errors` | Recent errors the browser recorded (crashes, failed navigations, RPC failures) with hints. |
+| `browse_shell` | **Not a tab tool**: run a one-shot shell command in your local account with your OS permissions (cwd defaults to home, timeout 30 s, max 300 s, bounded output, no sandbox). |
+
+### Notes that save round-trips
+
+- `browse_get_tree` accepts `subset: "interactive"` (drop layout-only branches), `mode: "diff"` (only nodes that appeared/disappeared since the last read), and `ax: true` (read through the accessibility layer; links carry `url`).
+- **`type` appends; `setContent` replaces.** `type` writes at the caret (`params.at`: `end` default / `start` / `cursor`); to refill a field use `setContent` or `clear` first.
+- The tree truncates `value` at 200 characters (the node carries `value_truncated`, `value_full_length` and a `value_fetch` hint); read the full text with the read-only `browse_act {action:"get_value"}`.
+- **Pointer gestures are first-class**: `drag` (`dx`/`dy`, `to_x`/`to_y`, `to_target`, anchors `from_anchor`/`to_anchor`, or `from_x`/`from_y` from a bare point), `press` (`key` or a `keys` sequence), `wheel` (`delta_x`/`delta_y`, `hold:["Control"]` to zoom a canvas). `browse_scroll` calls `window.scrollBy` and is a no-op on an infinite canvas.
+- **`actions` is inferred from behaviour, not `role`**: elements with a pointer/drag cursor, `draggable="true"` or `onclick` advertise `click` / `drag` even when their role is `group`.
+- `browse_network` captures requests from the moment a tab opens, **including POST bodies**; request headers are redacted by default (`authorization` / `cookie` → `[REDACTED]`), pass `include_sensitive_headers: true` to see them.
+- Most tools take an optional `tab`; **omit `tab` to target your own working tab** (resolution: explicit > your own > the tab the human is looking at > the first tab).
+
+### Reading receipts honestly (don't mistake "failed to read" for "empty page")
+
+- **`effect_state`** comes with every action result: `committed` (dispatched and acked; don't retry) / `none` (provably nothing happened; safe to retry) / `unknown` (cannot prove; read the page first — the default). When a target is missing you also get `ref_diagnosis`: `stale` (re-read the tree) / `never_seen` (re-reading will not help) / `present_in_tree` (in the tree but not in the DOM: iframe, shadow root, detached node).
+- **`browse_diff`**: `snapshot` a baseline, act, then `diff`; `verdict` is explicit `changed` / `unchanged`. With `js` omitted it does a site-agnostic DOM snapshot and also fingerprints an app data model hung off `window` — so dragging a node or editing a widget in a canvas app, where the DOM does not move at all, still reports `changed`.
+- **`browse_capabilities`**: on an unfamiliar site, ask first. It reports tree size and role histogram, canvas count, same-origin iframes, app globals, JSON endpoints already called, and a recommended route: `L1_structured_data` / `L2_semantic_tree` / `L3_pointer_gestures`.
+- **A failed read is never dressed up as a negative**: `context.sources` reports per-source `status` and `reason_code`; `browse_auth_state` returns `logged_in:null` (unknown, not logged out) on failure; `modal_appeared` returns `satisfied:null` when no complete observation happened; `page_coverage` returns `null`, not 0, when it cannot measure.
+
+Full contracts, parameter details and the canvas reference live in [docs/AGENT-REFERENCE.md](https://github.com/Glittering/BFace/blob/main/docs/AGENT-REFERENCE.md).
 
 ### In-page Web AI listener (Doubao / DeepSeek / Qwen / ChatGPT / Yuanbao)
 
-Open a Doubao, DeepSeek, Qwen, ChatGPT, or Yuanbao chat, click the **BFace 双面** button in its header, then **开始监听**, then **注入提示词**.
-**开始监听** only prepares the listener and never sends the prompt automatically; **注入提示词** only works while listening.
-The preload mounts the control in an isolated world and the main process keeps one session per
-tab: it reads new assistant replies, runs tools, and feeds results back until **停止监听** or the
-tab is closed. Each provider has its own DOM adapter. The **操作双面** and **操作电脑** switches
-belong to the user and the tab: switching conversations does not flip them off. A switch remains
-effective until the user turns it off; switching still aborts an in-flight shell and closes the
-computer helper so old-chat side effects do not leak into the new chat. A sign-in/risk-check detour
-on the same provider origin
-is not a conversation switch; the session keeps listening when it returns to the same chat.
-The panel's **发送间隔** fields set a minimum and maximum delay in seconds (at most two
-decimal places): before each send BFace waits a value sampled from that range in 0.01s steps.
-0 means no wait; edits apply on blur and persist across restarts.
-Normally one assistant reply runs one tool call. When several browser operations are already
-known and do not depend on intermediate results, the Web AI can submit them together with
-`batch` (2–5 steps, browser tools such as `read_page`, `get_tree`, `act`, `fill` only): BFace
-runs them in order, stops at the first failure, and returns every step's result in one message.
-Steps that depend on previous output stay in separate turns; in-page logic still uses
-`js`/`evaluate`.
+Open a Doubao, DeepSeek, Qwen, ChatGPT or Yuanbao chat, click the **BFace 双面** button in its header, then **开始监听**, then **注入提示词**. **开始监听** only prepares the listener and never sends the prompt automatically; **注入提示词** only works while listening. The preload mounts the control in an isolated world and the main process keeps one session per tab: it reads new assistant replies, runs tools and feeds results back until **停止监听** or the tab is closed. Each provider has its own DOM adapter.
+
+**操作双面** and **操作电脑** are two independent per-tab switches, both on by default and user-controllable at any time (when off, the matching tools return `system_disabled` / `computer_disabled`). Switching conversations keeps the switch choices but aborts an in-flight shell and closes the computer helper so old-chat side effects do not leak into the new chat. A sign-in / risk-check detour on the same provider origin is not a conversation switch.
+
+The panel's **发送间隔** takes a minimum and maximum in seconds (two decimals max); each send samples a random delay from that range in 0.01 s steps; 0 means no wait; edits apply on blur and persist across restarts. Normally one assistant reply runs one tool call; several already-known browser operations that do not depend on intermediate results can go in one `batch` (2–5 steps, browser tools such as `read_page`, `get_tree`, `act`, `fill` only) — executed in order, stopping at the first failure, with all step results merged into one reply.
 
 ### Computer use (in-page Web AI)
 
-The **操作电脑** switch in the BFace panel (Doubao / DeepSeek / Qwen / ChatGPT / Yuanbao chat pages) grants one chat tab desktop control. BFace ships its
-own tiny macOS helper (`native/computer_use_macos.swift`; Accessibility + Quartz) — no DSH and no
-external MCP server. From a source checkout run `npm run build:computer` first; packaging copies
-the binary to `Contents/Resources/computer-use-helper`.
+The **操作电脑** switch in the BFace panel (Doubao / DeepSeek / Qwen / ChatGPT / Yuanbao chat pages) grants the current chat tab desktop control. BFace ships its own small macOS helper (`native/computer_use_macos.swift`; Accessibility + Quartz) — no external MCP server. From a source checkout run `npm run build:computer` first. On first use, grant BFace / Electron **Accessibility** and **Screen Recording** in macOS System Settings → Privacy & Security. macOS only for now.
 
-The Web AI `computer` tool takes an `action`: `list` (running apps and permissions), `activate`,
-`tree` (accessibility id/role/label/value/actions/bounds), `click` (element id or screen-point
-x,y), `set_value`, `type`, `key` (like `cmd+l`), `scroll`, `screenshot`. Screenshots are resampled
-to screen-point dimensions and attached to the next tool-result message in the chat, so image
-coordinates are 1:1 with click coordinates. Each `tree` replaces the previous ids. Text input is
-bounded to 2000 characters. `type`, `key`, `scroll`, and coordinate clicks are sent only while the
-app selected by the latest `activate`/`tree` is still frontmost; otherwise they return
-`app_not_frontmost` instead of going to whichever app happens to be active.
+The Web AI `computer` tool takes an `action`: `list` (running apps and permissions), `activate`, `tree` (accessibility id/role/label/value/actions/bounds), `click` (element id or screen-point x,y), `set_value`, `type`, `key` (like `cmd+l`), `scroll`, `screenshot`. Screenshots are attached to the next tool-result message at 1:1 screen-point coordinates; each `tree` replaces previous ids; `type` is bounded to 2000 characters. `type`, `key`, `scroll` and coordinate clicks go only to the app selected by the latest `activate` / `tree`; if the frontmost app changed they return `app_not_frontmost` instead of hitting the wrong app.
 
-Doubao, DeepSeek, Qwen, and ChatGPT all send `screenshot` back as an attachment on the current
-conversation: the first two use the chat page's file input, Qwen goes through its
-「添加附件」→「上传图片」 menu, and ChatGPT uses its hidden image input. A failed attachment upload is reported explicitly in the tool
-result and is never shown as attached. Yuanbao does not yet attach screenshots automatically (the result says `attachment_unsupported`).
-
-**操作双面** and **操作电脑** are independent per-tab switches, both on by default; the user can
-turn either off at any time. Switching conversations keeps the user's switch choices but aborts an
-in-flight shell and closes the computer helper. Stopping the listener, disabling **操作双面**, or
-closing the tab also cancels an in-flight shell; stopping or switching conversations closes the
-computer helper. Grant BFace / Electron Accessibility and Screen Recording on first use. macOS
-only for now.
-
-### Reading receipts honestly: sources, wait, auth, coverage
-
-Four contracts that keep "read failed" from masquerading as "the page is empty" (and the
-reverse):
-
-**`context.sources` is the only provenance authority.** Every successful `ui.get_tree` carries
-`context.sources` with one entry per source — `tree` (which reader produced the tree: `dom` or
-`ax`), `dom_context`, `ax_context` — each with an exact `status`
-(`not_requested | complete | failed | timed_out`) and a bounded `reason_code`
-(`bridge_read_error | ipc_error | deadline_exceeded`). `fields` / `stats_fields` list what that
-source observed when complete (empty otherwise); `merged_fields` / `merged_stats_fields` list
-only the keys actually copied from DOM into AX. A failed DOM context collector never destroys an
-already-acquired tree: the tree survives, `read_ok` drops to `false` with `read_error` fixed to
-`tree-read-failed` or `context-read-failed`, and no exception text ever reaches the receipt. If
-a bridge read fails outright, the fallback tree is labelled exactly
-`[error: tree extraction failed]`.
-
-**`modal_appeared` is DOM-only, and a failed poll is unknown, never false.** `ui.wait` with
-`condition: 'modal_appeared'` looks only at the DOM context's modal candidates — AX dialog
-evidence does not satisfy it. The result separates "confirmed absence" from "could not
-observe": with at least one complete DOM observation it returns `satisfied: true|false` with
-`observation_status: "complete"`; if no complete observation ever happened it returns
-`satisfied: null`, `observation_status: "unavailable"`, and a closed `last_error`
-(`bridge_read_error | ipc_error | deadline_exceeded`) — never `satisfied: false`. Intermittent
-failed polls are counted in `read_errors`.
-
-**`browse_auth_state` never converts a read failure into "not logged in".** On failure it
-returns exactly `{ok:false, tab, logged_in:null, read_status, reason_code,
-error:"Authentication state unavailable"}` — `read_status` is `"failed"` for
-`bridge_read_error`/`ipc_error` and `"timed_out"` for `deadline_exceeded`; no
-url/auth_wall/evidence/verdict fields. `logged_in: null` means unknown; only real login-wall /
-session evidence produces `logged_in: false`.
-
-**`page_coverage` reports null, not 0, when it cannot measure.** With a usable tree, a complete
-DOM denominator, all four numeric inputs (`text_chars`, `same_origin_chars`, `shadow_chars`,
-`canvases`) and a known frame contribution, it reports the measured ratio. Otherwise it returns
-`{ratio:null, percent:null, unmeasurable, hint}` where `unmeasurable` is exactly
-`tree_unavailable`, `dom_context_unavailable`, or `coverage_stats_missing` (plus the existing
-canvas case). `null` is unknown — never a zero-percentage band, and `ui.capabilities` passes it
-through as n/a.
-
-`context.modals` is source-specific: DOM entries come from DOM extraction (their `header` is
-optional — only explicit `aria-label`/`aria-labelledby`), AX entries only from accessibility
-dialogs with the node's accessible name as `header` (visible semantic dialogs are kept even
-with zero labelled buttons, as `{header, buttons:[]}`). The two lists are never unioned or
-paired.
-
-### What every act result already tells you: `effect_state`
-
-`browse_act` no longer leaves you guessing whether your input reached the page. Every result
-carries an explicit verdict:
-
-| `effect_state` | Meaning | `retry` |
-|---|---|---|
-| `committed` | dispatched and acked by the page | `no` |
-| `none` | provably nothing happened (no such target, bad params, CDP down) | `safe` |
-| `unknown` | cannot prove nothing happened — timeout, paste dispatched but never consumed, half a key sequence | `verify_first` |
-
-The default is `unknown`, not `none`: when the browser cannot tell, it says so. Retrying an
-`unknown` blindly is how a form gets submitted twice — read the page first. `unknown` results
-also carry a one-sentence `effect_hint` saying exactly that.
-
-When a `target` cannot be found, the result adds `stale_ref` / `ref_epoch` / `tree_epoch` /
-`ref_diagnosis`, because "no such target" hides three very different situations:
-
-- `ref_diagnosis: "stale"` — the page was re-read after you took that ref (`ref_epoch` <
-  `tree_epoch`). Get a fresh one; retrying the same ref will keep failing.
-- `ref_diagnosis: "never_seen"` — the ref has never been in any tree read so far. Re-reading
-  will not help: wrong value (visible text instead of a `data-ai-id`), a typo, or another tab's ref.
-- `ref_diagnosis: "present_in_tree"` — in the current tree but not found in the DOM: iframe,
-  shadow root, or a detached node.
-
-All three report `effect_state: "none"` (nothing happened) with `retry: "verify_first"` — no side
-effects, but repeating the identical call is pointless.
-
-### Prove it happened: `browse_diff`
-
-A tool reporting `success` is **not** evidence that anything changed — the browser will happily
-tell you a click landed on an element that ignored it, a drag completed when the app snapped the
-node somewhere else entirely, or a keystroke went into a field that then cleared itself. Every
-write should be wrapped in a snapshot/diff pair:
-
-```js
-const base = await browse_diff({ operation: "snapshot", js: "app.graph.serialize()" });
-await browse_act({ action: "click", target: "e:button-25" });
-const d = await browse_diff({ operation: "diff", snapshot: base.snapshot });
-// d.verdict === "changed"
-// d.changed_paths → [{ path: "nodes[7].widgets.steps", from: 20, to: 21, reason: "value" }]
-```
-
-- `verdict` is an explicit `"changed"` / `"unchanged"`, so "nothing happened" is never inferred from
-  an empty array you might have built wrong.
-- Every entry carries a `path` plus **both** values, so you can check *why* it changed.
-- Arrays are compared **element-wise by index**, not as sets: a moved node reads as changed entries,
-  never as "one removed + one added" (which would look like two events instead of one reorder).
-- Float noise is tolerated (`201354.48743718592` vs `...1859` is *not* a change), but a real 22-unit
-  coordinate shift is.
-- Omit `js` for a **site-agnostic DOM snapshot** — role / label / value / disabled / size per
-  element plus the page's visible text. No per-site JS required, and plain `<div>` status text
-  changes are caught.
-- Omit `js` and it **also fingerprints the app's own data model** when the page hangs one off
-  `window`. A canvas-rendered app's DOM is a still photograph — dragging a node or editing a
-  widget repaints `<canvas>` and moves nothing the element walk can see, so a DOM-only diff
-  answers `unchanged` to a write that demonstrably happened. ComfyUI's documented write path
-  (`node.widgets[].value`) moved the DOM by exactly zero bytes. With the fingerprint, that same
-  write shows up as `model.fp` (and `model.count` when the node count moved). It is read-only
-  (`loadGraphData` is a loader and is never called), it picks whichever candidate can actually be
-  read back rather than whichever *looks* most promising, and a library namespace — which scores
-  well on names and has no model to hand back — is skipped.
-- `rearm: true` moves the baseline forward for the *next* diff, so you can loop "assert nothing
-  changed" across many steps; `forget: true` drops it.
-- A throwing expression, a missing id, or a cross-tab comparison all return an explicit error.
-  They never degrade into an empty snapshot, which would make every subsequent diff report
-  "unchanged" — the one failure mode that turns all verification into false green.
-
-### Which route on this page? `browse_capabilities`
-
-Before improvising on an unfamiliar site, ask. One call reports the semantic-tree size and its
-role/action histogram, canvas count, same-origin iframes and their internal size, objects the app
-hangs off `window` (auto-detected by shape: `has .graph` / `._nodes` / `getState` / `serialize`),
-the JSON endpoints it has already called, and a **recommended route with the evidence for it**:
-
-- `L1_structured_data` — the app exposes its own model; read and write the whole graph as JSON.
-- `L2_semantic_tree` — enough elements to find targets by role/label and drive them by `data-ai-id`.
-- `L3_pointer_gestures` — only for what has no structured path (drag a node, draw a connection,
-  wheel pan/zoom). Always follow with `browse_diff`.
-
-It also flags traps explicitly: "the body is in a same-origin iframe" or "there are 7 canvases but
-only 17 semantic elements — stop trying to hit canvas-drawn items with coordinates and go find the
-data model instead".
-
-Notes that save round-trips:
-
-- `browse_get_tree` accepts `subset: "interactive"` to drop layout-only branches, `mode: "diff"` to
-  return only nodes that appeared/disappeared since the last read, and `ax: true` to read through the
-  accessibility layer (links then carry `url`).
-- **`type` appends; `setContent` replaces.** They used to be identical (both replaced the whole
-  content), which made incremental editing impossible — insert a Weibo-style topic tag and the next
-  `type` wiped it. Now `type` writes at the caret (`params.at`: `end` (default) / `start` /
-  `cursor`), so "insert a topic, then keep writing the body" works. To refill a field, use
-  `setContent` (or `clear` first).
-- `browse_act` also takes `action: "get_value"` — a **read-only** way to fetch an element's full text,
-  which matters because `browse_get_tree` truncates long values at 200 characters (see below).
-- **Pointer gestures are first-class**: `drag`, `press` and `wheel`. Canvas / board / sortable UIs are
-  built on them, and no amount of `evaluate` can substitute — synthetic `PointerEvent`s do not move a
-  framework that uses Pointer Capture (measured on a React Flow canvas: the node's position changed by
-  exactly 0,0), so these go through CDP trusted input.
-  - `drag`: `dx`/`dy`, `to_x`/`to_y`, or `to_target` (drop onto another element). `from_anchor`
-    / `to_anchor` (`left`/`right`/`top`/`bottom`/`center`) grab a side — a side prefers that element's
-    connection handle, **but only if the handle is actually hit-testable** (see the note below).
-    `from_x`/`from_y` start from a bare point (panning empty canvas), in which case no `target` is needed.
-  - `press`: `key` (`Delete`, `Escape`, `ArrowRight`, `Enter`, … or a combo like `"Meta+a"`), or `keys`
-    for a sequence. Deleting a node, undo, deselection — all keyboard-only.
-  - `wheel`: `delta_x` / `delta_y` plus `hold: ["Control"]` for canvas zoom. **`browse_scroll` cannot do
-    this** — it calls `window.scrollBy`, which an infinite canvas ignores entirely.
-  - The drag result reports `drag_from` / `drag_to` **and** which element actually sits at each point
-    (`from_at_id`), plus `warning` + `start_hit_target: false` when the press landed on a *different*
-    element — visual overlap otherwise looks exactly like "drag does nothing".
-- **`actions` is inferred from behaviour, not from `role`.** An element whose computed `cursor` is a
-  drag cursor, or that has `draggable="true"` / `cursor: pointer` / an `onclick`, now advertises
-  `drag` / `click` in the tree even when its role is `group`. Without this, a canvas full of
-  `role: group` nodes reported `actions: []` and the agent could not tell they were interactive at all.
-
----
-- `browse_network` captures requests from the moment a tab opens, **including POST request bodies** —
-  no subscription needed. Request headers are redacted by default
-  (`authorization` / `cookie` → `[REDACTED]`); pass `include_sensitive_headers: true` to see them.
-- Most tools take an optional `tab` for multi-tab work; omit `tab` to target your own session tab.
+Doubao, DeepSeek, Qwen and ChatGPT attach `screenshot` back to the current conversation (Yuanbao does not yet — the result says `attachment_unsupported`); a failed upload is reported explicitly and never shown as attached.
 
 ---
 
-## Letting a human step in
+<a id="everyday-use"></a>
+## Everyday use
 
-### It does not steal your focus — and it does not need a window at all
+### When a human is needed: login / QR / captcha / payment
 
-The agent works fine while the window is in the **background**, minimised, or **not shown at all**.
-CDP trusted input (`Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`) does not need the window to
-be frontmost. The active tab, tabs the agent touched within a working lease (default 60s,
-`AI_BROWSER_TAB_WORK_MS`), tabs currently playing media (Chromium pauses a
-muted video when its background tab is throttled; it stays muted), and **kept-alive** tabs run
-unthrottled. Every other tab gets Chromium's
-normal background throttling (`setBackgroundThrottling(true)`), so an idle background tab no longer burns CPU with
-full-rate timers and rAF. There are no process-wide disable-backgrounding switches. A background tab
-still receives trusted input: the input gate uses the focus-emulation path below for that tab and
-refreshes its working lease; that emulation is retracted when the tab goes idle again.
-`AI_BROWSER_TAB_THROTTLE_POLICY=legacy` restores the old always-unthrottled behaviour for bisecting.
+The agent stops in its own reply with a plain sentence ("Please scan the QR code in the browser window, then reply done") and waits. **There is no `chat` / `message` / `ask_user` hand-off tool**, and the browser needs none: the window stays open and you use it with your mouse and keyboard at any moment. Afterwards the agent re-reads with `browse_get_tree` to confirm the new state. A scripted equivalent is [examples/with-human.mjs](https://github.com/Glittering/BFace/blob/main/examples/with-human.mjs).
 
-**Keep-alive** is the explicit, persistent way to exempt a background tab (working leases expire and
-media can pause): click the bolt icon on the tab, or from an agent `browse_tabs {op:"keep_alive",
-tab}` (default `on:true`; the same state the human toggles). It lasts until `on:false` or the tab
-closes, survives in-tab navigation, and is cleared only by an explicit release. `browse_tabs
-{op:"keep_alive", all:true}` (or More → 长活模式 in the toolbar) is browser-wide: no tab is
-throttled. The browser-wide mode is session-only (resets on restart). `ui.list_tabs` reports
-`keep_alive:true` on kept-alive tabs, `awake:"media"|"working"|"keep_alive_all"` on non-active tabs
-that stay awake for an automatic reason, `throttled:true` when a tab is actually throttled, and
-`keep_alive_all:true` at top level while the mode is on; a background tab with neither `awake` nor
-`keep_alive` is throttled.
+Two practical consequences:
 
-Three things used to make "run it in the background" impossible, and all three are fixed:
+- **Agents never close the browser** — they close only their own tabs (`browse_tabs {op:"close"}`). Closing the browser would end every other agent's session and your window; stopping it is the operator command `bface stop`.
+- **Login state persists** — tabs live in the `persist:ai-browser` session partition, so cookies survive restarts. Usually a human steps in once per site per machine.
 
-- `new_tab` / `set_active_tab` dragged the window to the front on every call (they called
-  `webContents.focus()`). They no longer do. The page still *thinks* it is focused —
-  `Emulation.setFocusEmulationEnabled` keeps `document.hasFocus()` and focus-dependent lazy-loading
-  behaving normally — while your keyboard focus stays wherever you left it.
-- Any action **un-hid** a hidden window (`auto` restored it with `showInactive()`), so "hidden" was
-  never a steady state: the window crept back up every time the agent clicked something. Visibility is
-  now driven only by you (Dock icon) or by an explicit `ui.window` call.
-- A tab that was never attached to the window had **no compositor surface**: reading, clicking and
-  typing worked, but `screenshot` returned 0 bytes and `paint_check` reported `no-frame` — a black box.
-  All tabs are now attached and z-ordered (re-adding a view moves it to the top), so a background tab renders and can be
-  screenshotted.
+### Several agents share one browser
 
-```bash
-AI_BROWSER_START_HIDDEN=1 npm start   # run with no window at all; click the Dock icon to bring it up
-AI_BROWSER_FOCUS=always npm start     # pre-1.2 behaviour: show + moveTop + focus on every action
-AI_BROWSER_FOCUS=never npm start      # never touch window state *or* page focus — see the caveat below
-AI_BROWSER_INPUT_FOCUS=0 npm start    # don't emulate page focus for a tab that can't receive input
-```
+Each WebSocket connection (each MCP process) gets **its own working tab**. When a call omits `tab`, the target resolves as "explicit > your own > the tab the human is looking at > the first tab", so:
 
-While it is hidden, everything still works — read the tree, click, type, scroll, upload, download,
-answer dialogs, capture network, screenshot, `paint_check`. Click the Dock icon at any moment and the
-window appears showing the tab *you* were looking at; the agents keep working on theirs.
+- `browse_tabs {"op":"new"}` opens a tab **without** taking over the user's view (`show:true` when you want them to look); the one exception is the untouched start page.
+- `browse_tabs {"op":"list"}` marks your own tab with `mine: true`; to read the human's page, find the `group: "human"` entry and pass its `tab` explicitly — reading does not take it over.
+- If **someone else** closes your tab, your next call fails with `-32001` instead of silently running on their page; closing your own tab falls back to the visible page.
+- Tabs opened by a click (`target=_blank`) move your **target** to the new tab; they move the user's view only if the tab they were watching opened them.
+- Tabs run fully in parallel. Two agents typing into the same field are not coordinated — value verification honestly reports `input not verified`.
 
-⚠️ "click and type work while hidden" is a promise the browser now *makes* true, not a property of
-Chromium: simulated input is dropped on any document reporting `visibilityState: hidden`, so each
-trusted-input action first checks that tab and, if needed, gives it the page-focus emulation the front
-tab already has (see *Tab groups* above). `AI_BROWSER_FOCUS=never` switches that emulation off
-altogether, and then a hidden window genuinely cannot receive simulated input — `ui.act` fails with
-`input_blocked: true` instead of reporting success. That is the honest outcome, not a regression.
+**Tab groups: every agent gets its own corner.** Ownership is `group = 'human' | 'agent:<session>'`. An agent declares itself on connect (`ui.hello`; MCP and CLI both do). The first call that touches a page with no target gets a blank tab in its own group, with a one-time hint `{"workspace": {"tab": 7, "group": "Claude", "created": true, ...}}` — so an agent **never** defaults to the tab you are looking at. In the tab strip your tabs stay as they were; each agent group collapses into a pill (colour, name, tab count). **Hover** the pill for a vertical list of that group's pages; **click** it for a thumbnail grid — one tile per page. Clicking inside only changes what **you** see; it does not change the agent's target.
 
-`npm run focus` asserts the focus behaviour **from the outside** (macOS `lsappinfo`, no accessibility
-permission needed) with a deliberate control group configured to steal focus, so the suite goes red if
-the measurement ever stops working instead of passing vacuously. `npm run background` covers the
-window-hidden half: it boots with `AI_BROWSER_START_HIDDEN=1` and runs the full capability slice
-against a window that never appeared.
+- **Group cap** is 8 by default (`AI_BROWSER_TAB_LIMIT`): opening past the cap is **refused** with a list of closable tabs, not quietly evicted. When a page itself opens a popup (`window.open` / `target=_blank`) it cannot be refused, so the least recently used tab in the group is closed — never the visible one, never one with an open dialog, unsubmitted input or an in-progress download — and reported in `list`'s `evicted`; if nothing qualifies, the group is allowed one tab over the cap.
+- **Sound follows the visible tab only**: every background tab is muted (`muted: true`); muting is output gain, not pause (`currentTime` keeps advancing). Turn the rule off with `AI_BROWSER_BG_MUTE=0`.
+- **Trusted input reaches the tab you aimed at**, not just the visible one: before each `click` / `type` / `drag` etc. the browser checks the target is visible; if not, it refuses to dispatch and returns `success:false` + `input_blocked:true` (`AI_BROWSER_INPUT_FOCUS=0` turns off only the focus emulation, not the honest failure).
+- A size-bearing `window.open(..., 'width=420,height=520')` (login boxes, payment QR codes) becomes an overlay placed at the requested rectangle on top of its parent page instead of a full-size tab; `ui.list_tabs` adds a `popup` rectangle for those tabs.
 
-> Note on `document.hasFocus()`: it returns `true` even when the window is in the background, because
-> `Emulation.setFocusEmulationEnabled` is deliberately on — that is what keeps focus-dependent
-> lazy-loading and animations from stalling. So it is **not** a valid way to detect "am I in the
-> foreground"; the test uses the external observer instead.
+### Separate logins and incognito groups
 
-### Several agents at once
-
-Each WebSocket connection (each MCP process) gets **its own working tab**. When a call omits `tab`,
-the target is resolved as `explicit > your tab > the tab the human is looking at > the first tab`, so:
-
-- `browse_tabs {"op":"new"}` opens a tab **without** taking over the user's view (`show:true` when you
-  want them to look at it). The single exception is the untouched start page — otherwise the user
-  would sit staring at a blank homepage while the agent works.
-- `browse_tabs {"op":"list"}` marks your own tab with `mine: true`.
-- If **someone else** closes your tab, your next call fails with `-32001` instead of silently running
-  on their page. Closing your *own* tab falls back to the visible one, like a normal browser.
-- Tabs opened by a click (`target=_blank`) move your **target** to the new tab; they only move the
-  user's **view** if the tab they were watching is the one that opened them.
-
-Different tabs run fully in parallel. Two agents typing into the *same* field is not coordinated —
-the write-verification will honestly report `input not verified` rather than pretending both landed.
-
-`npm run multiagent` drives two connections against one browser and asserts all of the above,
-including 10 interleaved actions with no cross-contamination.
-
-### Tab groups: every agent gets its own corner
-
-Targets are per-connection, but tabs still shared one strip — you could not tell whose tab was whose,
-and nothing stopped an agent from opening twenty of them. Both are fixed by **ownership**:
-
-```
-group = 'human' | 'agent:<session>'
-```
-
-An agent declares itself with `ui.hello` (the MCP server and the CLI both do it on connect). From then
-on, the **first** call that touches a page and has no target yet gets a blank tab of its own, in its own
-group, and a one-time hint in the result:
-
-```json
-{"workspace": {"tab": 7, "group": "Claude", "created": true, "hint": "..."}}
-```
-
-So an agent **never** defaults to the tab you are looking at. Reading your page is still possible and
-still cheap — `browse_tabs {"op":"list"}`, find the entry with `group: "human"`, pass its `tab`
-explicitly. Reading does not take it over.
-
-In the tab strip your tabs stay as they were; each agent group collapses into a pill (its colour, name
-and tab count). **Hover** the pill for a vertical list of that group's pages; **click** it for a
-thumbnail grid — one tile per page, so you can see what every page actually shows instead of opening
-them one by one. Clicking anything inside only changes what **you** see — it does not change the
-agent's target.
-
-Each group is capped (8 by default, `AI_BROWSER_TAB_LIMIT`). Opening past the cap is **refused**, not
-"quietly evicted", with the list of tabs you could close:
-
-```
--32001 your tab group is full (8/8) — close one before opening another
-data: { reason: "group-full", limit: 8, tabs: [{tab, url, draft?, downloading?}, ...] }
-```
-
-Over MCP the agent receives this as a tool result with `isError: true` and the readable text
-`Error: your tab group is full (8/8) — close one before opening another` — a normal tool failure it
-acts on, not a JSON-RPC protocol error. The `data` fields above are the raw-WS detail.
-
-Popups cannot be refused (the page's script is waiting for the window), so in that one case the least
-recently used tab in the group is closed instead — never the visible one, never one with a dialog
-open, and since 2026-11-03 also never one holding **unsubmitted input** (a `type`/`setContent`/`paste`
-that hasn't been followed by a real navigation) or an **in-progress download**. The reason for the
-last two is that eviction here is a full tab close, harsher than Chrome's discard: a discard leaves
-the form, our close leaves nothing. If nothing qualifies, the group is allowed one tab over the cap —
-better a page too many than a page you were working on swallowed. Whatever got closed is reported in
-`browse_tabs {"op":"list"}` as `evicted`, and the two protections are marked in the refusal payload
-(`tabs[].draft` / `tabs[].downloading`) because when it's *your* turn to decide what to close, that's
-the only evidence you have.
-
-**Sound follows the active tab only.** Every tab lives in one window and z-order decides which one
-the human sees — audio has no z-order, so any background tab playing sound is easy to lose. Every
-non-active tab is muted — agent tabs and your own tabs alike, whatever their group or which tab was
-shown last; only the active tab is allowed to output sound. An explicit per-tab mute toggle still
-overrides this automatic rule. Muted tabs carry `muted: true` in the tab list. Muting is **output
-gain, not pause**: `currentTime` keeps advancing, so the page the agent reads is not secretly a
-stalled one. Turn the rule off with `AI_BROWSER_BG_MUTE=0`.
-
-**Trusted input reaches the tab you aimed at, not just the visible one.** Chromium *drops* simulated
-input on any document that reports `visibilityState: hidden` — and in a window that was never shown,
-the only page that reports `visible` is the one that got CDP page-focus emulation, which the browser
-normally hands to the front tab alone. The old shape was the worst possible one: the event vanished,
-nothing was clicked, and `ui.act` still answered `{success:true, clicked_via:'cdp-click'}`. So before
-every trusted-input action (`click`/`hover`/`drag`/`wheel`/`type`/`setContent`/`clear`/`press`/`paste`)
-the browser asks that tab "are you visible?", and if it isn't, hands it the same focus emulation it
-already gives the front tab — no z-order change, no window shown, `activeTab` and mute state untouched,
-and keeps it for that tab's working lease. It is retracted together with the throttle when the tab
-goes idle (the activity state machine does that in one place, not on every action, so a page is not
-pushed through visible→hidden→visible per click). If a tab still can't receive input, the action is **not
-dispatched** and the receipt says so: `success:false` + `input_blocked:true` + the page's visibility,
-with the escape hatches named (JS path via `ui.evaluate`, or show the window once). Measured 2026-11-03:
-raising the tab (re-adding it on top), `webContents.focus()`, detach+reattach, `setBounds`,
-`setBackgroundThrottling(false)` and `Page.setWebLifecycleState{active}` do **not** deliver input;
-`Emulation.setPageVisibilityOverride` does not exist in Chromium 130. "The active tab is always visible"
-turned out to be false too — under `AI_BROWSER_FOCUS=never` even it reports hidden and input is dropped,
-which is why every trusted-input action pays one short (800ms-capped) probe. `AI_BROWSER_INPUT_FOCUS=0`
-turns off the *emulation* only; honesty about the failure is not switchable.
-
-`npm run multiagent` (80 checks) covers the positive half — M11 clicks and types into a background tab
-in a never-shown window while the control tab and `activeTab` stay put. `npm run input_routing`
-(15 checks, two instances) covers the honest-failure half under `AI_BROWSER_INPUT_FOCUS=0` and
-`AI_BROWSER_FOCUS=never`. Both also pin the rest of it: auto workspace, the cap and its refusal payload,
-that one full group does not affect anybody else's, who gets evicted when a popup needs the space, and
-that a muted tab is still playing.
-
----
-
-This is the part most easily misunderstood, so plainly: **the agent drives the browser, and the human
-can always take over the window.**
-
-Because it is a real Electron window, a person can click, type, scroll, and log in exactly as they
-would in Chrome — with the mouse and keyboard, at any moment, with no permission to request. That
-covers the things an agent genuinely cannot do:
-
-- **Login / SSO** and anything behind a password the agent shouldn't have
-- **QR-code scans** (app-to-web authorization)
-- **Slider and image CAPTCHAs**, SMS or email codes
-- **Payment confirmation**, risk-control interstitials, OTP screens
-- Anything where continuing would mean fabricating credentials
-
-**How the hand-off works: there isn't one — in the browser.** Nothing coordinates it on BFace's
-side, and nothing needs to. It is a conversation between the agent and its user:
-
-1. The agent hits something it cannot do.
-2. It says so in its own reply, as plain text — *"Please scan the QR code in the browser window, then
-   reply 'done'."* No tool call is involved: there is no `chat` / `message` / `ask_user` tool in this
-   project, and no "spawn a side conversation" feature. Talking to the user is the agent's own job.
-3. It stops and waits for the reply — no retry loops on clicks that cannot work.
-4. After "done" it re-reads with `browse_get_tree` to confirm the new state, then continues.
-
-See [`examples/with-human.mjs`](https://github.com/Glittering/BFace/blob/main/examples/with-human.mjs) for the scripted equivalent: it prints a
-prompt and waits for Enter over `readline`. The browser has no idea any of that happened.
-
-Two practical consequences for the agent:
-
-- **Leave the shared browser open.** Closing it would end every other agent's session and the
-  human's window; the MCP surface deliberately has no quit tool. Close only your own tabs
-  (`browse_tabs {op:"close"}`). A human operator can stop the whole browser with `bface stop`.
-- **Login state persists.** Tabs live in the `persist:ai-browser` session partition, so cookies and
-  sessions survive a restart; usually a human only has to step in once per site per machine.
-
-### Separate logins: one browser, several accounts
-
-Give the tab a name at creation time and it gets its own cookie jar. Same name = same jar
-(shared across tabs, connections, and restarts); different names cannot see each other.
+To log into two shops, two mailboxes or two admin panels on one machine, you no longer need a second browser: **name the tab at creation**. Same name = same cookie jar (across tabs, connections and restarts); different names cannot see each other.
 
 ```json
 {"tool":"browse_tabs","args":{"op":"new","url":"https://example.com","profile":"shop-a"}}
 ```
 
 ```bash
+# raw WS / CLI: the same capability
 bface call ui.new_tab '{"url":"https://example.com","profile":"shop-a"}'
 bface call ui.profile_list
 bface call ui.profile_delete '{"profile":"shop-a"}'
 ```
 
-Omit `profile` and you land in the `public` pool — i.e. exactly the login state you already have,
-so upgrading does not log anyone out. Identity is bound to the **tab**, not to the origin: popups,
-`target=_blank`, `window.open` and cross-domain 302s opened from that tab inherit the same jar.
-It is fixed at creation; there is no "move this tab to another pool" call (`ui.navigate` with a
-`profile` fails with `profile_not_supported` rather than silently ignoring it).
+Omit `profile` and you land in the `public` pool — exactly the login state you already have, so existing calls do not change. Identity is bound to the **tab**, not the origin: popups, `target=_blank`, `window.open` and cross-domain 302s opened from that tab inherit the same jar. It is fixed at creation; there is no "move this tab to another pool" call.
 
-Five boundaries worth reading before you rely on it:
+**Five boundaries worth reading before you rely on it**
 
-1. **One pool = one account.** Logging a second account into the same pool kicks the first out.
-2. **Closing a tab is not logging out.** Cookies live on disk (`<userData>/Partitions/`); use
-   `ui.profile_delete` (refused while tabs are still in that pool) to actually wipe it.
-3. **Not a security boundary.** Anyone who can read your disk can read those directories. It
-   prevents account mix-ups, not people.
+1. **One pool = one account.** Logging a second account into the same pool kicks the first out — two accounts need two pools.
+2. **Closing a tab is not logging out.** Cookies live on disk (`<userData>/Partitions/`); wipe a pool with `ui.profile_delete` (refused while tabs are still in it, and it tells you which).
+3. **Not a security boundary.** Anyone who can read your disk can read those directories; it prevents account mix-ups, not people.
 4. **Not an agent ACL.** Any agent that knows the name can use the same pool.
-5. **It costs memory.** Each pool is a separate Chromium storage/cache partition, roughly another
-   browser context. Limit is 16 by default (`AI_BROWSER_MAX_PROFILES`).
+5. **It costs memory.** Each pool is a separate Chromium storage/cache partition; the limit is 16 by default (`AI_BROWSER_MAX_PROFILES`).
 
-Names are normalized (NFKC + trim + lowercase, so `Acct-1` and `acct-1` are the same pool), up to
-32 code points, no inner whitespace or path separators. Full write-up: [`docs/PROFILE.md`](https://github.com/Glittering/BFace/blob/main/docs/PROFILE.md).
+Names are lenient: Chinese, case and outer whitespace all normalize (`Acct-1` and `acct-1` are the same pool), up to 32 characters, no inner whitespace, slash or control characters. Pages you open with "+" stay in the public pool.
 
-**Humans get the same thing with one click**: the glasses icon right of `+` in the tab bar opens an
-**incognito group** — its own cookie jar in memory (no `persist:` partition, nothing written to
-`profiles.json`), its own grey "无痕 N" pill, recycled the moment you close its last tab. There is
-no limit on how many incognito groups you open. To add another page *inside* that group, use the "＋ 新建一页"
-row at the bottom of its panel — or just hit "+" while an incognito tab is active (it stays in the
-group); `ui.new_tab {"group":"private:1"}` does the same from the CLI. It isolates cookies and local storage only — same IP, same UA;
-it is not Tor.
+**Incognito groups:** the glasses icon right of "+" opens an incognito group — its own in-memory cookie jar (no `persist:` partition, nothing written to disk), its own grey "无痕 N" pill, isolated from the public pool, other incognito groups and every agent pool. Add pages inside it with the bottom "＋ 新建一页（同一身份）" row, or hit "+" while an incognito tab is active. Close its last tab and the group is recycled; there is no cap on how many you open. It isolates cookies and local storage only — same IP, same UA, not Tor.
 
----
+### Background operation and keep-alive
 
-## Raw WebSocket API
+```bash
+AI_BROWSER_START_HIDDEN=1 npx -y @glittering0717/bface   # start with no window at all
+```
 
-MCP is a thin stdio adapter. Anything MCP can do is reachable directly over JSON-RPC 2.0 at
-`ws://localhost:9223` from any language. Source of truth: the method switch in
-[`src/main/ws_server.js`](https://github.com/Glittering/BFace/blob/main/src/main/ws_server.js).
+While hidden or minimised, reading the tree, clicking, typing, scrolling, uploading, downloading, answering dialogs, capturing network, screenshots and blank-page self-checks all keep working. Click the Dock icon (or `browse_tabs {"op":"window","visible":true}`) to bring the window back showing the tab **you** were looking at; agents keep working on theirs. The cost: every tab carries a compositor surface, about the same as Chrome's multi-tab.
 
-Two things to know before you write a client:
+- **No focus stealing**: calls and actions do not raise the window; `AI_BROWSER_FOCUS=always` restores the old behaviour, `AI_BROWSER_FOCUS=never` also stops page-focus emulation (cost: hidden-window trusted input is dropped by Chromium and actions fail honestly).
+- **Background throttling**: the active tab, tabs inside a working lease (60 s default, `AI_BROWSER_TAB_WORK_MS`) and tabs playing media run full speed; other background tabs get Chromium's normal throttling. For a tab that must stay **long-term** full-speed (a course, video, timer), click the bolt icon on the tab or have the agent call `browse_tabs {"op":"keep_alive","tab":N}` (until `on:false` or the tab closes; in-tab navigation keeps it). `{"op":"keep_alive","all":true}` or More → 长活模式 makes the whole browser unthrottled (resets on restart). `ui.list_tabs` reports `keep_alive` / `awake` / `throttled`.
 
-- **Connections carrying an `Origin` header are closed with code 1008.** Browsers always send it;
-  Node's `WebSocket` and the `ws` package do not, so a normal script is unaffected. This is a
-  security boundary, not a bug — see the security note above.
-- Method parameters are camelCase (`focusedOnly`, `timeout_ms`). MCP maps the snake_case tool
-  arguments onto them.
+### CLI and raw WebSocket API
 
-You do not have to write a client to do this. The CLI speaks the same protocol:
+MCP is a thin adapter; the same implementation has three doors: MCP stdio (`bface mcp`), local WebSocket JSON-RPC (`ws://127.0.0.1:9223`, methods `ui.*`) and the CLI (`bface call ui.xxx`). The CLI is the easiest emergency path when a client config is misbehaving:
 
 ```bash
 bface status                                   # running? pid / port / tabs
+bface ensure                                   # idempotent: start if not running
 bface call ui.list_tabs
 bface call ui.get_tree '{"subset":"interactive"}'
 bface call ui.navigate '{"url":"https://example.com"}'
-echo '{"url":"https://example.com"}' | bface call ui.navigate -
+bface stop                                     # operator: gracefully stop the shared browser
 ```
 
-`call` prints the raw `result` as one line of JSON (pipe it into `jq`), exits `0` on success,
-`1` when the call failed, `2` on a bad command line. `--port`, `--timeout`, `--pretty` are available.
+`call` prints the raw `result` as one line of JSON (pipe into `jq`), exits 0 on success, 1 when the call failed, 2 on a bad command line; long JSON can be read from stdin with `-`. Flags: `--port`, `--timeout`, `--pretty`.
 
-So there are three doors to one implementation — MCP stdio (`bface mcp`), JSON-RPC over
-WebSocket, and this CLI. None of them is a separate code path.
-
-| Method | Purpose | Maps to |
-|---|---|---|
-| `ui.get_tree` | Semantic tree (+ context). Params: `focusedOnly`, `ax`, `subset`, `mode`, `tab` | `browse_get_tree` |
-| `ui.act` | `params.action` + `params.target`; per-action args nested under `params.params` | `browse_act` |
-| `ui.navigate` | Load a URL (`params.url`, optional `tab`). Returns `{ok, error?}` — `{ok:false}` always carries a reason. | `browse_navigate` |
-| `ui.snapshot` / `ui.diff` | Capture a baseline (`params.js`, optional `label`) and diff against it (`params.snapshot`, `rearm`, `forget`) | `browse_diff` |
-| `ui.capabilities` | Probe the page: tree histogram, canvas, iframes, app globals, endpoints, recommended route | `browse_capabilities` |
-| `ui.repaint` | Force the compositor to redraw a tab; returns `repaint_count` so a repaint is provable | `browse_repaint` |
-| `ui.evaluate` | Run JS in page context, same guard as MCP | `browse_evaluate` |
-| `ui.scroll` | Scroll page or element (`direction`, `amount`, `target`). **Document scrolling only** — for canvas apps use `ui.act{action:'wheel'}`. | `browse_scroll` |
-| `ui.wait` | Poll until a condition or timeout | `browse_wait` |
-| `ui.new_tab` / `ui.close_tab` / `ui.list_tabs` / `ui.set_active_tab` | Tab management (the four are merged into `browse_tabs{op}` on the MCP side) | `browse_tabs` |
-| `ui.subscribe` / `ui.unsubscribe` | Event subscription; `params.events`, `"*"` for all | — (WS only — see below) |
-| `ui.downloads` | This tab's downloads with on-disk paths (`state`, `received_bytes`, `dir`) | `browse_downloads` |
-| `ui.get_focused` | The focused element subtree | — |
-| `ui.peek` | Hover a folded/hover-only affordance and return what appeared/disappeared (`revealed` / `hidden`), without committing. Ids are real `data-ai-id`s you can hand straight to `ui.act`; `revertMs: 0` keeps the mouse there so you can click what it found | — |
-| `ui.network_body` | Response body by URL substring (`url_pattern`) | — (superseded by `browse_network`) |
-| `ui.quit` | Operator-only graceful shutdown (`operator:true` hello) | — (use `bface stop`) |
-
-Note two differences from the MCP spelling, both visible in the switch above: it is `focusedOnly`
-(camelCase), not `focused_only`; and `ui.act` nests its per-action arguments under `params.params`.
-`ui.subscribe` / `ui.unsubscribe` are also valid as notifications with no `id`.
-
-`ui.subscribe` is deliberately **not** exposed as an MCP tool: MCP's stdio path drops
-server→client notifications, so an MCP caller would subscribe and then never receive a single
-event. Real-time events are a raw-WebSocket capability only. For anything pull-based, use
-`browse_network` instead.
-
-```js
-import WebSocket from 'ws';
-
-const ws = new WebSocket('ws://localhost:9223');
-let id = 0;
-const call = (method, params) => new Promise((resolve, reject) => {
-  const myId = ++id;
-  const onMsg = (raw) => {
-    const m = JSON.parse(raw.toString());
-    if (m.id === myId) { ws.off('message', onMsg); m.error ? reject(new Error(m.error.message)) : resolve(m.result); }
-  };
-  ws.on('message', onMsg);
-  ws.send(JSON.stringify({ jsonrpc: '2.0', id: myId, method, params }));
-});
-
-ws.on('open', async () => {
-  await call('ui.navigate', { url: 'https://example.com' });
-  const { tree } = await call('ui.get_tree', { subset: 'interactive' });
-  console.log(tree.role, tree.children?.length);
-  ws.close();
-});
-```
-
-Error codes follow JSON-RPC: `-32700` parse error, `-32601` unknown method, `-32602` invalid params
-(the `ui.evaluate` guard returns this), `-32603` internal error.
-
----
-
-## How it works
-
-```
-   agent ── MCP stdio (18 browse_*) ──┐
-   agent ── WS JSON-RPC :9223 (ui.*) ─┤
-                                      ▼
- ┌──────────────────────────────────────────────────┐
- │ Electron main                                    │
- │   index.js        window · tab strip · watchdog  │
- │   ws_server.js    JSON-RPC routing, event stream │
- │   page_manager.js tabs · id-matched IPC · CDP    │
- └───────────────┬──────────────────────────────────┘
-                 │ IPC (request-id matched)
- ┌───────────────▼──────────────────────────────────┐
- │ preload (contextIsolation:true, nodeIntegration:false)
- │   bridge.cjs · extractor.cjs · actions.cjs ·     │
- │   watcher.cjs  (captcha / message / state scan)  │
- └───────────────┬──────────────────────────────────┘
-                 ▼
-              live DOM → semantic tree
-```
-
-**Reading.** Each node in the returned tree carries a `data-ai-id` — the element's own DOM `id` when it
-has one, otherwise a generated `e:tag-N`. Ids are **stable across reads**: an element that already
-carries one keeps it, and generated ids come from a monotonic counter, so inserting an element above
-others does not renumber them. (It used to: a stale id then silently resolved to a *different* element,
-and the act reported success while hitting the wrong thing.) They reset on navigation. Alongside the id
-come `role`, `label`, `value`, `states`, and `actions`, plus a `context` block — open modals, transient
-messages, required-field hints, coarse stats. Two read paths exist: the default preload extractor, and
-the accessibility layer behind `ax: true` (which additionally gives links their `url`).
-
-The first read of a page annotates elements with `data-ai-id`; that is the one write a *read* performs,
-and it is what makes later acts resolvable. **Repeat reads write nothing.** An attribute is only set
-when its value actually changes, because real Chromium delivers a `MutationObserver` record even when
-you set an attribute to the value it already holds — measured at 4001 records per read on a
-4000-element page before this guard existed. A read that spams the page's own observers is a read that
-perturbs the thing it is measuring.
-
-**Writing.** Actions are **trusted browser input**, not synthesized JS. The main process drives the
-page over the Chrome DevTools Protocol — `Input.dispatchMouseEvent` for clicks, and per-character
-`Input.dispatchKeyEvent` (`rawKeyDown → char → keyUp`) for typing — then validates that the click
-actually landed via `elementFromPoint` (piercing shadow roots: the plain call returns the *host* for
-anything inside a web component, which silently downgraded every such click to a synthetic one).
-Because the events arrive as real keyboard and mouse input,
-Draft.js, ProseMirror, CKEditor, Quill, and plain `<textarea>` all work through the same path without
-per-framework branches.
-
-**Popups.** A site asking for an overlay — `window.open(url, name, 'width=420,height=520,left=120,top=80')`
-(login boxes, payment QR codes, pickers) — gets one: that tab's view is placed at exactly the rectangle it
-requested, on top of its parent, instead of filling the window. The geometry is read from the third argument,
-which this project used to discard on both entry points (the handler destructured `url`, the page-world shim
-named its parameter `_features` and never used it), so every 420×520 login box grew into a full-size tab and
-laid itself out for 1280px. Only size-bearing features count, exactly as in Chrome: `noopener` / `_blank` are
-not sizes and still open an ordinary tab — the suite runs that negative control in the same pass. Shrinking
-the window re-clamps the overlay; growing it does not enlarge the overlay back. `ui.list_tabs` adds a `popup`
-rectangle for those tabs, because clicking or screenshotting them on full-window coordinates misses.
-
-**Where it is thin.** `extractor.cjs` is a heuristic over the DOM, not a clean-room specification: it
-handles ordinary pages well and will mislabel exotic ones. The window runs with hardware acceleration
-off. Background tabs use the per-tab throttling policy described above (not the old process-wide
-`--disable-...` switches; media playing is the one working exception, and it stays muted); input aimed at a background tab goes through the same working-lease +
-focus-emulation gate, so an IDE window on top of the browser doesn't cause injected input to be
-silently dropped.
-
----
-
-## Examples
-
-Runnable scripts live in [`examples/`](https://github.com/Glittering/BFace/tree/main/examples) and connect straight to `ws://localhost:9223`:
-
-| File | What it shows |
+| Common `ui.*` methods | MCP equivalent |
 |---|---|
-| [`mcp-config.json`](https://github.com/Glittering/BFace/blob/main/examples/mcp-config.json) | Minimal MCP client config; replace the placeholder path. |
-| [`AGENT_INSTRUCTIONS.md`](https://github.com/Glittering/BFace/blob/main/examples/AGENT_INSTRUCTIONS.md) | Copy-paste instructions for your agent, incl. the human hand-off protocol. |
-| [`raw-ws.mjs`](https://github.com/Glittering/BFace/blob/main/examples/raw-ws.mjs) | Smallest possible raw WebSocket client. |
-| [`read-page.mjs`](https://github.com/Glittering/BFace/blob/main/examples/read-page.mjs) | Load one page, print its interactive elements. |
-| [`feed-tree.mjs`](https://github.com/Glittering/BFace/blob/main/examples/feed-tree.mjs) | Crowded feed → typed structure → act, all over raw JSON-RPC (top demo). |
-| [`with-human.mjs`](https://github.com/Glittering/BFace/blob/main/examples/with-human.mjs) | Full flow for when a human has to step in. |
-| [`human-takeover.mjs`](https://github.com/Glittering/BFace/blob/main/examples/human-takeover.mjs) | Agent pauses, you click, agent resumes on your page (second demo). |
+| `ui.get_tree` / `ui.act` / `ui.navigate` / `ui.evaluate` / `ui.scroll` / `ui.wait` / `ui.screenshot` / `ui.errors` / `ui.capabilities` / `ui.downloads` / `ui.auth_state` / `ui.repaint` | same-named `browse_*` tool |
+| `ui.list_tabs` / `ui.new_tab` / `ui.close_tab` / `ui.set_active_tab` / `ui.set_tab_keep_alive` / `ui.set_keep_alive_all` | `browse_tabs` |
+| `ui.network_list` / `ui.network_get` | `browse_network` |
+| `ui.canvas_list` / `ui.canvas_read` / `ui.canvas_capture` / `ui.canvas_configure` | `browse_canvas` |
+| `ui.snapshot` / `ui.diff` | `browse_diff` |
 
-```bash
-node examples/read-page.mjs
-```
+**Security boundary and two spelling differences**: connections carrying an `Origin` header are closed with code 1008 (browsers always send it, scripts do not — so a web page cannot drive the control plane). WS params are camelCase (`focusedOnly`), and `ui.act` nests per-action arguments under `params.params`. `ui.subscribe` is raw-WebSocket only (MCP stdio drops server→client notifications). More: [skills/bface/references/cli.md](https://github.com/Glittering/BFace/blob/main/skills/bface/references/cli.md).
 
 ---
 
+<a id="deploy--operate"></a>
+## Deploy & operate
+
+### Run it on your desktop
+
+BFace is designed to stay running: the browser stays open and agents connect as needed. The `bface ...` commands below come from a global install (`npm i -g @glittering0717/bface`); without one use `npx -y @glittering0717/bface ...` (or `node bin/bface.cjs ...` in a source checkout).
+
+| Task | Command / interface | Notes |
+|---|---|---|
+| Start the visible window | `bface start` (`npx -y @glittering0717/bface start`) | focuses the existing instance if one is running |
+| Start hidden | `AI_BROWSER_START_HIDDEN=1 bface` | no window; click the Dock icon to show it |
+| Idempotent start | `bface ensure` | starts if needed, returns immediately otherwise |
+| Status | `bface status` | never starts the browser; returns `running` / `pid` / `port` / `tabs` |
+| Stop | `bface stop` | gracefully stops the shared browser; **MCP has no quit tool** |
+| Port / instance | `AI_BROWSER_PORT`, `AI_BROWSER_USER_DATA` | one data directory has a single-instance lock; parallel instances change both |
+
+- Default control port **9223**, bound to `127.0.0.1` only. Keep `AI_BROWSER_PORT` identical across the app, MCP server and CLI.
+- One browser instance per `AI_BROWSER_USER_DATA`; run parallel instances (or e2e) with a different data directory: `AI_BROWSER_PORT=9701 AI_BROWSER_USER_DATA=/tmp/ab-test bface ensure`.
+- **Upgrades**: npm `npm i -g @glittering0717/bface@latest` (the old package name is published in sync); desktop installers: install the new build over the old one; source: `git pull && npm install`. Restart BFace afterwards — keeping the data directory preserves logins and profile pools.
+
+### Data, logs and self-healing
+
+**Data directory (default `~/.ai-browser`, override with `AI_BROWSER_USER_DATA`)**
+
+| Path | Contents |
+|---|---|
+| `~/.ai-browser/` (Electron userData) | browser profiles, cookies, site logins, local settings |
+| `~/.ai-browser/Partitions/` | cookie storage for named profile pools |
+| `~/.ai-browser/logs/error.jsonl` | main-process error log (2 MB × 4 rolling, last 20 WebSocket calls attached; a `boot` without a matching `shutdown` means the last run died hard) |
+| `~/.ai-browser/profiles.json` | known profile pools (incognito groups are not written) |
+| `~/.ai-browser/download-history.json` | download history and user-chosen download directories |
+| `~/.ai-browser/.gpu-off` | marker written after two GPU crashes within 2 minutes → software compositing; delete it to restore hardware acceleration |
+| OS Downloads folder (default) | downloaded files; `AI_BROWSER_DOWNLOAD_DIR` overrides (`/data/downloads` in Docker) |
+
+- **Backup**: run `bface stop`, then copy the whole data directory to keep logins, cookies, profile pools and settings. Do not back up only the program.
+- **Error banner**: a red bar at the bottom of the window is a main-process exception (a BFace bug, not a page problem). It is deliberately not a modal (a modal blocks the main process for seconds); it shows the message and log path, closes with `×`, and the process keeps running. `AI_BROWSER_ERROR_BANNER=0` disables the bar (logging continues).
+- **Debugging**: `browse_errors` / `ui.errors` reads recent errors, or tail the log file. If the exception happened before any window existed, a native dialog is shown once (`error_dialog_fallback`).
+- **Network watchdog**: probes every 30 s; after 5 consecutive failed sweeps it broadcasts `network_wedged` and relaunches Electron (MCP clients reconnect automatically; about 2 minutes total). Default targets are `example.com` + `www.baidu.com`; the network counts as alive if **any** target answers. Change them with `AI_BROWSER_WATCHDOG_URLS`; disable with `AI_BROWSER_WATCHDOG=0`. Never set a single target your network cannot reach.
+- **GPU fallback**: two GPU-process crashes within 2 minutes write `.gpu-off` and restart into software compositing.
+
+### NAS / Docker: single-instance Synology setup
+
+The current operating baseline is **one NAS, one Docker Compose project, one BFace container, one persistent data volume** — no extra workers, no cluster, no public port forwarding. It provides a long-running real desktop browser that a human can view over HTTPS and local agents can drive over MCP.
+
+| Purpose | Address (example) | Auth / notes |
+|---|---|---|
+| Human views the desktop | `https://<NAS-IP>:6083` | KasmVNC Viewer; HTTPS Basic Auth, username `ai-browser`; NAS 6083 → container 6080 |
+| Agent connects MCP | `https://<NAS-IP>:9235/mcp` | HTTPS Streamable HTTP + Bearer Token; NAS 9235 → container 9233 |
+| Internal control WebSocket | container-local 9223 | **not published to the LAN** |
+
+**Three credential layers that do not replace each other**
+
+- **Viewer password** — only for admins who view the desktop. Preset via a read-only password file (`AI_BROWSER_VIEWER_PASSWORD_FILE`, preferred) or `AI_BROWSER_VIEWER_PASSWORD`; if neither is set, one is generated on first start and persisted. After login, the home page shows/copies the MCP Token and the full MCP JSON.
+- **MCP Token** — the Bearer Token for agents. It rotates only when an admin clicks "重新生成" in the Viewer home page (the old token is rejected immediately and old MCP sessions close; restarts/upgrades never rotate it).
+- **Viewer admin key** — `/data/auth/viewer-admin-token`, injected only into the Basic-Auth-protected Viewer page; never displayed, never copied to an agent. **An agent holding the MCP Token cannot rotate the MCP token.**
+- **CA** — clients (the machine running the agent) must trust this instance's `/data/tls/ca.crt` (download from the Viewer home page or `docker cp`). **Never hand the CA private key, server key or admin key to an agent** — leaking the CA key breaks the whole TLS boundary.
+
+**Persistent data volume `/data` (do not lose it)**: `user-data/` (profiles, cookies, logins), `downloads/`, `tls/` (CA, server cert, Viewer password/hash), `auth/` (MCP token, Viewer admin key). Deleting the volume loses browser data, cookies, downloads, credentials and CA permanently — and the instance looks freshly installed.
+
+**Operating rules**: change the image without touching the volume; back up before editing Compose; stop the container but never delete the volume; **never `docker compose down -v`**; do not rename the Compose project or volume to "upgrade" (that mounts a fresh volume); expose only 6083 and 9235, no public tunnel or port forwarding; a backup must include both the active `compose.yaml` and the named volume (it holds cookies, private keys, passwords and tokens — treat it as sensitive).
+
+Full steps for deployment, start/stop, credentials, CA install, Compose settings, image updates, backup/restore and troubleshooting:
+
+- [Synology single-instance Docker guide](https://github.com/Glittering/BFace/blob/main/docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md)
+- [docker/README.md](https://github.com/Glittering/BFace/blob/main/docker/README.md) (file responsibilities)
+- [.env.example](https://github.com/Glittering/BFace/blob/main/.env.example) (NAS/Linux host variables)
+
+### Configuration reference (environment variables)
+
+The most common operator/user settings; the full table (including browser-identity bisect switches) is in [docs/SPEC.md — Configuration](https://github.com/Glittering/BFace/blob/main/docs/SPEC.md#配置环境变量).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_BROWSER_PORT` | `9223` | local control WS / MCP probe port; keep identical everywhere |
+| `AI_BROWSER_USER_DATA` | `~/.ai-browser` | data directory (logins, logs, …) |
+| `AI_BROWSER_START_HIDDEN` | off | `1` = start with no window |
+| `AI_BROWSER_DOWNLOAD_DIR` | OS Downloads | download root directory |
+| `AI_BROWSER_TAB_LIMIT` | `8` | per-agent tab group cap (the human's group is unlimited) |
+| `AI_BROWSER_BG_MUTE` | on | `0` disables "only the visible tab makes sound" |
+| `AI_BROWSER_FOCUS` | `auto` | `auto` / `always` / `never` (see Background operation) |
+| `AI_BROWSER_INPUT_FOCUS` | on | `0` turns off only focus emulation, not honest failure |
+| `AI_BROWSER_WATCHDOG` | on | `0` / `off` / `false` / `no` disables the network watchdog |
+| `AI_BROWSER_WATCHDOG_URLS` | `example.com, www.baidu.com` | watchdog probes (alive if any answers) |
+| `AI_BROWSER_SANDBOX` | off | `1` enables the Chromium OS sandbox (may fail in restricted shells, see Security) |
+| `AI_BROWSER_WS_ALLOW_ORIGIN` | off | `1` disables the Origin check — debug only |
+| `AI_BROWSER_CANVAS_HOOK` | off | `1`/`on` capture canvas everywhere; `a.com,b.com` per origin; `0` off |
+| `AI_BROWSER_ERROR_BANNER` | on | `0` hides the in-window red bar (log still written) |
+| `AI_BROWSER_GPU` | `auto` | `on` / `off` force hardware or software compositing |
+| `AI_BROWSER_PERMISSIONS` | unset | auto-grant media permissions: `media` / `microphone` / `camera` / `*` (use with care) |
+
+**Diagnostics only — do not ship these**: `AI_BROWSER_UA` (a custom UA must carry a product token such as `BFace/3.5.14`; a pure `Chrome/xx` string gets rejected by Google login's Chrome-attestation check), `AI_BROWSER_IDENTITY=0`, `AI_BROWSER_BRANDS=chrome`, `AI_BROWSER_CLIENT_HINTS=0`.
+
+---
+
+<a id="security"></a>
+## Security & permission boundaries
+
+- **The local control plane has no token**: WebSocket binds `127.0.0.1:9223` only and refuses any handshake carrying `Origin` (a web page cannot drive it), but any local process running as you can connect. **Do not forward port 9223 or expose it to an untrusted network**; `AI_BROWSER_WS_ALLOW_ORIGIN=1` is for debugging only.
+- **Pages are isolated from Node**: `contextIsolation:true` + `nodeIntegration:false`; `browse_evaluate` has a 5000-char cap and rejects Node identifiers, enforced identically on both transports.
+- **The OS sandbox is off by default, deliberately**: in restricted shells (IDE terminals, some CI) Chromium's OS sandbox cannot start and exits with `sandbox initialization failed: Operation not permitted` **before any of our code runs** — a silent quit with no error. `AI_BROWSER_SANDBOX=1` turns it on; if the app then exits instantly with no output, that is this — unset it. Renderers stay isolated from the page either way.
+- **`browse_shell` has real side effects**: it is the one tool aimed at your machine rather than a tab — your OS permissions, no sandbox. External MCP clients can use it only after the user configures them; in-page Web AI needs that tab's **操作双面** switch (on by default, user can turn it off, then the tool returns `system_disabled`).
+- **In-page Web AI reads untrusted pages**: listening and **操作电脑** are per-tab grants, on by default, user-revocable (`computer_disabled` / `system_disabled`); switching conversations aborts an in-flight shell and closes the computer helper; the computer helper sends input only to the app chosen by the latest `activate` / `tree`.
+- **profile is not a security boundary**: agents sharing a data directory share cookies, the download folder and the pools on disk. Keep agents apart by using different profile names, not by hoping they cannot guess a name. A Synology container is one shared desktop + browser profile — give the MCP Token only to agents you trust.
+- **Synology boundary**: expose only 6083 (Viewer) and 9235 (MCP); never publish 9223; no public port mapping or tunnel; CA private key, TLS private keys and `viewer-admin-token` never go to an agent or client; install only `ca.crt` into client trust stores; Viewer password only for trusted admins.
+- **Browser identity**: UA + UA-CH metadata are computed from the real runtime (the UA carries the `BFace/<version>` product token and brands report `Chromium` only — true, and avoids Google login rejecting a browser that claims to be official Chrome). Fields never contradict each other. Known remaining gaps: `window.chrome.loadTimes` / `.csi` are still empty; reading the tree writes `data-ai-id` into the live DOM (site scripts can see it — the loudest remaining tell); canvas recording and the `window.open` shim are opt-in, and `__ai_browser__` is no longer exposed to pages.
+
+---
+
+<a id="troubleshooting"></a>
 ## Troubleshooting
 
-**The page updated but the window still shows the old one.** A tab view's surface is only
-re-rasterized when something forces it, so the app asks for a repaint on window `show` / `restore` /
-`focus` — that matters because this window is designed never to steal your focus, so it can sit behind
-your editor for minutes while the agent works. `ui.repaint` forces it on demand and reports
-`repaint_count`, the only externally observable proof that a repaint actually happened.
-
-Two things to know about that knob:
-
-- The default is **soft** (`webContents.invalidate()`): it never touches geometry, so it cannot make
-  the window jump. It is deliberately not stronger. A 1px bounds nudge is the only thing that rebuilds
-  a surface whose *pixels* are wrong, and it costs two relayouts — which is exactly the
-  "grows-then-shrinks, flickers" complaint this app got when that ran on the hot paths
-  (`e2e/layout_ws` G4/G5 now pin navigation and tab-switch to zero repaints by default).
-- **"A login overlay with a different site behind it" is not this class of bug** (root-caused
-  2026-11-02). Every tab's view stays attached to the window, stacked on the *same* bounds, and
-  only z-order decides which one you see — but z-order decides who is *on top*, not that the top
-  one is *opaque*. A page with a transparent root background (a login page designed to live inside
-  an iframe overlay, opened as a top-level document; its own captured frame measured 86.3% of
-  pixels with alpha<255) reveals whichever tab sits directly underneath it. Each tab view is now
-  created as an **opaque surface** (`#FFFFFF`, the same thing a real browser does with a
-  transparent top-level page), so those pixels are filled by that tab itself. `npm run paint` P6
-  pins the invariant: an active tab's frame must not contain a single transparent pixel.
-- If you really are seeing **this tab's own stale pixels** — the DOM reports the new page while
-  the window shows the old one — set `AI_BROWSER_HOT_REPAINT=hard` and take the flicker: it
-  upgrades repaint on navigation-finish, tab switch and window re-show. `disable-back-forward-cache`
-  is not the lever here; bfcache stores the page you navigate *away from*, so it cannot explain a
-  stale frame on a forward navigation, and switching it off costs you the instant back/forward restore.
-
-Separate bug, same "the screen is lying" family: during the few hundred milliseconds between pressing
-Enter and the new document committing, `webContents.getURL()` still returns the **old** page, so the
-address bar used to flash back to it. It now shows the requested URL while `state` is `loading`
-(`list_tabs` reports it as `pending_url`, never as `url` — an agent that read the target in `url`
-would assume it had arrived and scrape the previous page).
-
-**An action reported success but nothing changed.** Two causes worth knowing:
-
-- Over raw WS, `ui.act` nests its per-action arguments under `params.params` — `{action:"type",
-  target:"<id>", params:{text:"…"}}`. Flattening it to `{text:"…"}` passes an empty string, which
-  used to hit the idempotent short-circuit and report `success` with nothing typed. It now returns
-  an explicit error instead.
-- Sometimes the action genuinely did nothing (an overlay ate the click, the app reverted the
-  change). That is what `browse_diff` is for — wrap the write in a snapshot/diff pair rather than
-  trusting the return value.
-
-**An action never returns at all.** Every path that goes into the page is bounded by a deadline, so a
-page whose main thread is blocked (a heavy recompute, a huge `JSON.parse`, a third-party script in a
-loop) can never hang your tool call. Measured against a page that occupies its main thread for 120s:
-
-| Call | Behaviour |
+| Symptom | Cause / fix |
 |---|---|
-| `ui.get_tree` / `ui.get_focused` | errors at 5s (`getTree timeout`) |
-| `ui.evaluate` | errors at 10s (CDP 5s, then the preload fallback's 5s) |
-| `ui.act` | returns at 15s with `success:false, timed_out:true` |
-| `ui.capabilities` | returns normally (~15s) |
-| `ui.list_tabs` / `ui.network_list` | instant — they never touch the page |
-
-`ui.act`'s budget scales with the work requested, so a legitimate long operation is not killed: `type`
-/`setContent` budget `text.length × interval_ms`, `drag` budgets `duration_ms + steps`, `press`
-budgets `repeat × interval_ms`, `clear` gets 20s. Override with `params.params.timeout_ms`
-(1s floor, 300s cap) or globally with `AI_BROWSER_ACTION_TIMEOUT_MS`. A timeout explicitly warns that
-**the action may have partially applied** — pointer already down, half the characters typed — so
-re-read before retrying rather than firing the same write twice.
-
-**The app restarts itself.** Electron's NetworkService can wedge as a whole: the port still listens,
-every navigation fails with `ERR_FAILED`, and `curl` works fine. A watchdog probes from the main
-process every 30s; after 5 consecutive failed sweeps it broadcasts `network_wedged` and relaunches
-(the MCP client reconnects on its own). With a 5s per-request deadline that puts a genuine wedge at
-roughly two minutes.
-
-- Change what it probes: `AI_BROWSER_WATCHDOG_URLS=https://www.baidu.com/,https://example.com/`
-  (comma-separated). The default is `example.com` **plus** `www.baidu.com`, and that plurality is
-  deliberate — the network counts as alive if *any* target answers, so one flaky or geo-blocked host
-  can't trigger a reboot loop. Never set a single target that your network can't reach.
-- Turn it off entirely: `AI_BROWSER_WATCHDOG=0` (also accepts `off` / `false` / `no`).
-
-**Port 9223 is already busy.** Another instance — often a stale one from an earlier session — owns the
-port, or something else does. Either quit that instance, or move BFace off it:
-
-```bash
-AI_BROWSER_PORT=9224 npm start
-```
-
-Keep the port consistent across every client; both the app and the MCP server read
-`AI_BROWSER_PORT` from `src/shared/config.js`.
-
-**Electron is missing or launch fails immediately.** The ~100 MB engine never landed. With the npm
-package, just launch again — the launcher downloads it itself (set `ELECTRON_MIRROR` for a slow
-network, see [Install](#install)). From source, check `ls node_modules/electron/dist` and re-run
-`npm install` with the mirror. Setting `AI_BROWSER_PORT` will not help here — this is a missing
-binary, not a port conflict.
-
-**Input is accepted but nothing happens.** Usually the window is occluded. The three
-`disable-*-backgrounding` switches above exist to prevent it, but if you still see clicks that report
-success while nothing moves, bring the BFace window to the front and try again.
-
-**Login state keeps getting lost.** Sessions persist under `~/.ai-browser`. If you override it, note
-that separate `AI_BROWSER_USER_DATA` directories are separate session stores — "logged in" in one is
-not "logged in" in another:
-
-```bash
-AI_BROWSER_USER_DATA=~/.ai-browser-work npm start
-```
-
-**A red bar appeared at the bottom of the window.** That is a main-process exception — a bug in
-BFace itself, not in the page you were driving. It is deliberately *not* a modal dialog: a
-native `dialog.showMessageBox` is an `NSAlert` modal loop on macOS and blocks the whole main process
-(measured: WebSocket calls got 4ms with no dialog vs **8 seconds of no response** with one), which
-turned a self-healing JS exception into "every RPC timed out". The bar shows the message and the log
-path, the process keeps running, and you can dismiss it with `×`.
-
-Every exception is appended synchronously to `~/.ai-browser/logs/error.jsonl` (2MB × 4 rolling), with
-the last 20 WebSocket calls attached so you can see *what was being done* when it broke. Read it over
-the API with `ui.errors` / `browse_errors`, or just `tail` the file. A record of `boot` without a
-matching `shutdown` means the process died hard last time.
-
-If the exception happened before any window existed, the bar has nowhere to go, so it falls back to a
-native box once (logged as `error_dialog_fallback`) rather than leaving you with a silently dead app.
-Both paths are switchable: `AI_BROWSER_ERROR_BANNER=0` disables the bar, `AI_BROWSER_ERROR_DIALOG=1`
-forces the modal box — the latter blocks the main process, so it is only for staring at a startup
-crash on purpose.
+| The agent has no `browse_*` tools, only generic computer-use / screenshot tools | MCP is not registered for that agent: follow [Connect your agent](#connect-your-agent), use `mcpServers`, start a NEW session, check the per-agent tool toggle and an absolute `npx` path |
+| `npx` works in a terminal, but not inside the client | GUI-launched clients have a minimal PATH: set `command` to the absolute path from `which npx` |
+| Port 9223 is already busy | A stale instance or another program owns it: quit that instance, or move BFace with `AI_BROWSER_PORT=9224 npm start` (keep clients consistent) |
+| Electron missing, or the app exits instantly with no output | Engine not downloaded: launch again via npx (set `ELECTRON_MIRROR`); from source check `ls node_modules/electron/dist`; if you set `AI_BROWSER_SANDBOX=1`, unset it |
+| Input is accepted but nothing happens | The window is occluded or the tab reports hidden: bring the BFace window to the front and retry; `input_blocked:true` is an honest failure, not a bug |
+| Login state keeps getting lost | Sessions live under `~/.ai-browser`. A different `AI_BROWSER_USER_DATA` is a different session store — "logged in there" is not "logged in here" |
+| A red bar appears at the bottom of the window | A main-process exception (not a page problem): the bar shows the message and log path; details in `~/.ai-browser/logs/error.jsonl`; read via `browse_errors` |
+| The app restarts itself | The network watchdog decided the network was wedged (30 s sweep, 5 consecutive failures) and relaunched Electron; tune `AI_BROWSER_WATCHDOG_URLS` or `AI_BROWSER_WATCHDOG=0` |
+| Synology: certificate warning / 401 / 403 / container restart loop | Install `ca.crt` first; 401 means missing credentials or a rotated token; 403 `invalid_host` means check `AI_BROWSER_PUBLIC_HOST` and port; see [guide §10](https://github.com/Glittering/BFace/blob/main/docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md) |
 
 ### A site calls it a captcha or "this browser may not be secure"
 
-Risk control does not detect "automation" as a concept; it looks for a browser whose own fields
-disagree. Ours did (measured 2026-11-01 against the same machine's Chrome 156): the UA said
-`Macintosh … Chrome/130`, `navigator.platform` said `Win32`, `sec-ch-ua-platform` said `"Windows"`,
-and WebGL reported a Windows D3D11 adapter. That combination does not read as "a Mac browser", it
-reads as "someone edited this browser" — hence Baidu's slide captcha on almost every search and
-Google's interstitial. So identity is computed by **one** function from the **real** runtime
-(`src/shared/browser_identity.cjs`) and delivered in three layers: UA + UA-CH metadata through CDP,
-Accept-Language as a clean preferred list (no `;q=0.9` — that value also lands in
-`navigator.languages`), and the navigation-time `sec-ch-ua*` headers, which Electron's engine does
-not emit at all on document requests (page-initiated `fetch` does), added at the request egress.
-
-Ask the app instead of guessing:
+Risk control does not detect "automation" as a concept; it looks for **a browser whose own fields disagree**. BFace computes its identity from the real runtime in one place (`src/shared/browser_identity.cjs`): UA, UA-CH metadata, Accept-Language and the navigation-time `sec-ch-ua*` headers all come from the same source. Ask the app instead of guessing:
 
 ```bash
-node bin/bface.cjs call ui.server_info   # → identity: {user_agent, chrome_version, platform,
-#   platform_version, brands[], brands_mode, identity_override, navigation_hints_bridge,
-
-#   override_applied_tabs[]}
+node bin/bface.cjs call ui.server_info
+# → identity: {user_agent, chrome_version, platform, platform_version, brands[],
+#              brands_mode, identity_override, navigation_hints_bridge,
+#              override_applied_tabs[]}
 ```
 
-**Google sign-in has a second, separate trap** (six-arm measurement, 2026-11-05). Our UA used to be
-a *pure* `Chrome/130.0.0.0` string with `Google Chrome` in the brand list — i.e. we claimed to be
-official Chrome. Google then holds you to Chrome's browser-layer attestation (`window.chrome`'s Gaia
-bindings plus the install state), which an Electron shell cannot produce, and the sign-in page
-answers `/v3/signin/rejected?rrk=46`. The closer you impersonate, the harder the verdict. The UA now
-carries our own product token (`BFace/2.5.2` — Edge sends `Edg/`, Vivaldi sends `Vivaldi/`, for
-exactly this reason) and the brand list reports `Chromium` only. We *are* Chromium; that is true. Same
-machine, same account, same email-only submission: the server now continues to the password step.
-`AI_BROWSER_BRANDS=chrome` and `AI_BROWSER_IDENTITY=0` exist only to re-run either arm of that
-comparison — do not ship them. Details and the full table: `docs/SPEC.md`, "Google 登录".
+Google sign-in had a second, separate trap: the UA used to be a pure `Chrome/130` string with `Google Chrome` in the brand list — i.e. claiming to be official Chrome. Google then holds you to Chrome's browser-layer attestation, which an Electron shell cannot produce, and the sign-in page answers `/v3/signin/rejected?rrk=46`. Now the UA carries our own token (`BFace/<version>`) and the brand list reports `Chromium` only; the same machine and account reach the password step normally. `AI_BROWSER_BRANDS=chrome` and `AI_BROWSER_IDENTITY=0` exist only to re-run the comparison — never ship them.
 
-BFace now runs **Electron 45 / Chromium 156**, so the old engine-age gap is gone. What is still
- genuinely different, and what to do about it:
+### The screen still shows the previous page / the address bar flashes back
 
-- **`window.chrome.loadTimes` / `.csi` are absent** (old Chrome telemetry stubs). Low weight, not
-  yet filled.
-- **`data-ai-id` is written into the live DOM while reading the tree** (70 attributes on Baidu's
-  homepage). It is load-bearing for the CDP selector path, so removing it is a refactor, not a
-  switch — site scripts *can* see it. This is the loudest tell left.
-- **The canvas recorder and the `window.open` shim patch page-visible natives.** Both are now
-  opt-in (`AI_BROWSER_CANVAS_HOOK`, `AI_BROWSER_POPUP_SHIM`), and the `__ai_browser__` bridge is no
-  longer exposed to site pages at all — see the canvas section above.
+- Older pixels: a tab view's surface re-rasterizes only when asked, so the window repaints softly on `show` / `restore` / `focus`; `browse_repaint` / `ui.repaint` forces one on demand and returns `repaint_count`. If you really see **this tab's own stale pixels**, set `AI_BROWSER_HOT_REPAINT=hard` (costs a flicker).
+- A transparent-background page revealing another tab underneath: every tab view is created as an opaque surface (`#FFFFFF`), so that class of bug is closed.
+- Address bar flashing back: while loading it shows the requested URL; `ui.list_tabs` reports it as `pending_url`, never as `url`, so an agent does not believe it has arrived.
 
 ### The element is clearly on the page but not in the tree
 
-Before you write a site-specific script, work down this list. The reflex — "pin it with a
-`querySelector` chain" — is what produced 142 site-specific scripts and 731 hardcoded selectors in
-this project's own history, and almost none of them turned out to be necessary.
+Work down this list before writing a site-specific script:
 
-| # | Check | How | If it is the cause |
-|---|---|---|---|
-| 1 | Is it a **read-layer** gap? | `node tools/coverage_probe.cjs https://the.site/` | the tree is missing clickable elements → report it; the fix belongs in `src/preload/extractor.cjs`, not in your script |
-| 2 | Is it an **action-layer** gap? | the node is in the tree, `ui.act` fails or does nothing | the element is readable but not reachable (iframe/OOPIF, canvas, trusted input, un-mounted input) → that is a browser-side fix too |
-| 3 | Is it **timing**? | re-read the tree 2–3s later, or `wait_until` | the SPA simply had not rendered when you read it |
-| 4 | Does it only exist **while hovered**? | `ui.peek { target, revertMs: 0 }` | the affordance is hover-rendered. `peek` hovers it and returns what appeared — pass `revertMs: 0` to keep it open, then `ui.act click` the id you got back |
-| 5 | Is it **unnamed**? | `ui.peek`, or click it and read what shows up | an icon-only button the site gave no `aria-label`/`title`/`alt` cannot be named from nothing. But the panel it opens usually is named — so open it and read that instead of guessing which icon is which |
-| 6 | Only now: **pin it yourself** | a selector in *your* script | keep it in your script. Do not encode it as "how this site works" — the next site will not match |
+1. **Read-layer gap**: `node tools/coverage_probe.cjs https://the.site/` — missing clickable elements belong in the browser side (exits non-zero below 80%, can go in CI).
+2. **Action-layer gap**: the node is in the tree but `ui.act` fails or does nothing — readable but not reachable (iframe/OOPIF, canvas, unmounted input).
+3. **Timing**: re-read 2–3 s later, or use `wait_until`.
+4. **Hover-only**: `ui.peek { target, revertMs: 0 }` hovers and keeps it open; pass the returned id to `click`.
+5. **Unnamed**: open it and read the panel that appears; an icon-only button with no `aria-label` cannot be named from nothing — a genuine boundary.
+6. Only then pin a selector in *your own* script — do not encode it as "how this site works".
 
-`coverage_probe` counts what a human would call click targets — elements the browser itself renders
-with a hand cursor (`cursor:pointer`), where the pointer starts (not every descendant that inherits
-it), and reports how many of them carry a `data-ai-id`:
+### An action never returns / times out
 
-```
-$ node tools/coverage_probe.cjs https://www.csdn.net/
-可点目标（手型边界）: 257
-  ├ 自己带 data-ai-id（直接可操作）: 257 → 100%
-  ├ 被单个交互后代盖满且它在树里（壳子，点内层等价）: 0
-  ├ 祖先歧义（同一祖先下多个手型后代，点祖先指不准）: 0
-  └ 整条祖先链无 id（真看不见）: 0
-可用率（in_tree + by_desc + anc_only）: 100 % | 真缺口: 0
-```
+Every path into the page is bounded, so a blocked main thread cannot hang your call: `ui.get_tree` / `ui.get_focused` error at 5 s; `ui.evaluate` at 10 s; `ui.act` returns at 15 s with `success:false, timed_out:true`; `ui.capabilities` returns around 15 s; `ui.list_tabs` / `ui.network_list` never touch the page and return instantly. `ui.act`'s budget scales with the work (`type`/`setContent`: text length × interval; `drag`: `duration_ms + steps`; `press`: `repeat × interval_ms`; `clear`: 20 s). Override per call with `params.params.timeout_ms` (1 s–300 s) or globally with `AI_BROWSER_ACTION_TIMEOUT_MS`. **A timeout may have partially applied** — re-read before retrying.
 
-It exits non-zero below 80% so you can drop it into CI. Measured on 2026-10-17 (Baidu / Bilibili /
-CSDN): **82% / 97% / 88%** before the click-boundary fix, **100% / 100% / 100%** after, at ~40ms
-per `ui.get_tree`.
+### An action reported success but nothing changed
 
-> **Those three numbers were measuring the wrong denominator.** Until 2026-10-19 the tool only
-> counted the top document: on a page whose body lives in a cross-process iframe it reported
-> "4 click targets, 100% usable, 0 gaps" while the entire course catalogue was invisible. It now
-> measures every `frame-N` it can reach and **prints how many frames it could not** — an
-> unmeasured area inside the denominator is worse than a wrong measurement. Re-measured
-> 2026-10-19: Baidu 100%, CSDN 99% (8 cross-process frames now counted, 2 residual gaps),
-> and the course page 82% with the 2 remaining gaps named explicitly. The write-up of this
-> class of mistake — a metric that silently excludes the part that matters — is
-> [`docs/POSTMORTEM_FRAME_VISIBILITY.md`](https://github.com/Glittering/BFace/blob/main/docs/POSTMORTEM_FRAME_VISIBILITY.md).
-
-Two things the numbers do **not** cover, so you do not chase them: an element the page gives no
-readable name (image-only links with no `alt` — 53% of Bilibili's clickable nodes) can never get a
-label without inventing one, and a canvas has no DOM to read at all. Those are genuine boundaries,
-not bugs. The full write-up, including why the first measurement of this was wrong by 3× (inherited
-`cursor` inflates the denominator), is in
-[`docs/AGENT_OPERABILITY_FEEDBACK.md`](https://github.com/Glittering/BFace/blob/main/docs/AGENT_OPERABILITY_FEEDBACK.md) §6.
-
+- Over raw WS, `ui.act` nests per-action arguments under `params.params` (`{action:"type", target:"<id>", params:{text:"…"}}`); the flattened form now returns an explicit error.
+- When the action genuinely did nothing, wrap writes in a `browse_diff` snapshot/diff pair — do not trust a `success:true`.
 
 ---
 
-## Test & dev
-
-```bash
-npm test             # vitest — 176 files / 3020 tests (3018 passed, 2 skipped)
-npm run verify       # unified gate: lint + syntax + full vitest + core e2e
-npm run e2e:core     # core e2e: smoke / interact / upload / security / contract
-npm run smoke        # Electron contract layer, offline fixture      — 31 checks
-npm run capabilities # text fields, canvas, page source, network, DOM editing — 54 checks
-npm run richtext     # rich-text editors, nested menus, forms, errors, tags, upload — 117 checks
-npm run network      # request log, POST bodies, headers, pagination, redaction — 41 checks
-npm run value        # value truncation contract + read-only get_value — 15 checks
-npm run canvas       # canvas draw-call capture — 13 checks
-npm run modeldiff    # canvas app data-model diff (the "unchanged" false green) — 12 checks
-npm run audit        # every advertised action must exist; wait/downloads/permissions/quit — 35 checks
-npm run nav          # address bar + load-failure error page (the "white screen" report) — 19 checks
-npm run focus        # no focus stealing + full capability while backgrounded — 33 checks
-npm run interact     # trusted drag / key press / wheel (pointer gestures) — 31 checks
-npm run view         # viewport repaint budget + snapshot/diff verification — 29 checks
-npm run dialog       # browser-level dialogs (native sheet blocks the renderer) — 15 checks
-npm run wrapper      # "in the tree but won't click" = matched a container, not a link — 13 checks
-npm run paint        # blank-page self-check: verdicts, bounded ladder, no false alarms — 23 checks
-npm run layout       # geometry invariants + "no twitching" (zero extra repaints on nav) — 25 checks
-npm run download     # "clicked download": viewable media must display, the rest must save — 23 checks
-npm run multiagent   # several agents at once: own tab each, no cross-talk, eviction + mute + input reaches background tabs — 80 checks
-npm run input_routing # input that cannot be delivered fails honestly (2 instances: INPUT_FOCUS=0 / FOCUS=never) — 15 checks
-npm run background   # window hidden/minimized: every capability still works (headless-like) — 37 checks
-npm run flicker      # frame-level: no frame may render the page shrunk (needs screen recording) — 6 checks
-npm run e2e:all      # 一次跑完 run_all 里全部 29 个套件（每个独立端口）+ 可信汇总
-npm run verify:app   # boot the packaged /Applications app and assert on it — 22 checks
-npm run realsites    # navigate/read/act against a matrix of real sites
-```
-
-All e2e suites boot a genuine Electron against offline fixtures and exit non-zero on failure.
-Together they cover what jsdom structurally cannot: preload integrity, `ui.evaluate` under a strict
-CSP, CDP click hit-testing, multi-tab lifecycle, event fan-out, and the `evaluate` guard rails.
-
-**Each suite proves it is talking to the browser it just started.** Before any assertion runs it
-calls `ui.server_info` and compares the returned `pid` against the child process it spawned; a
-mismatch aborts with exit 4 instead of quietly producing results about somebody else's instance.
-That gap was measured, not assumed: with an impostor WebSocket server holding the port, a suite
-happily sent `ui.new_tab` / `ui.evaluate` / `ui.get_tree` to it and never noticed. Repro:
-`REPRO_PORT=9799 node e2e/_repro_identity.cjs`.
-
-`npm run e2e:all` also gives every suite its own port, because they share `/tmp/ai-browser-e2e-<port>`
-as the profile and therefore Electron's single-instance lock too.
-
-They all need the WS port free — stop a running `npm start` first, or point them elsewhere:
-
-```bash
-AI_BROWSER_PORT=9333 npm run smoke
-```
-
-They boot their own Electron in an **isolated profile** (`/tmp/ai-browser-e2e-<port>` by default), so
-they never touch your real `~/.ai-browser` profile — the one holding your logged-in sessions. They
-also clean up their Electron on exit, including on Ctrl-C / timeout / crash: an orphaned process
-would otherwise hold the port and the single-instance lock, and you would find `npm start` refusing
-to launch with *"another BFace instance is already running"*.
-
-### What each capability suite proved
-
-**`npm run view`** — the suite for the two things that quietly produce false confidence.
-
-*Viewport.* A tab view can be fully loaded and still show stale pixels, and the only thing
-that forced a repaint was switching tabs — which is exactly why "click the tabs a few times" used to
-fix it. It now fires on every navigation signal and on window `show`/`restore`/`focus`. The suite
-proves it from the **cumulative repaint counter**, not from a screenshot: a screenshot needs eyes, a
-counter falsifies. It also proves the debounce doesn't self-trigger (a repaint loop would flicker
-forever) and that repainting changes no page data.
-
-*Verification.* `ui.diff` is only useful if it is right in both directions, so each assertion comes
-in pairs: a real change **must** be reported *and* an unchanged page **must not** be. The negative
-controls are the point — a diff that invented changes, or a snapshot that quietly became empty on
-error (making every later diff report "unchanged"), would turn all verification into false green.
-The suite also pins the failure mode where a mistyped parameter layer made `type` report success
-without typing anything.
-
-**`npm run richtext`** — the deepest suite. Rich-text editors and formatting, two- and three-level
-nested menus, required vs optional fields (native `required`, `aria-required`, red asterisks),
-error and warning surfaces (field-level, form-level, toasts, modal dialogs), radio / checkbox /
-select / combobox, tag inputs and Weibo-style topic insertion, and image upload. Every
-action assertion is checked against the **real DOM**, not just the semantic tree.
-
-Two things it changed in the product:
-
-- A click on a button that dismisses itself used to fire **twice** (the hit-test ran after the
-  dispatch, found the target gone, and fell back to a second click). Duplicate submissions,
-  duplicate mentions. Clicks now hit-test before dispatching and no longer fall back.
-- Field-level errors used to be invisible — they are carried by bare `<span>`s with no ARIA role and
-  were pruned as layout. They now surface in `context.errors` / `context.field_errors`, scanned
-  across the whole document rather than only inside dialog containers.
-- Three reads used to depend on a container's **class name**. Red asterisks were scanned only
-  inside containers whose class happened to contain `modal`/`dialog`/`popup`/…, so a plain-page
-  form's required fields were invisible; `modals[].fields[]` entries carried no `id`, so an error
-  read for one field could not be mapped back to it; and auxiliary text in bare
-  `<span>`/`<div>` (character counters, format hints) was pruned from the semantic tree with no
-  second path at all. All three now sit at the **top level** of `context`: `required_hints` is
-  scanned across the whole document, `fields[]` entries are shaped identically in `modals[]` and
-  `forms[]` (`id` included, verified against the real DOM), and form-adjacent bare-span text lands
-  in `hints` — the semantic tree itself keeps its pruning, so the token cost is unchanged.
-
-**`npm run capabilities`** — typing into every kind of text field (plain inputs, `password`,
-`number`, `textarea`, `contenteditable`, plus `readonly` / `disabled` / `maxlength` — including
-**CJK input** and 1000-character text), reading page source, capturing response bodies, and editing
-the page through `ui.evaluate`.
-
-**`npm run network`** — that a POST can be captured with its full request body, that headers are
-redacted by default, and that bodies paginate instead of being silently truncated. It also pins the
-eviction rule: the retained byte budget is **global across tabs**, so a background tab quietly
-filling it used to evict the body the agent was about to read on the *active* tab — the request
-really happened and the body really was captured, it just got pushed out by someone else's noise.
-Eviction now sacrifices non-active tabs first (including the background body being stored), and
-`ui.network_configure` reports `active_tab` / `body_bytes` so a future `evicted` can be attributed
-instead of guessed at.
-
-**`npm run modeldiff`** — the suite for the one place `ui.diff` used to lie. A canvas-rendered app's
-DOM is a still photograph: dragging a node or editing a widget repaints `<canvas>` and moves
-nothing the element walk can see, so the DOM-only default snapshot answered `unchanged` to a write
-that demonstrably happened — including ComfyUI's documented write path, `node.widgets[].value`,
-which moves the DOM by exactly zero bytes. The suite proves the model fingerprint on a self-built
-fixture (never someone's live project, where snapping and quantization make "move it back" untrue):
-
-- adding a node → `verdict: changed`, and the diff paths are **only** `model.count` / `model.fp` —
-  zero `nodes.*` and zero `text*`, which is how the test proves the credit belongs to the model
-  rather than to the DOM happening to move;
-- the ComfyUI case — changing one widget value with the node count unchanged → still `changed`,
-  and specifically `model.fp` without `model.count`;
-- both directions: an untouched page must stay `unchanged`, and a plain page with no app object
-  must never acquire a `model` field (no false reds from machinery that invented a candidate);
-- the model signal must not mask DOM changes — when both move, both are reported.
-
-Two design points the suite pins, both learned the hard way:
-
-- selection is by **what can actually be read back**, not by how promising the name looks. A library
-  namespace scores well on names and has no model to hand back, so returning null is what
-  disqualifies it;
-- the *rank* comes from the strongest accessor the object **has**, while the *read* goes through
-  `serialize()` when one exists (it returns JSON-safe data; the live collections are usually
-  circular). Collapsing the two makes every candidate report `serialize`, they all tie, and a mere
-  serializer can outrank the real model — that bug was caught by the tie-break test, not by review.
-
-### Canvas: read through draw calls, not pixels
-
-The semantic tree reports a `<canvas>` as `role: canvas` and nothing more — no text, no pixels.
-`browse_canvas` fixes that **without taking a screenshot**: a recorder is injected into the
-page's main world and wraps the Canvas API, capturing the draw calls themselves.
-
-The point is that a canvas is drawn by code, so the code already knows what it drew. `fillText`
-hands us the literal string — **text inside a canvas needs no OCR**:
-
-```jsonc
-// browse_canvas(operation: "read", canvas_id: "canvas:nav-…:frame-main:1")
-{
-  "kind": "2d", "readability": "semantic",
-  "texts": [
-    { "seq": 2, "method": "fillText", "text": "确认支付",
-      "bounds_canvas": { "x": 20, "y": 40, "width": 120, "height": 30 },
-      "style": { "font": "20px sans-serif", "fill_style": "#000000" } }
-  ],
-  "regions": [ { "seq": 3, "kind": "rect", "method": "fillRect", "bounds_canvas": {…} } ]
-}
-```
-
-The recorder is a **tee**, never a takeover: it calls the native API first
-(`Reflect.apply(original, …)`) and only then records, inside its own `try/catch`. A recording
-failure can never change a return value, an exception, `this`, or draw order.
-
-Two limits you should know:
-
-- **The hook installs after a page's first load**, so anything drawn during that initial load is
-  not recoverable. `browse_canvas(operation: "configure", reload: true)` reloads with the hook in
-  place and gives you the complete history. (Root cause: awaited CDP commands hang on a
-  freshly-created tab in Electron, so installation has to wait for `did-finish-load`.)
-- **WebGL is opaque.** Vertices, textures and shaders are not reversible to business meaning, and
-  text is usually a glyph atlas. Such canvases are marked `opaque` rather than guessed at. For
-  that case only, `operation: "capture"` returns a PNG of the canvas region — off by default,
-  explicitly invoked, and it costs *your* agent's vision tokens.
-
-Disable entirely with `AI_BROWSER_CANVAS_HOOK=0`.
-
-**It is off by default.** Wrapping `getContext` is something the page can see — one
-`Function.prototype.toString.call(HTMLCanvasElement.prototype.getContext)` and the site knows its
-canvas API was patched (measured on Baidu, 2026-11-01). The recorder is the loudest automation tell
-this browser carried, and every site paid for it while only canvas apps gained from it. So:
-
-- per tab, on demand: `browse_canvas(operation: "configure", reload: true)` installs it and gives
-  the full history for that page;
-- for a whole origin: `AI_BROWSER_CANVAS_HOOK=example.com,excalidraw.com` (comma-separated,
-  subdomains included);
-- everywhere: `AI_BROWSER_CANVAS_HOOK=1` — what v2.4 and earlier did, and what risk controls
-  noticed.
-
-### Boundaries worth knowing before you rely on them
-
-- **`node.value` is truncated at 200 characters.** That is *our* limit, not CDP's. When it truncates
-  the node carries `value_truncated: true`, `value_full_length`, and a ready-to-call `value_fetch`
-  hint — use `browse_act(action: "get_value")`, which is read-only and paginates.
-- **Password fields expose no value at all** — only `value_sensitive: true`. The semantic tree is fed
-  wholesale into your agent's context, so it should not carry secrets.
-- **`js_error` is broadcast for every tab** (each event carries `tabId`), so ordering and indices are
-  not guaranteed. Filter by `tabId`; do not rely on "the first error is the one I care about".
-- **A "connection handle" is only used if a real pointer could hit it.** Many sites render handles as
-  `pointer-events: none` + `opacity: 0` decorations (verified on the rhtv canvas: every handle is
-  `pe:none / op:0`). Anchoring on such an element would press the node body instead — so the resolver
-  self-checks with `elementFromPoint` and **falls back to the element's border midpoint, reporting
-  `via: "edge"`**. If you see `via: "edge"` where you expected a handle, that is the honest answer:
-  drag-to-connect is not available at that spot, and the site must wire nodes some other way.
-- **`ui.scroll` is document scrolling.** It does `window.scrollBy`, so it is a no-op on canvas-based
-  editors, maps and charts. Use `ui.act{action:'wheel'}` there.
-
-`npm run realsites` is table-driven from `e2e/realsites/sites.cjs`, currently 17 sites across 8 buckets
-(search, finance, media, dev, ecommerce, spa, editor, marketplace). The run prints **two numbers, and
-deliberately never blends them into one**:
-
-- **行为正确率 / behaviour rate** — did the browser behave as expected? Sites that require login or
-  answer with an anti-bot wall count as passing *when the wall is correctly detected*, because that
-  means the detection works.
-- **内容成功率 / content rate** — did we actually read the content? This counts **only** sites where
-  the tree came back above the site's `minNodes`; a wall is not content.
-
-Reporting a single "success %" would let a correctly-detected login wall inflate the content number.
-The run also prints the corpus size, runs-per-site, run count and timestamp, so any percentage in a
-report can be re-derived rather than taken on faith.
-
-Layout:
-
-```
-src/main/      Electron main — ws_server · page_manager (tabs, CDP) · mcp_server · mcp_tools · axExtractor
-src/preload/   bridge · extractor (semantic tree, data-ai-id) · actions · watcher
-src/renderer/  tab bar UI
-src/shared/    config (AI_BROWSER_* env) · guards (evaluate safety) · protocol · watchdog
-e2e/           smoke_ws.cjs · realsites/
-tests/         vitest unit suites
-skills/        optional higher-level recipes built on the tools
-```
-
-`src/shared/config.js` is the single source for port, user-data dir, and UA overrides; `guards.js` is
-the single source for `evaluate` limits, enforced identically on both transports.
-
----
-
-## Compatibility
+<a id="limits"></a>
+## Compatibility & known limits
 
 | Dimension | Support |
 |---|---|
-| Agents | Any MCP stdio client; alternatively raw WS from any language |
-| Node | ≥ 22.12.0 |
-| OS | **macOS (arm64)**, **Windows (x64)** and **Linux** have supported run paths. Prebuilt installers are published when available; check the [Releases page](https://github.com/Glittering/BFace/releases) for the assets provided for each release. If no matching installer is available, use the npm launcher. Windows has a real-machine install/uninstall and e2e test path; CI runs unit tests on Ubuntu (xvfb), not on Windows/macOS runners, so Windows is not automatically re-checked for every release. |
-| Page frameworks | React / Vue / Angular / vanilla DOM — element locating is DOM-based, not framework-based |
-| Editors | Rich editors driven through trusted input rather than per-framework code paths |
+| Agents | Any MCP stdio client; or raw WebSocket from any language |
+| Node.js | ≥ 22.12.0 |
+| OS | macOS (arm64 / x64), Windows (x64) and Linux have supported run paths. Prebuilt installers are published when available — check the [Releases page](https://github.com/Glittering/BFace/releases) for actual assets. Windows has a real-machine install/uninstall and e2e test path; CI runs unit tests on Ubuntu (xvfb), not on Windows/macOS runners, so Windows is not automatically re-checked for every release |
+| Page frameworks | React / Vue / Angular / vanilla DOM — locating is DOM-based, not framework-based |
+| Rich-text editors | Driven through trusted input rather than per-framework code paths |
 | Page types | Static and SPA; dynamic updates observable via the tree, `dom_change` / `state_changed` events |
 
----
+**Honest boundaries (read these first)**
 
-## Contributing
-
-Issues and PRs are welcome, especially reproduction cases where the semantic tree gets a page wrong —
-those are the most useful bug reports this project can get.
-
-Questions, "the tree got this page wrong" reports, and agent run logs are best posted in
-[GitHub Discussions](https://github.com/Glittering/BFace/discussions) — that is where the most
-useful feedback for this project tends to land.
-
-What we try to hold the line on:
-
-- **Keep the core generic.** Site-specific knowledge belongs outside `src/main` and `src/preload`.
-- **IPC stays request-id matched**, and CDP sessions stay reference-counted — tabs leak otherwise.
-- **Semantic-first observation.** Routine reading uses the semantic tree. A diagnostic screenshot remains available when the visual result itself matters or the tree and the visible page disagree.
-- **`evaluate` stays guarded** (length cap, no Node identifiers), on both transports at once.
-- **Agent instructions change when behaviour changes.** The MCP tool list, `ws_server.js` methods,
-  and `examples/AGENT_INSTRUCTIONS.md` must agree; a doc that drifts from `mcp_tools.js` is a bug.
+- It is **not a headless browser**: pages really render (that is why background screenshots work), the window just may be hidden; "take a look any time" is a feature, not a defect.
+- **No hand-off tool**: there is no `chat` / `ask_user` tool and no one-shot session. When a human is needed, the agent says so in its own reply and waits; the window stays open and you can take over the mouse at any time — zero browser-side machinery.
+- **One shared browser, many agents are just clients**: one browser instance per userData / port, isolated by tab groups and named profiles. Do not start one browser per agent. MCP has no quit tool; stopping the whole browser is the explicit human action `bface stop`.
+- **First launch prepares a ~110 MB Electron engine**; canvas capture is off by default; reading the tree writes `data-ai-id` into the live DOM and `window.chrome.loadTimes/csi` are empty (known identity gaps).
+- Prebuilt installers vary by platform and release; macOS builds are ad-hoc signed and not notarized — follow the [macOS first-launch guide](https://github.com/Glittering/BFace/blob/main/docs/MACOS-FIRST-LAUNCH.md) on first open.
 
 ---
 
-## License
+<a id="docs"></a>
+## Docs & support
 
-MIT © Glittering
+| Document | What it covers |
+|---|---|
+| [docs/README.md](https://github.com/Glittering/BFace/blob/main/docs/README.md) | index of all documentation (single entry point) |
+| [docs/STATUS.md](https://github.com/Glittering/BFace/blob/main/docs/STATUS.md) | current version, verification baseline and known limits |
+| [docs/SPEC.md](https://github.com/Glittering/BFace/blob/main/docs/SPEC.md) | technical spec (including the full environment-variable table) |
+| [docs/AGENT-REFERENCE.md](https://github.com/Glittering/BFace/blob/main/docs/AGENT-REFERENCE.md) | deep agent reference: receipt contracts, `effect_state`, `browse_diff`, `browse_capabilities`, Canvas, read boundaries |
+| [docs/DEVELOPMENT.md](https://github.com/Glittering/BFace/blob/main/docs/DEVELOPMENT.md) | development guide and test commands (`npm run verify` is the unified gate) |
+| [docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md](https://github.com/Glittering/BFace/blob/main/docs/product/SYNOLOGY-SINGLE-INSTANCE-GUIDE.md) | Synology single-instance Docker deployment, credentials, backup and troubleshooting |
+| [docs/MACOS-FIRST-LAUNCH.md](https://github.com/Glittering/BFace/blob/main/docs/MACOS-FIRST-LAUNCH.md) | macOS first launch (Gatekeeper) |
+| [docs/release-notes/README.md](https://github.com/Glittering/BFace/blob/main/docs/release-notes/README.md) | per-version release notes |
+| [examples/](https://github.com/Glittering/BFace/tree/main/examples) | runnable examples (MCP config, raw WS, human hand-off) |
+| [llms-install.md](https://github.com/Glittering/BFace/blob/main/llms-install.md) | shortest install guide for agent-driven installs |
+
+The most useful input is not a star — it is **logs**. When something fails, don't just close the window: post `browse_errors` output or reproduction steps to [GitHub Discussions](https://github.com/Glittering/BFace/discussions) or open an issue.
+
+Repo: https://github.com/Glittering/BFace · MIT © Glittering
