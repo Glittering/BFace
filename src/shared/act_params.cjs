@@ -18,6 +18,7 @@ const ACTION_KEYS = [
   'timeout_ms', 'to_target', 'from_anchor', 'to_anchor', 'hold', 'button', 'key', 'keys',
   'dx', 'dy', 'to_x', 'to_y', 'from_x', 'from_y', 'delta_x', 'delta_y', 'steps',
   'from', 'to', 'path', 'based_on', 'at', 'count', 'interval_ms',
+  'opened_tab_wait_ms', 'points', 'duration_ms',
 ];
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
