@@ -223,4 +223,4 @@ browse_tabs {"op":"keep_alive","all":true}        # 整个浏览器长活（所�
 - 要让人看到新页：`ui.set_active_tab {"tab":<opened_tab.id>,"show":true}`；
 - 想留在原页：动作参数加 `"keep_tab":true`，新页仍在后台存在。
 
-非链接按钮触发的弹层可用 `opened_tab_wait_ms` 延长等待窗口；默认只对链接等 250ms。
+非链接按钮触发的弹层可用 `opened_tab_wait_ms` 延长等待窗口（显式等待期间页面短暂 loading 不会提前结束；顶层平铺或 `params` 内均可）；默认只对链接等 250ms。
